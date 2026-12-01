@@ -91,3 +91,55 @@ test("without any backup key a fully busy Groq still ends in rate_limit, as befo
     assert.equal(calls.length, 9);
   });
 });
+
+const longInput = { ...input, sourceText: "Есеп. ".repeat(1700) };
+
+test("a request over a model's token limit (413) passes to the next model", async () => {
+  const { generateVariants } = await import("../lib/groq.ts");
+  await withProviders({}, (call) => call.body.model === "openai/gpt-oss-120b"
+    ? new Response(JSON.stringify({ error: { code: "rate_limit_exceeded" } }), { status: 413 })
+    : Response.json(payload()), async (calls) => {
+    const variants = await generateVariants(input);
+    assert.equal(variants["Variant C"].questions.length, 2);
+    assert.equal(calls.filter((call) => call.body.model === "openai/gpt-oss-120b").length, 1, "tried once, then skipped");
+  });
+});
+
+test("when every model finds the material too large, it is retried with the first half and the stored source stays whole", async () => {
+  const { generateVariants } = await import("../lib/groq.ts");
+  const lengths = [];
+  await withProviders({}, (call) => {
+    const text = call.body.messages[1].content.match(/primary context: ([\s\S]*?)\nReturn only/)?.[1] ?? "";
+    lengths.push(text.length);
+    return text.length > 6000 ? new Response("{}", { status: 413 }) : Response.json(payload());
+  }, async () => {
+    const variants = await generateVariants(longInput);
+    assert.ok(lengths.some((length) => length > 6000), "the whole material was tried first");
+    assert.ok(lengths.some((length) => length > 2400 && length <= 6000), "then half of it");
+    for (const variant of Object.values(variants)) assert.equal(variant.source_text, longInput.sourceText.slice(0, 12000));
+  });
+});
+
+test("material that is already short is not trimmed: a 413 stays an error", async () => {
+  const { generateVariants, GroqGenerationError } = await import("../lib/groq.ts");
+  await withProviders({}, () => new Response("{}", { status: 413 }), async () => {
+    await assert.rejects(generateVariants({ ...input, sourceText: "Қысқа мәтін." }), (error) => error instanceof GroqGenerationError && error.upstreamStatus === 413);
+  });
+});
+
+test("a refused reply is logged with the rule that failed, not its content", async () => {
+  const { generateVariants } = await import("../lib/groq.ts");
+  const warnings = [];
+  const originalWarn = console.warn;
+  console.warn = (...args) => warnings.push(args);
+  const bad = { id: "p", type: "problem", question: "ε = {ε}", correct_answer: "", explanation: "", skill_tag: "", variables: [{ name: "ε", min: 1, max: 5, step: 1 }], formula: "ε*2", unit: "м" };
+  try {
+    await withProviders({}, () => Response.json({ choices: [{ message: { content: JSON.stringify({ title: "T", instructions: "", questions: [bad, bad] }) } }] }), async () => {
+      await assert.rejects(generateVariants({ ...input, type: "problem" }));
+    });
+  } finally { console.warn = originalWarn; }
+  const rejected = warnings.find(([message]) => message === "AI test rejected");
+  assert.ok(rejected, "logged");
+  assert.deepEqual(rejected[1].problems, ["variables_invalid"]);
+  assert.equal(JSON.stringify(warnings).includes("ε = "), false, "no question text in the log");
+});

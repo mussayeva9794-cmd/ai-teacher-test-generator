@@ -1,6 +1,6 @@
 import type { Assessment, BloomLevel, Question, QuestionType, RubricRow, TestSource, TestVariant } from "./types";
 import { isValidVariant } from "./assessment";
-import { BLOOM_LEVELS, MIXED_TYPES, QUESTION_TYPES } from "./question-validation";
+import { BLOOM_LEVELS, MIXED_TYPES, QUESTION_TYPES, questionProblem } from "./question-validation";
 import { networkErrorCode } from "./network-error";
 import { TRUE_FALSE_OPTIONS } from "./true-false";
 import { QUESTION_GUIDE } from "./question-guide";
@@ -348,10 +348,13 @@ async function groqJson(call: GroqCall): Promise<Record<string, unknown>> {
 }
 
 const PROBLEM_RULES = `Problem: a calculation problem for math or physics. Write the given numbers in the question as {name} places (for example {v}, {t})
-and declare each of them in variables with name (Latin letters), min, max and step, chosen so every result is realistic and not zero. formula is the answer in those names,
-written only with + - * / ^ ( ), sqrt, sin, cos, tan, ln, log, abs and pi (angles in radians), for example v*t. unit is the unit of the answer. correct_answer is an empty string.
+and declare each of them in variables with name, min, max and step, chosen so every result is realistic and not zero. Names are plain Latin letters and digits only
+(v, t, q1, e0, phi), never Greek or Cyrillic letters. Show convenient units in the text (cm, mm, nC, kV) and convert inside the formula (for example q1*1e-9).
+formula is the answer in those names, in plain ASCII: only + - * / ^ ( ), numbers like 1e-9 or 8.85e-12, sqrt, sin, cos, tan, ln, log, abs and pi (angles in radians),
+no superscript characters and no units. For example 9e9*q1*1e-9/(r*1e-2)^2. unit is the unit of the single numeric answer. correct_answer is an empty string.
 The explanation is the worked solution in words and symbols; the numbers appear only as {name} places. Put a formula in the question between dollar signs only when it helps, for example $v = s / t$.
-Use the language of the test for the words; keep names, formula and units in the usual notation.`;
+Use the language of the test for the words; keep names, formula and units in the usual notation.
+If a source with solved problems is given, base each problem on one of its problems (same situation, its numbers as the middle of the ranges) and write exactly the requested number of problems.`;
 
 async function requestVariant(input: GenerateInput, difficulty: string, model: string): Promise<TestVariant> {
   const kind = input.type === "mixed"
@@ -388,6 +391,11 @@ Rewrite any question that fails a check.`;
     ...(input.sourceText ? { source_text: input.sourceText.slice(0, 12000) } : {}),
   };
   if (!isValidVariant(variant) || variant.questions.length !== input.count || variant.questions.some((q) => !q.question)) {
+    // Which rule failed, never the content: this shows why a model's reply was refused.
+    console.warn("AI test rejected", {
+      label: difficulty, model, expected: input.count, got: variant.questions.length,
+      problems: [...new Set(variant.questions.map((q) => questionProblem(q)).filter(Boolean))],
+    });
     throw new GroqGenerationError("invalid_response", "AI returned an incomplete test.");
   }
   if (input.type === "mixed" && new Set(variant.questions.map((q) => q.type)).size < Math.min(3, input.count)) {
@@ -399,8 +407,9 @@ Rewrite any question that fails a check.`;
 /** The model is busy or gone: worth a try on another model. */
 function modelUnavailable(error: unknown): error is GroqGenerationError {
   // 400 too: a model that rejects a parameter should not fail the whole test while another model works.
+  // 413: the request is over this model's per-minute token limit; a model with a bigger limit may take it.
   return error instanceof GroqGenerationError && (error.reason === "rate_limit" || error.reason === "timeout" ||
-    (error.reason === "upstream" && (error.upstreamStatus === 404 || error.upstreamStatus === 400)));
+    (error.reason === "upstream" && (error.upstreamStatus === 404 || error.upstreamStatus === 400 || error.upstreamStatus === 413)));
 }
 
 /**
@@ -437,8 +446,26 @@ async function acrossModels<T>(call: (model: string) => Promise<T>, start = 0, l
 
 const withFallback = <T>(call: (model: string) => Promise<T>) => acrossModels(call);
 
-function generateVariant(input: GenerateInput, difficulty: string, start = 0): Promise<TestVariant> {
-  return acrossModels((model) => requestVariant(input, difficulty, model), start, difficulty);
+const MIN_SOURCE_CHARS = 2500;
+
+/**
+ * One variant. When every model says the request is too large (Groq's per-minute
+ * token limit, which long Kazakh material reaches quickly), it is tried again with
+ * the first half of the material; the stored source text stays whole.
+ */
+async function generateVariant(input: GenerateInput, difficulty: string, start = 0): Promise<TestVariant> {
+  let current = input;
+  for (;;) {
+    try {
+      const variant = await acrossModels((model) => requestVariant(current, difficulty, model), start, difficulty);
+      return input.sourceText ? { ...variant, source_text: input.sourceText.slice(0, 12000) } : variant;
+    } catch (error) {
+      const text = current.sourceText;
+      if (!(error instanceof GroqGenerationError && error.upstreamStatus === 413) || !text || text.length <= MIN_SOURCE_CHARS) throw error;
+      console.warn("Material too large for the models; using the first half", { label: difficulty, chars: text.length });
+      current = { ...current, sourceText: text.slice(0, Math.max(MIN_SOURCE_CHARS, Math.floor(text.length / 2))) };
+    }
+  }
 }
 
 export async function generateVariants(input: GenerateInput): Promise<Record<string, TestVariant>> {
