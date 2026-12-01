@@ -37,8 +37,8 @@ test("photo recognition is teacher-only, size-limited, quota-bound and refunds o
   assert.match(route, /const MAX_IMAGES = 3;/);
   assert.match(route, /data:image\\\/\(jpeg\|png\|webp\);base64,/);
   assert.match(route, /reduce\(\(sum, image\) => sum \+ image\.length, 0\) > MAX_TOTAL_CHARS/);
-  assert.match(route, /reserveGenerationWindow\(db\)/);
-  assert.equal((route.match(/releaseGenerationWindow\(adminClient, actor\.id, reservation\.window\)/g) || []).length, 2);
+  assert.match(route, /reserveGenerationWindow\(db, "light"\)/);
+  assert.equal((route.match(/releaseGenerationWindow\(adminClient, actor\.id, reservation\.window, reservation\.kind\)/g) || []).length, 2);
 });
 
 test("deleting a question removes its rubric row and renumbers the later ones", () => {

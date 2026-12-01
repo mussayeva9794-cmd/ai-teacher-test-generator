@@ -5,6 +5,7 @@ import type { ReviewItem } from "@/lib/assessment";
 import type { DictationRecord } from "@/lib/dictation";
 import { compareTexts } from "@/lib/dictation";
 import { DictationMarkup } from "../../dictation-markup";
+import { MathText } from "../../math-text";
 import { useT } from "../../i18n-provider";
 
 /** The after-submission review, shown only when the teacher allowed it. */
@@ -19,7 +20,7 @@ export function AnswerReview({ items }: { items: ReviewItem[] }) {
       const [kind, label] = verdict(item.score, item.checked);
       return <article className={`panel review-item review-${kind}`} key={item.id}>
         <div className="row"><span className="eyebrow">{st.questionOf(i + 1, items.length)}</span><span className="review-verdict">{label}</span></div>
-        <p className="review-question">{item.question}</p>
+        <p className="review-question"><MathText text={item.question} /></p>
         {item.dictation ? <DictationReview record={item.dictation} given={item.given} /> : <>
         <p><span className="muted">{st.reviewYour}: </span>{item.given || <i className="muted">{st.reviewNoAnswer}</i>}</p>
         {kind !== "right" && item.correct && <p><span className="muted">{st.reviewCorrect}: </span><b>{item.correct}</b></p>}</>}

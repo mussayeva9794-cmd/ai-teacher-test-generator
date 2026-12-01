@@ -16,5 +16,6 @@ export function correctText(question: Question): string {
   if (question.type === "matching") return (question.pairs || []).map((pair) => `${pair.left} → ${pair.right}`).join("; ");
   if (question.type === "multiple_select") return (question.correct_answers || []).join("; ");
   if (question.type === "ordering") return (question.items || []).join(" → ");
+  if (question.type === "problem") return question.unit ? `${question.correct_answer} ${question.unit}` : question.correct_answer;
   return question.correct_answer;
 }

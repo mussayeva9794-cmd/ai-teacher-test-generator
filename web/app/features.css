@@ -213,3 +213,13 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .written-fieldset > legend { padding: 0; margin-bottom: 8px; }
 .criterion-score { display: grid; grid-template-columns: minmax(0, 1fr) 90px 44px; gap: 10px; align-items: center; max-width: 560px; }
 .criterion-score input { min-height: 40px !important; padding: 8px 10px !important; }
+
+/* Math and physics problems */
+.variable-edit { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 10px; align-items: end; }
+.variable-edit > .btn { min-height: 45px; font-size: 1.2rem; line-height: 1; }
+.math-field { display: block; width: 100%; min-height: 56px; padding: 8px 12px; font-size: 1.4rem; border: 1px solid #dcd1c8; border-radius: 11px; background: white; color: var(--ink); }
+.math-field:focus-within { border-color: var(--wine); box-shadow: 0 0 0 3px #9511221b; }
+.strict-test math-field { -webkit-user-select: text; user-select: text; }
+.katex { font-size: 1.08em; }
+@media (max-width: 560px) { .variable-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .variable-edit > .btn { grid-column: 1 / -1; } }
+@media (prefers-color-scheme: dark) { .student-shell .math-field { background: #1b1517; border-color: #4a3b3e; } }

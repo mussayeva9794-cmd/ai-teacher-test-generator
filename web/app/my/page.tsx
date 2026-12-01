@@ -48,7 +48,7 @@ export default function MyTests() {
   const scoreText = (score: MyAttempt["score"]) =>
     score.state === "shown" ? `${score.percentage}%` : score.state === "pending" ? m.scorePending : m.scoreHidden;
 
-  return <div className="wrap"><header className="topbar"><Brand /><LanguageSwitcher /><nav className="navlinks" aria-label={t.nav.main}><button className="btn ghost" onClick={() => void signOut()}>{t.nav.signOut}</button></nav></header>
+  return <div className="wrap"><header className="topbar"><Brand /><LanguageSwitcher /><nav className="navlinks" aria-label={t.nav.main}><Link className="btn ghost" href="/practice">{t.practice.title}</Link><button className="btn ghost" onClick={() => void signOut()}>{t.nav.signOut}</button></nav></header>
     <section className="page-head"><div className="eyebrow">{m.eyebrow}</div><h1>{m.title}</h1><p className="muted">{m.lead}</p></section>
     {loading ? <div className="panel">{t.common.loading}</div> : error ? <div className="error" role="alert">{error}</div> : attempts.length ? <div className="grid cols-2 page-enter">{attempts.map(attempt => {
       const body = <><div className="row"><span className="eyebrow">{attempt.topic || m.test}</span><span className="pill">{scoreText(attempt.score)}</span></div><h3 style={{ marginTop: 16 }}>{attempt.title}</h3><p className="muted small">{m.submittedAt(date(attempt.submitted_at, "dayTime"))}</p>{attempt.href && <span style={{ color: "var(--wine)", fontWeight: 700 }}>{m.open}</span>}</>;

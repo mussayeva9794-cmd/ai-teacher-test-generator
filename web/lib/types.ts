@@ -1,6 +1,6 @@
 import type { DictationMode, GradeNorms } from "./dictation";
 
-export type QuestionType = "multiple_choice" | "multiple_select" | "true_false" | "short_answer" | "matching" | "ordering" | WrittenType;
+export type QuestionType = "multiple_choice" | "multiple_select" | "true_false" | "short_answer" | "matching" | "ordering" | "problem" | WrittenType;
 
 // Written works the teacher sets by hand, without AI: a dictation (also a word
 // dictation or copying) checked against correct_answer, and an essay the teacher scores.
@@ -8,6 +8,9 @@ export type WrittenType = "dictation" | "essay";
 
 // Levels of thinking (Bloom), as used in Kazakhstan's summative assessment tables.
 export type BloomLevel = "knowledge" | "understanding" | "application" | "higher";
+
+// A number a math or physics problem draws for each student: min, min + step, ... max.
+export type ProblemVariable = { name: string; min: number; max: number; step?: number };
 
 export type Question = {
   id: string;
@@ -31,6 +34,15 @@ export type Question = {
   // Essay: what the teacher scores and the most points for each.
   criteria?: EssayCriterion[];
   min_words?: number;
+  // Problem: the question text holds {name} places and `formula` is the answer
+  // in the same names. Each student gets their own numbers (see lib/problem.ts).
+  variables?: ProblemVariable[];
+  formula?: string;
+  unit?: string;
+  // Percent the student's number may differ from the right one (default 1).
+  tolerance?: number;
+  // "number": the student types a number; "expression": a formula such as 2x+3.
+  answer_kind?: "number" | "expression";
 };
 
 export type EssayCriterion = { name: string; points: number };

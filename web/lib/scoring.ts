@@ -1,4 +1,5 @@
 import type { Question } from "./types";
+import { checkProblemAnswer } from "./problem";
 import { checkDictation, DEFAULT_NORMS } from "./dictation";
 
 export const dictationNorms = (question: Question) => question.grade_norms ?? DEFAULT_NORMS[question.dictation_mode ?? "dictation"];
@@ -16,6 +17,8 @@ export function questionScore(question: Question, answer: unknown): number {
   if (question.type === "dictation") return checkDictation(question.correct_answer, answer, question.dictation_mode ?? "dictation", dictationNorms(question)).score;
   // Only the teacher scores an essay; an empty one is worth nothing.
   if (question.type === "essay") return 0;
+  // The question given here already holds one student's numbers (see instantiateProblem).
+  if (question.type === "problem") return checkProblemAnswer(question, answer);
   if (question.type === "multiple_select") {
     const correct = new Set((question.correct_answers || []).map(normalized));
     if (!Array.isArray(answer) || !correct.size) return 0;

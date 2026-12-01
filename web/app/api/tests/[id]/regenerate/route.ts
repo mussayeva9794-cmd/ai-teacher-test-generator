@@ -61,7 +61,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const difficulty = questionDifficulty(body.variant_name, saved.id);
   const current = typeof body.question === "string" ? body.question.slice(0, 1000) : saved.question;
 
-  const reservation = await reserveGenerationWindow(db);
+  const reservation = await reserveGenerationWindow(db, "light");
   if (reservation.status !== "allowed") return quotaErrorResponse(reservation);
   try {
     const question = await generateQuestion({
@@ -76,7 +76,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     do newId = `${difficulty}-r${crypto.randomUUID().slice(0, 8)}`; while (taken.has(newId));
     return Response.json({ question: { ...question, id: newId, skill_tag: saved.skill_tag || question.skill_tag } });
   } catch (cause) {
-    await releaseGenerationWindow(adminClient, actor.id, reservation.window);
+    await releaseGenerationWindow(adminClient, actor.id, reservation.window, reservation.kind);
     const reason = cause instanceof GroqGenerationError ? cause.reason : "upstream";
     console.error("Question regeneration failed", { reason });
     if (reason === "invalid_response") return jsonError("AI returned an incomplete test. Retry or add more source material.", 503);

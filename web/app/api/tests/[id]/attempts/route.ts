@@ -7,6 +7,10 @@ import { rosterNameFor, rosterNames } from "@/lib/roster-names";
 import { studentIdentity } from "@/lib/student-names";
 import { spreadsheetSafeText } from "@/lib/csv-export";
 import { isMissingClassSchema } from "@/lib/schema-compat";
+import { isValidVariant, parseSettings } from "@/lib/assessment";
+import { selectShareVariant } from "@/lib/share-variant";
+import { studentProblems } from "@/lib/problem-instances";
+import type { TestVariant } from "@/lib/types";
 
 type IntegrityRow = {
   link_id: string; student_id: string; leaves: number; pastes: number; copies: number;
@@ -24,7 +28,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return jsonError("Invalid results page.", 400);
   }
   const db = userClient(actor.accessToken);
-  const { data: test } = await db.from("web_tests").select("id")
+  const { data: test } = await db.from("web_tests").select("id,variants")
     .eq("id", id).eq("owner_id", actor.id).maybeSingle();
   if (!test) return jsonError("Test not found.", 404);
   const { data: pageAttempts, error, count } = await db.from("web_attempts")
@@ -79,6 +83,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (integrityError) console.error("Integrity summary failed", { code: integrityError.code });
     for (const item of (integrityRows || []) as IntegrityRow[]) integrity.set(`${item.link_id}:${item.student_id}`, item);
   }
+  // Problems get numbers per student; the teacher sees the numbers each student had.
+  const variants = (test.variants ?? {}) as Record<string, TestVariant>;
+  const hasProblems = Object.values(variants).some((variant) => variant?.questions?.some((question) => question.type === "problem"));
+  const numberLinks = new Map<string, { token: string; settings: unknown; variant_snapshot: unknown }>();
+  if (hasProblems && attempts.length) {
+    const { data: numbered, error: numberedError } = await db.from("web_share_links").select("id,token,settings,variant_snapshot").eq("test_id", id);
+    if (numberedError) return jsonError("Could not load results.", 503);
+    for (const link of numbered || []) numberLinks.set(link.id as string, link);
+  }
+  const problemsOf = (row: { link_id: string; student_id: string; variant_name: string }) => {
+    const link = numberLinks.get(row.link_id);
+    const variant = link ? selectShareVariant(link.variant_snapshot, variants, row.variant_name, isValidVariant) : null;
+    return link && variant ? studentProblems(variant, link.token, row.student_id, parseSettings(link.settings).randomize) : undefined;
+  };
   const rows = (attempts || []).map((row) => {
     const profile = profiles.get(row.student_id);
     const identity = studentIdentity(profile?.name, profile?.email, typedName(row.student_id, linkClass.get(row.link_id)));
@@ -89,6 +107,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         leaves: signals.leaves, pastes: signals.pastes, copies: signals.copies, auto_submitted: signals.auto_submitted,
         away_seconds: signals.away_seconds, question_seconds: signals.question_seconds,
       } : null,
+      problems: problemsOf(row),
       student_name: identity.name,
       student_email: identity.email,
       // Keep the display name intact; exports use this spreadsheet-safe form.

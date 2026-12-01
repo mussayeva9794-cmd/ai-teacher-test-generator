@@ -49,8 +49,8 @@ test("replacing a question checks ownership, the request shape and own variant n
   assert.match(regenerateRoute, /\.eq\("id", id\)\.eq\("owner_id", actor\.id\)/);
   assert.match(regenerateRoute, /!body \|\| typeof body !== "object" \|\| Array\.isArray\(body\)/);
   assert.match(regenerateRoute, /Object\.hasOwn\(test\.variants, body\.variant_name\)/);
-  assert.match(regenerateRoute, /reserveGenerationWindow\(db\)/);
-  assert.match(regenerateRoute, /releaseGenerationWindow\(adminClient, actor\.id, reservation\.window\)/);
+  assert.match(regenerateRoute, /reserveGenerationWindow\(db, "light"\)/);
+  assert.match(regenerateRoute, /releaseGenerationWindow\(adminClient, actor\.id, reservation\.window, reservation\.kind\)/);
 });
 
 test("AI replacement works for questions not saved yet and suggestions move on", () => {

@@ -7,12 +7,13 @@ import { Brand } from "./brand";
 import { useT } from "./i18n-provider";
 import { LanguageSwitcher } from "./language-switcher";
 
-type Section = "tests" | "classes" | "create" | "account";
+type Section = "tests" | "classes" | "create" | "solve" | "account";
 
 const ITEMS: [Section, string][] = [
   ["tests", "/dashboard"],
   ["classes", "/classes"],
   ["create", "/create"],
+  ["solve", "/solve"],
   ["account", "/account"],
 ];
 
