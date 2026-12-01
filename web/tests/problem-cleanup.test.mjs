@@ -48,3 +48,13 @@ test("an unknown name is left alone so validation can still refuse it", () => {
   assert.equal(cleaned.formula, "x*zzz");
   assert.equal(problemIssue({ type: "problem", variables: cleaned.variables, formula: cleaned.formula }), "formula_invalid");
 });
+
+test("a formula written with its name in front keeps only the expression; several answers are left to fail", () => {
+  const vars = [{ name: "q", min: 1, max: 5, step: 1 }, { name: "x", min: 1, max: 5, step: 1 }];
+  const stripped = cleanProblemFields(fields({ variables: vars, formula: "E = 9e9 * q * 1e-9 / x" })).formula;
+  assert.equal(stripped.trim(), "9e9 * q * 1e-9 / x");
+  assert.equal(problemIssue({ type: "problem", variables: vars, formula: stripped }), null);
+  const several = cleanProblemFields(fields({ variables: vars, formula: "tau=q/x;W=0.5*q*x" })).formula;
+  assert.equal(problemIssue({ type: "problem", variables: vars, formula: several }), "formula_invalid", "never guess which answer was meant");
+  assert.equal(problemIssue({ type: "problem", variables: vars, formula: cleanProblemFields(fields({ variables: vars, formula: "q==x" })).formula }), "formula_invalid");
+});

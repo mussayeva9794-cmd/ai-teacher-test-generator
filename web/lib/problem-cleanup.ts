@@ -33,7 +33,9 @@ export function cleanProblemFields(fields: Fields): Fields {
   const rename = (name: string) => asciiName(name) || name;
   const variables = fields.variables.map((variable) => ({ ...variable, name: rename(variable.name) }));
   const declared = new Set(variables.map((variable) => variable.name));
-  const formula = fields.formula.replace(/[−–—]/g, "-").replace(/[×·⋅]/g, "*").replace(/²/g, "^2").replace(/³/g, "^3").replace(/√/g, "sqrt")
+  // "E = k*q/r^2" is a formula with its name in front; "a=...;b=..." answers several things and is left to fail.
+  const assigned = /^\s*[\p{L}_][\p{L}\p{N}_₀-₉]*\s*=(?!=)([^=;]*)$/u.exec(fields.formula);
+  const formula = (assigned ? assigned[1] : fields.formula).replace(/[−–—]/g, "-").replace(/[×·⋅]/g, "*").replace(/²/g, "^2").replace(/³/g, "^3").replace(/√/g, "sqrt")
     .replace(IDENTIFIER, (name) => {
       const plain = rename(name);
       return !declared.has(plain) && Object.hasOwn(CONSTANTS, plain) ? `(${CONSTANTS[plain]})` : plain;
