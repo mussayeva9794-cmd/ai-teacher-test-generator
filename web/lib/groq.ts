@@ -352,7 +352,9 @@ const PROBLEM_RULES = `Problem: a calculation problem for math or physics. Write
 and declare each of them in variables with name, min, max and step, chosen so every result is realistic and not zero. Names are plain Latin letters and digits only
 (v, t, q1, e0, phi), never Greek or Cyrillic letters. Show convenient units in the text (cm, mm, nC, kV) and convert inside the formula (for example q1*1e-9).
 formula is the answer in those names, in plain ASCII: only + - * / ^ ( ), numbers like 1e-9 or 8.85e-12, sqrt, sin, cos, tan, ln, log, abs and pi (angles in radians),
-no superscript characters and no units. For example 9e9*q1*1e-9/(r*1e-2)^2. unit is the unit of the single numeric answer. correct_answer is an empty string.
+no superscript characters and no units. For example 9e9*q1*1e-9/(r*1e-2)^2. The formula is one expression: no "=" and no ";".
+Every problem has exactly ONE numeric answer: if the source problem asks for several quantities, the question asks for just one of them (the main one) and the formula gives that one.
+unit is the unit of the single numeric answer. correct_answer is an empty string.
 The explanation is the worked solution in words and symbols; the numbers appear only as {name} places. Put a formula in the question between dollar signs only when it helps, for example $v = s / t$.
 Use the language of the test for the words; keep names, formula and units in the usual notation.
 If a source with solved problems is given, base each problem on one of its problems (same situation, its numbers as the middle of the ranges) and write exactly the requested number of problems.`;
