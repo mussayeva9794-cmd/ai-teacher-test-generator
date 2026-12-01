@@ -5,6 +5,7 @@ import { answerText, correctText } from "./answer-format";
 import { dictationNorms, needsTeacher, questionScore, shownScore } from "./scoring";
 import { dictationRecord, readDictationRecord, type DictationRecord } from "./dictation";
 import { scrambledOrder } from "./scramble";
+import { withProblemNumbers } from "./problem";
 import { questionPoints, rubricIsStale } from "./rubric";
 
 export { isValidVariant };
@@ -20,7 +21,8 @@ function shuffle<T>(items: T[], seed: string): T[] {
   return result;
 }
 
-export function personalizedVariant(variant: TestVariant, token: string, studentId: string, randomize: boolean): TestVariant {
+export function personalizedVariant(source: TestVariant, token: string, studentId: string, randomize: boolean): TestVariant {
+  const variant = withProblemNumbers(source, randomize ? `${token}:${studentId}` : token);
   if (!randomize) return variant;
   const seed = `${token}:${studentId}`;
   const questions = shuffle(variant.questions, seed).map((question) => ({
@@ -42,7 +44,7 @@ export function studentVariant(variant: TestVariant) {
   return {
     title: variant.title,
     instructions: variant.instructions,
-    questions: variant.questions.map(({ correct_answer: _answer, correct_answers: _answers, explanation: _explanation, source_reference: _sourceReference, ...question }) => ({
+    questions: variant.questions.map(({ correct_answer: _answer, correct_answers: _answers, explanation: _explanation, source_reference: _sourceReference, formula: _formula, variables: _variables, ...question }) => ({
       ...question,
       // Ordering items go out shuffled; their stored order is the answer.
       items: question.items ? scrambled(question.items, question.id) : undefined,

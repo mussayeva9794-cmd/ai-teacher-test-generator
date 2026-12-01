@@ -4,8 +4,9 @@ import type { Question } from "@/lib/types";
 import { MAX_WRITTEN_ANSWER_LENGTH } from "@/lib/dictation";
 import { isWrittenType } from "@/lib/question-validation";
 import { useT } from "../../i18n-provider";
+import { MathField } from "../../math-field";
 
-export type StudentQuestion = Omit<Question, "correct_answer" | "explanation"> & { match_options?: string[]; copy_text?: string };
+export type StudentQuestion = Omit<Question, "correct_answer" | "explanation" | "formula" | "variables"> & { match_options?: string[]; copy_text?: string };
 
 const wordCount = (text: string) => text.match(/[\p{L}\p{N}]+(?:[-'’][\p{L}\p{N}]+)*/gu)?.length ?? 0;
 
@@ -39,6 +40,16 @@ export function AnswerInput({ question: q, answer, number, onAnswer }: Props) {
     const set = (left: string, right: string) => onAnswer({ ...given, [left]: right });
     const used = new Set(Object.values(given).filter(Boolean));
     return <div className="stack match-grid" role="group" aria-label={st.answerTo(number)}>{q.pairs?.map((pair, i) => <label className="match-row" key={i}><span className="match-left">{pair.left}</span><select value={given[pair.left] || ""} onChange={e => set(pair.left, e.target.value)}><option value="">{st.matchingChoose}</option>{(q.match_options || []).map(option => <option key={option} value={option}>{used.has(option) && given[pair.left] !== option ? `${option} ✓` : option}</option>)}</select></label>)}</div>;
+  }
+  if (q.type === "problem") {
+    const m = t.math;
+    if (q.answer_kind === "expression") {
+      return <div className="stack"><p className="muted small" style={{ margin: 0 }}>{m.formulaFieldHint}</p><MathField label={m.mathFieldLabel} value={String(answer || "")} onChange={onAnswer} /></div>;
+    }
+    return <div className="stack"><p className="muted small" style={{ margin: 0 }}>{m.numberHint}</p>
+      <label className="field problem-answer">{st.yourAnswer}{q.unit ? <span className="small muted"> ({m.unitIs(q.unit)})</span> : null}
+        <input inputMode="decimal" autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} maxLength={40} value={String(answer || "")}
+          onChange={e => onAnswer(e.target.value)} onPaste={e => e.preventDefault()} /></label></div>;
   }
   if (isWrittenType(q.type)) {
     const text = String(answer || "");

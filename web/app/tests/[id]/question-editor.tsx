@@ -1,11 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import type { BloomLevel, Question, QuestionType } from "@/lib/types";
 import { BLOOM_LEVELS, isWrittenType, questionProblem } from "@/lib/question-validation";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { TRUE_FALSE_OPTIONS } from "@/lib/true-false";
 import { DEFAULT_NORMS, DICTATION_MODES, MAX_REFERENCE_LENGTH, type DictationMode, type GradeNorms } from "@/lib/dictation";
 import { writtenVariant } from "@/lib/written-work";
+import { instantiateProblem, MAX_VARIABLES, problemIssue } from "@/lib/problem";
+import { MathText } from "../../math-text";
 
 type Props = {
   t: Dictionary;
@@ -33,6 +36,7 @@ export function blankQuestion(type: QuestionType, language: string, id: string):
     const options = TRUE_FALSE_OPTIONS[language as keyof typeof TRUE_FALSE_OPTIONS] || TRUE_FALSE_OPTIONS.russian;
     return { ...base, options: [...options], correct_answer: options[0] };
   }
+  if (type === "problem") return { ...base, variables: [{ name: "v", min: 5, max: 20, step: 1 }], formula: "", unit: "", tolerance: 1, answer_kind: "number" as const };
   if (type === "matching") return { ...base, pairs: [{ left: "", right: "" }, { left: "", right: "" }] };
   return base;
 }
@@ -49,6 +53,7 @@ export function QuestionEditor({ t, question, index, canDelete, regenerating, di
     {/* Locked while AI writes its replacement, so no edit is overwritten by it. */}
     <fieldset className="editor-fields" disabled={regenerating}>
     <label className="field">{p.wording}<textarea value={question.question} onChange={e => edit(q => { q.question = e.target.value; })} /></label>
+    {question.type === "problem" && <p className="muted small" style={{ margin: 0 }}>{t.math.textHint}</p>}
     {question.source_reference && <p className="small muted">{p.source(question.source_reference)}</p>}
     {question.options?.map((option, optionIndex) => <div className="option-edit" key={optionIndex}><label className="field">{p.option(optionIndex + 1)}<input value={option} disabled={question.type === "true_false"} onChange={e => edit(q => { const old = q.options![optionIndex]; q.options![optionIndex] = e.target.value; if (old && q.correct_answer === old) q.correct_answer = e.target.value; if (old && q.correct_answers) q.correct_answers = q.correct_answers.map(answer => answer === old ? e.target.value : answer); })} /></label>{editableOptions && question.options!.length > minOptions && <button type="button" className="btn ghost" aria-label={p.removeOption(optionIndex + 1)} onClick={() => edit(q => { const [removed] = q.options!.splice(optionIndex, 1); if (q.correct_answer === removed) q.correct_answer = ""; if (q.correct_answers) q.correct_answers = q.correct_answers.filter(answer => answer !== removed); })}>×</button>}</div>)}
     {editableOptions && (question.options?.length || 0) < 6 && <button type="button" className="btn add-row" onClick={() => edit(q => { q.options = [...(q.options || []), ""]; })}>{p.addOption}</button>}
@@ -56,6 +61,7 @@ export function QuestionEditor({ t, question, index, canDelete, regenerating, di
     {question.type === "ordering" && <><p className="muted small">{p.orderNote}</p>{question.items?.map((item, itemIndex) => <div className="item-edit" key={itemIndex}><label className="field">{p.item(itemIndex + 1)}<input value={item} onChange={e => edit(q => { q.items![itemIndex] = e.target.value; })} /></label><button type="button" className="btn ghost" aria-label={p.moveUp(itemIndex + 1)} disabled={itemIndex === 0} onClick={() => edit(q => { const items = q.items!; [items[itemIndex - 1], items[itemIndex]] = [items[itemIndex], items[itemIndex - 1]]; })}>{p.up}</button><button type="button" className="btn ghost" aria-label={p.moveDown(itemIndex + 1)} disabled={itemIndex === question.items!.length - 1} onClick={() => edit(q => { const items = q.items!; [items[itemIndex + 1], items[itemIndex]] = [items[itemIndex], items[itemIndex + 1]]; })}>{p.down}</button><button type="button" className="btn ghost" aria-label={p.removeItem(itemIndex + 1)} disabled={question.items!.length <= 3} onClick={() => edit(q => { q.items!.splice(itemIndex, 1); })}>×</button></div>)}{(question.items?.length || 0) < 10 && <button type="button" className="btn add-row" onClick={() => edit(q => { q.items = [...(q.items || []), ""]; })}>{p.addItem}</button>}</>}
     {question.type === "multiple_select" && <fieldset className="field correct-many"><legend>{p.correctMany}</legend>{question.options?.map((option, i) => <label className="option" key={i}><input type="checkbox" checked={Boolean(option) && (question.correct_answers || []).includes(option)} disabled={!option.trim()} onChange={e => edit(q => { const set = new Set(q.correct_answers || []); if (e.target.checked) set.add(option); else set.delete(option); q.correct_answers = q.options!.filter(item => set.has(item)); })} />{option || p.option(i + 1)}</label>)}</fieldset>}
     {SINGLE_ANSWER.has(question.type) && <label className="field">{p.correct}{question.options ? <select value={question.correct_answer} onChange={e => edit(q => { q.correct_answer = e.target.value; })}><option value="" disabled>{p.chooseCorrect}</option>{question.options.map((option, i) => <option value={option} key={i}>{option || p.option(i + 1)}</option>)}</select> : <input value={question.correct_answer} onChange={e => edit(q => { q.correct_answer = e.target.value; })} />}</label>}
+    {question.type === "problem" && <ProblemFields t={t} question={question} edit={edit} />}
     {question.type === "dictation" && <DictationFields t={t} question={question} edit={edit} />}
     {question.type === "essay" && <EssayFields t={t} question={question} edit={edit} />}
     {!written && <><label className="field">{p.bloomLevel}<select value={question.bloom_level || ""} onChange={e => edit(q => { if (e.target.value) q.bloom_level = e.target.value as BloomLevel; else delete q.bloom_level; })}><option value="">{p.bloomNone}</option>{BLOOM_LEVELS.map(level => <option key={level} value={level}>{t.labels.bloom[level]}</option>)}</select></label>
@@ -73,6 +79,7 @@ const TYPE_LABEL = {
   matching: "typeMatching",
   multiple_select: "typeMultipleSelect",
   ordering: "typeOrdering",
+  problem: "typeProblem",
   dictation: "typeDictation",
   essay: "typeEssay",
 } as const satisfies Record<QuestionType, keyof Dictionary["create"]>;
@@ -117,5 +124,34 @@ function EssayFields({ t, question, edit }: FieldProps) {
       </div>)}
       {criteria.length < 10 && <button type="button" className="btn add-row" onClick={() => edit(q => { q.criteria = [...(q.criteria ?? []), { name: "", points: 1 }]; })}>{w.addCriterion}</button>}
     </fieldset>
+  </>;
+}
+
+function ProblemFields({ t, question, edit }: FieldProps) {
+  const m = t.math;
+  const [draw, setDraw] = useState(1);
+  const kind = question.answer_kind ?? "number";
+  const variables = question.variables ?? [];
+  const sample = problemIssue(question) ? null : instantiateProblem(question, `sample:${draw}`);
+  // Numbers are typed freely ("0." on the way to 0.5), so only a finite value is stored.
+  const setNumber = (index: number, field: "min" | "max" | "step", value: string) => { const number = Number(value); if (value.trim() && Number.isFinite(number)) edit(q => { q.variables![index][field] = number; }); };
+  return <>
+    <label className="field">{m.problemKind}<select value={kind} onChange={e => edit(q => { q.answer_kind = e.target.value === "expression" ? "expression" : "number"; })}><option value="number">{m.kindNumber}</option><option value="expression">{m.kindExpression}</option></select></label>
+    <fieldset className="field written-fieldset"><legend>{m.variablesTitle}</legend>
+      {variables.map((variable, i) => <div className="variable-edit" key={`${i}-${variables.length}`}>
+        <label className="field">{m.varName}<input defaultValue={variable.name} maxLength={10} autoCapitalize="off" spellCheck={false} onChange={e => edit(q => { q.variables![i].name = e.target.value.trim(); })} /></label>
+        {(["min", "max", "step"] as const).map(field => <label className="field" key={field}>{field === "min" ? m.varMin : field === "max" ? m.varMax : m.varStep}<input inputMode="decimal" defaultValue={variable[field] ?? 1} onChange={e => setNumber(i, field, e.target.value)} /></label>)}
+        <button type="button" className="btn ghost" aria-label={m.removeVariable(i + 1)} onClick={() => edit(q => { q.variables!.splice(i, 1); })}>×</button>
+      </div>)}
+      {variables.length < MAX_VARIABLES && <button type="button" className="btn add-row" onClick={() => edit(q => { q.variables = [...(q.variables ?? []), { name: "", min: 1, max: 10, step: 1 }]; })}>{m.addVariable}</button>}
+    </fieldset>
+    <label className="field">{m.formula}<input value={question.formula ?? ""} maxLength={200} autoCapitalize="off" spellCheck={false} onChange={e => edit(q => { q.formula = e.target.value; })} /><span className="muted small">{kind === "number" ? m.formulaHint : m.formulaHintExpr}</span></label>
+    {kind === "number" && <>
+      <label className="field">{m.unit}<input value={question.unit ?? ""} maxLength={30} placeholder={m.unitPlaceholder} onChange={e => edit(q => { q.unit = e.target.value; })} /></label>
+      <label className="field">{m.tolerance}<input type="number" min={0} max={50} step="any" value={question.tolerance ?? 1} onChange={e => edit(q => { q.tolerance = Math.max(0, Math.min(50, Number(e.target.value) || 0)); })} /><span className="muted small">{m.toleranceHint}</span></label>
+    </>}
+    {sample && <div className="panel soft stack"><div className="row"><span className="eyebrow">{m.sample}</span><button type="button" className="btn ghost" onClick={() => setDraw(draw + 1)}>{m.newSample}</button></div>
+      <p style={{ margin: 0 }}><MathText text={sample.question} /></p>
+      <p className="small" style={{ margin: 0 }}><b>{m.sampleAnswer(sample.unit ? `${sample.correct_answer} ${sample.unit}` : sample.correct_answer)}</b></p></div>}
   </>;
 }

@@ -11,8 +11,10 @@ import { serverMessage } from "@/lib/i18n/server-message";
 import { variantLabel } from "@/lib/labels";
 import { scrambledOrder } from "@/lib/scramble";
 import { rubricIsStale } from "@/lib/rubric";
+import { withProblemNumbers } from "@/lib/problem";
 import { TeacherHeader } from "../../../teacher-nav";
 import { useT } from "../../../i18n-provider";
+import { MathText } from "../../../math-text";
 
 // The sheet itself is printed in the language of the test, not of the interface.
 const SHEET_LOCALE = { russian: "ru", kazakh: "kk", english: "en" } as const;
@@ -27,6 +29,7 @@ const scrambledItems = (question: Question) => scrambledOrder(question.items || 
 const matchChoices = (question: Question) => (question.pairs || []).map(pair => pair.right).sort((a, b) => a.localeCompare(b));
 
 function correctLabel(question: Question, letters: string) {
+  if (question.type === "problem") return question.unit ? `${question.correct_answer} ${question.unit}` : question.correct_answer;
   if (question.type === "matching") {
     const choices = matchChoices(question);
     return (question.pairs || []).map((pair, i) => `${i + 1} — ${choiceLabel(letters, choices.indexOf(pair.right))}`).join(", ");
@@ -53,12 +56,13 @@ function Sheet({ title, name, variant, s }: { title: string; name: string; varia
     <header className="print-head"><div><div className="eyebrow">{variantLabel(name, s)}</div><h1>{title}</h1></div><div className="print-fields"><span>{pr.name}: <i /></span><span>{pr.className}: <i /></span><span>{pr.date}: <i /></span></div></header>
     {variant.instructions && <p className="print-instructions">{variant.instructions}</p>}
     <ol className="print-questions">{variant.questions.map(question => <li key={question.id}>
-      <p className="print-question">{question.question}</p>
+      <p className="print-question"><MathText text={question.question} /></p>
       {question.type === "multiple_choice" && <ul className="print-options">{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> {option}</li>)}</ul>}
       {question.type === "multiple_select" && <><p className="print-hint">{pr.selectAllHint}</p><ul className="print-options">{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> {option}</li>)}</ul></>}
       {question.type === "ordering" && <><p className="print-hint">{pr.orderHint}</p><ul className="print-order">{scrambledItems(question).map((item, i) => <li key={i}><i /> {item}</li>)}</ul></>}
       {question.type === "true_false" && <><p className="print-hint">{pr.trueFalseHint}</p><p className="print-tf">{question.options?.map((option, i) => <span key={i}>{option}</span>)}</p></>}
       {question.type === "matching" && <><p className="print-hint">{pr.matchHint}</p><div className="print-match"><ol>{question.pairs?.map((pair, i) => <li key={i}><b>{i + 1}.</b> {pair.left} <i /></li>)}</ol><ul>{matchChoices(question).map((choice, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> {choice}</li>)}</ul></div></>}
+      {question.type === "problem" && <div className="print-lines"><i /><i /><i />{question.unit && <p className="print-hint">{s.math.unitIs(question.unit)}</p>}</div>}
       {question.type === "short_answer" && <div className="print-lines"><i /><i /></div>}
       {question.type === "dictation" && question.dictation_mode === "copy" && <p className="print-copy">{question.correct_answer}</p>}
       {question.type === "essay" && question.criteria?.length ? <p className="print-hint">{question.criteria.map(item => `${item.name} (${s.written.points(item.points)})`).join(" · ")}</p> : null}
@@ -95,6 +99,8 @@ export default function PrintPage() {
   }, [id]);
 
   const sheet = test ? dictionaries[SHEET_LOCALE[test.language as keyof typeof SHEET_LOCALE] || "ru"] : t;
+  // One set of numbers per printed variant, so the sheet and its key agree.
+  const printed = (name: string) => withProblemNumbers(test!.variants[name], `print:${name}`);
   const names = test ? Object.keys(test.variants).filter(name => chosen.includes(name)) : [];
   return <div className="wrap print-page">
     <div className="no-print"><TeacherHeader current="tests" />
@@ -108,7 +114,7 @@ export default function PrintPage() {
         {names.some(name => test.variants[name].assessment && rubricIsStale(test.variants[name])) && <p className="notice small" role="status">{t.testPage.rubricStale}</p>}
       </div>}
     </div>
-    {test && names.map(name => <Sheet key={name} title={test.title} name={name} variant={test.variants[name]} s={sheet} />)}
-    {test && withKey && names.length > 0 && <section className="print-sheet print-key"><h1>{sheet.print.keyTitle}: {test.title}</h1>{names.map(name => <div key={name} className="print-key-block"><h2>{sheet.print.keyFor(variantLabel(name, sheet))}</h2><ol>{test.variants[name].questions.map(question => <li key={question.id}>{correctLabel(question, sheet.print.letters)}</li>)}</ol>{test.variants[name].assessment && <RubricTable variant={test.variants[name]} s={sheet} />}</div>)}</section>}
+    {test && names.map(name => <Sheet key={name} title={test.title} name={name} variant={printed(name)} s={sheet} />)}
+    {test && withKey && names.length > 0 && <section className="print-sheet print-key"><h1>{sheet.print.keyTitle}: {test.title}</h1>{names.map(name => <div key={name} className="print-key-block"><h2>{sheet.print.keyFor(variantLabel(name, sheet))}</h2><ol>{printed(name).questions.map(question => <li key={question.id}>{correctLabel(question, sheet.print.letters)}</li>)}</ol>{test.variants[name].assessment && <RubricTable variant={test.variants[name]} s={sheet} />}</div>)}</section>}
   </div>;
 }

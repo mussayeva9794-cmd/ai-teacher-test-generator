@@ -1,6 +1,6 @@
 import type { Assessment, BloomLevel, Question, QuestionType, RubricRow, TestSource, TestVariant } from "./types";
 import { isValidVariant } from "./assessment";
-import { BLOOM_LEVELS, QUESTION_TYPES } from "./question-validation";
+import { BLOOM_LEVELS, MIXED_TYPES, QUESTION_TYPES } from "./question-validation";
 import { networkErrorCode } from "./network-error";
 import { TRUE_FALSE_OPTIONS } from "./true-false";
 import { QUESTION_GUIDE } from "./question-guide";
@@ -56,7 +56,7 @@ function responseSchema(input: GenerateInput) {
   const mixed = input.type === "mixed";
   const questionProperties: Record<string, unknown> = {
     id: { type: "string" },
-    type: { type: "string", enum: mixed ? [...QUESTION_TYPES] : [input.type] },
+    type: { type: "string", enum: mixed ? [...MIXED_TYPES] : [input.type] },
     question: { type: "string" },
     correct_answer: { type: "string" },
     explanation: { type: "string" },
@@ -72,6 +72,20 @@ function responseSchema(input: GenerateInput) {
   }
   if (mixed || input.type === "multiple_select") {
     questionProperties.correct_answers = { type: "array", items: { type: "string" } };
+  }
+  if (input.type === "problem") {
+    // The numbers are drawn per student; the model only describes the ranges and the answer formula.
+    questionProperties.variables = {
+      type: "array",
+      items: {
+        type: "object",
+        properties: { name: { type: "string" }, min: { type: "number" }, max: { type: "number" }, step: { type: "number" } },
+        required: ["name", "min", "max", "step"],
+        additionalProperties: false,
+      },
+    };
+    questionProperties.formula = { type: "string" };
+    questionProperties.unit = { type: "string" };
   }
   if (mixed || input.type === "ordering") {
     questionProperties.items = { type: "array", items: { type: "string" } };
@@ -155,9 +169,21 @@ function toQuestion(
     ? canonicalTrueFalse(rawAnswer, input.language)
     : rawAnswer;
 
+  const problem = type === "problem" ? {
+    variables: (Array.isArray(source.variables) ? source.variables : []).map((raw) => {
+      const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
+      return { name: String(item.name || "").trim(), min: Number(item.min), max: Number(item.max), step: Number(item.step) || 1 };
+    }),
+    formula: String(source.formula || "").trim(),
+    unit: String(source.unit || "").trim().slice(0, 30),
+    tolerance: 1,
+    answer_kind: "number" as const,
+  } : {};
+
   return {
     id: `${difficulty}-${index + 1}`,
     type,
+    ...problem,
     question: String(source.question || "").trim(),
     options: type === "multiple_choice" || type === "true_false" || type === "multiple_select" ? options : undefined,
     correct_answers: type === "multiple_select" ? correctAnswers : undefined,
@@ -168,7 +194,7 @@ function toQuestion(
           return { left: String(item.left || "").trim(), right: String(item.right || "").trim() };
         }).filter((pair) => pair.left && pair.right)
       : undefined,
-    correct_answer: type === "matching" || type === "multiple_select" || type === "ordering" ? "" : correctAnswer,
+    correct_answer: type === "matching" || type === "multiple_select" || type === "ordering" || type === "problem" ? "" : correctAnswer,
     explanation: String(source.explanation || "").trim(),
     skill_tag: String(source.skill_tag || input.topic).trim(),
     source_reference: String(source.source_reference || "").trim().slice(0, 320) || undefined,
@@ -178,10 +204,15 @@ function toQuestion(
 
 /** The answer-key checks the model runs before answering, per question type. */
 function selfCheck(type: QuestionType | "mixed"): string {
-  if (type === "mixed") return QUESTION_TYPES.map((item) => `${item}: ${selfCheck(item)}`).join("\n");
+  if (type === "mixed") return MIXED_TYPES.map((item) => `${item}: ${selfCheck(item)}`).join("\n");
   if (type === "multiple_select") {
     return `every option listed in correct_answers is correct, every other option is definitely wrong yet plausible, at least one option is wrong,
 and the explanation says why each correct option is right.`;
+  }
+  if (type === "problem") {
+    return `the formula really answers the question with the declared numbers and unit (do the calculation once for the smallest and the largest values);
+every {name} in the question is declared in variables and no number that varies is written into the text or the explanation;
+the ranges give realistic, non-zero results and the same wording works for every value in the ranges.`;
   }
   if (type === "ordering") {
     return "the items have exactly one correct order, it is the order given in items, and the explanation states the rule for it.";
@@ -293,9 +324,15 @@ async function groqJson(call: GroqCall): Promise<Record<string, unknown>> {
   }
 }
 
+const PROBLEM_RULES = `Problem: a calculation problem for math or physics. Write the given numbers in the question as {name} places (for example {v}, {t})
+and declare each of them in variables with name (Latin letters), min, max and step, chosen so every result is realistic and not zero. formula is the answer in those names,
+written only with + - * / ^ ( ), sqrt, sin, cos, tan, ln, log, abs and pi (angles in radians), for example v*t. unit is the unit of the answer. correct_answer is an empty string.
+The explanation is the worked solution in words and symbols; the numbers appear only as {name} places. Put a formula in the question between dollar signs only when it helps, for example $v = s / t$.
+Use the language of the test for the words; keep names, formula and units in the usual notation.`;
+
 async function requestVariant(input: GenerateInput, difficulty: string, model: string): Promise<TestVariant> {
   const kind = input.type === "mixed"
-    ? `mixed-type (use at least ${Math.min(3, input.count)} different types from ${QUESTION_TYPES.join(", ")}; set each question's type; fill only the fields its type uses and leave options, correct_answers, items and pairs as empty arrays otherwise)`
+    ? `mixed-type (use at least ${Math.min(3, input.count)} different types from ${MIXED_TYPES.join(", ")}; set each question's type; fill only the fields its type uses and leave options, correct_answers, items and pairs as empty arrays otherwise)`
     : input.type;
   const prompt = `Create ${input.count} UNIQUE ${kind} school questions on "${input.topic}".
 Language: ${input.language}. Grade: ${input.gradeLevel || "school"}. Difficulty: ${difficulty}.
@@ -309,6 +346,7 @@ of objects with left and right plus correct_answer as an empty string. Short ans
 Multiple select: 4 or 5 distinct options; correct_answers lists every correct option exactly as written (at least 2, never all of them);
 correct_answer is an empty string. Ordering: items lists 3 to 6 steps, events or values in the correct order, each unambiguous;
 the question says what the order is (for example chronological or smallest to largest); correct_answer is an empty string.
+${input.type === "problem" ? PROBLEM_RULES : ""}
 Do not repeat questions, do not include unsupported facts, keep the answer unambiguous.
 ${input.avoid?.length ? `The test already has these questions; write a different one that checks the same skill, and do not repeat or paraphrase any of them: ${input.avoid.map((text) => JSON.stringify(text.slice(0, 300))).join("; ")}` : ""}
 Before answering, check every question: it is factually correct for this grade; ${selfCheck(input.type)}
@@ -562,6 +600,33 @@ export async function imagesToText(images: string[]): Promise<string> {
     }],
   }, 60000);
   return text.trim();
+}
+
+export type Solution = { steps: string[]; answer: string };
+
+const SOLUTION_SCHEMA = {
+  type: "object",
+  properties: { steps: { type: "array", items: { type: "string" } }, answer: { type: "string" } },
+  required: ["steps", "answer"],
+  additionalProperties: false,
+};
+
+/** A school math or physics problem solved step by step, for the teacher to check. */
+export async function solveProblem(problem: string, language: GenerateInput["language"]): Promise<Solution> {
+  const solution = await acrossModels(async (model) => {
+    const raw = await groqJson({
+      model, schemaName: "problem_solution", schema: SOLUTION_SCHEMA, temperature: 0.1,
+      system: `You solve school math and physics problems step by step in ${language}. Calculate carefully and check the result once more before answering.
+Use SI units unless the problem says otherwise. Write formulas between dollar signs as LaTeX, for example $v = s / t$. Give 2 to 10 short steps.
+If data is missing or the problem is ambiguous, say so in the first step instead of guessing. Output valid JSON only.`,
+      prompt: problem,
+    });
+    const steps = Array.isArray(raw.steps) ? raw.steps.map((step) => String(step).trim()).filter(Boolean).slice(0, 12) : [];
+    const answer = String(raw.answer || "").trim();
+    if (!steps.length || !answer) throw new GroqGenerationError("invalid_response", "AI returned an incomplete solution.");
+    return { steps, answer };
+  }, 0, "solve");
+  return solution;
 }
 
 /** The response a route returns for a failed Groq call. */

@@ -16,6 +16,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.0",
+    "katex": "^0.19.1",
+    "mathlive": "^0.111.4",
     "next": "^16.4.6",
     "pdfjs-dist": "^6.4.299",
     "qrcode": "^1.5.4",
@@ -24,6 +26,7 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@types/katex": "^0.16.8",
     "@types/node": "^22.0.0",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.0.0",
