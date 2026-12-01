@@ -7,7 +7,7 @@ import { formulaNames, latexToFormula, numbersClose, sameExpression, tryEvaluate
 
 export const MAX_VARIABLES = 6;
 export const MAX_FORMULA_LENGTH = 200;
-const RESERVED = new Set(["pi", "e", "sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp"]);
+const RESERVED = new Set(["pi", "sqrt", "abs", "sin", "cos", "tan", "asin", "acos", "atan", "ln", "log", "exp"]);
 
 export type ProblemIssue = "variables_invalid" | "formula_invalid" | "unit_invalid" | "tolerance_invalid";
 
