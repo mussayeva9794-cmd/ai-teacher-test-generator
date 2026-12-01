@@ -699,7 +699,7 @@ export const ru = {
     solve: {
       eyebrow: "Помощник",
       title: "Решение задачи по шагам",
-      lead: "Введите задачу, и ИИ распишет решение. Это подсказка для учителя: проверьте ответ сами, ИИ может ошибаться. Один запрос расходует один из 5 запросов в час.",
+      lead: "Введите задачу, и ИИ распишет решение. Это подсказка для учителя: проверьте ответ сами, ИИ может ошибаться. Один запрос расходует один из 30 запросов помощника в час.",
       problemLabel: "Условие задачи",
       problemPlaceholder: "Например: тело двигалось со скоростью 12 м/с в течение 8 с. Найдите пройденный путь.",
       run: "Решить",
@@ -845,6 +845,7 @@ export const ru = {
     "Every variant must contain valid questions.": "В каждом варианте должны быть корректные вопросы.",
     "Generation is temporarily unavailable. Check the database migration.": "Генерация временно недоступна. Сообщите администратору.",
     "Generation limit reached: 5 requests per hour. Try later.": "Достигнут лимит: 5 генераций в час. Попробуйте позже.",
+    "AI helper limit reached: 30 requests per hour. Try later.": "Достигнут лимит помощника ИИ: 30 запросов в час. Попробуйте позже.",
     "Groq request limit was reached. Wait one minute and retry.": "Сервис ИИ перегружен. Подождите минуту и повторите.",
     "Groq took too long to answer. Retry the generation.": "Сервис ИИ отвечал слишком долго. Повторите генерацию.",
     "Groq is temporarily unavailable. Retry shortly.": "Сервис ИИ временно недоступен. Повторите чуть позже.",

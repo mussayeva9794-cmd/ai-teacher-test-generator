@@ -247,26 +247,44 @@ function reasoningEffort(): "low" | "medium" | "high" {
 const PRIMARY_MODEL = "openai/gpt-oss-120b";
 const DEFAULT_POOL = [PRIMARY_MODEL, "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
 
+// Backup providers with the same chat API. A model named "cerebras:gpt-oss-120b" is sent to
+// that provider with its own key. They join the end of the pool only when their key is set,
+// so they take over when every Groq model is busy.
+const BACKUPS = {
+  cerebras: { url: "https://api.cerebras.ai/v1/chat/completions", keyEnv: "CEREBRAS_API_KEY", modelEnv: "CEREBRAS_MODEL", model: "gpt-oss-120b" },
+  gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", keyEnv: "GEMINI_API_KEY", modelEnv: "GEMINI_MODEL", model: "gemini-3.8-flash" },
+} as const;
+
+const backupOf = (model: string) => Object.entries(BACKUPS).find(([name]) => model.startsWith(`${name}:`));
+const providerKey = (envName: string) => process.env[envName]?.replace(/\s+/g, "") || "";
+
 /** Models to spread requests over; GROQ_MODELS (comma list) overrides, GROQ_MODEL replaces the first. */
 export function modelPool(): string[] {
   const listed = (process.env.GROQ_MODELS || "").split(",").map((model) => model.trim()).filter(Boolean);
   const first = process.env.GROQ_MODEL?.trim();
   const pool = listed.length ? listed : first ? [first, ...DEFAULT_POOL.slice(1)] : DEFAULT_POOL;
-  return [...new Set(pool)];
+  const backups = Object.entries(BACKUPS).filter(([, backup]) => providerKey(backup.keyEnv))
+    .map(([name, backup]) => `${name}:${process.env[backup.modelEnv]?.trim() || backup.model}`);
+  return [...new Set([...pool, ...backups])];
 }
 
 type GroqCall = { model: string; schemaName: string; schema: unknown; system: string; prompt: string; temperature: number };
 
 /** One chat request to Groq, with errors mapped to GroqGenerationError; returns the reply text. */
 async function groqCompletion(body: Record<string, unknown>, timeoutMs = 45000): Promise<string> {
-  const apiKey = process.env.GROQ_API_KEY?.replace(/\s+/g, "");
-  if (!apiKey) throw new GroqGenerationError("configuration", "GROQ_API_KEY is not configured.");
+  const found = backupOf(String(body.model));
+  const backup = found?.[1];
+  const provider = found?.[0] ?? "groq";
+  const apiKey = backup ? providerKey(backup.keyEnv) : process.env.GROQ_API_KEY?.replace(/\s+/g, "");
+  if (!apiKey) throw new GroqGenerationError("configuration", `${backup ? backup.keyEnv : "GROQ_API_KEY"} is not configured.`);
+  // Groq-only parameters are left out for other providers.
+  const payload = backup ? { ...body, model: String(body.model).slice(provider.length + 1), include_reasoning: undefined, reasoning_format: undefined } : body;
   let response: Response;
   try {
-    response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    response = await fetch(backup?.url ?? "https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
-      body: JSON.stringify(body),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(timeoutMs),
       cache: "no-store",
     });
@@ -274,11 +292,16 @@ async function groqCompletion(body: Record<string, unknown>, timeoutMs = 45000):
     if (error instanceof Error && error.name === "TimeoutError") {
       throw new GroqGenerationError("timeout", "Groq request timed out.");
     }
-    console.error("Groq network request failed", { code: networkErrorCode(error) });
+    console.error("Groq network request failed", { provider, code: networkErrorCode(error) });
     throw new GroqGenerationError("upstream", "Groq could not be reached.");
   }
   if (!response.ok) {
     if (response.status === 401 || response.status === 403) {
+      // A backup provider with a bad key must not stop the pool: it counts as a missing model.
+      if (backup) {
+        console.error("Backup AI provider rejected its key", { provider, status: response.status });
+        throw new GroqGenerationError("upstream", "Backup provider rejected the API key.", 404);
+      }
       throw new GroqGenerationError("authentication", "Groq rejected the API key.", response.status);
     }
     if (response.status === 429) {
@@ -286,7 +309,7 @@ async function groqCompletion(body: Record<string, unknown>, timeoutMs = 45000):
     }
     // The error body names the cause (bad schema, model gone, bad JSON); it carries no secrets.
     const detail = await response.json().catch(() => null) as { error?: { code?: string; message?: string } } | null;
-    console.error("Groq request rejected", { status: response.status, code: detail?.error?.code, message: detail?.error?.message?.slice(0, 300) });
+    console.error("Groq request rejected", { provider, status: response.status, code: detail?.error?.code, message: detail?.error?.message?.slice(0, 300) });
     // The model produced JSON that broke the schema (often cut off by the token limit): a retry can succeed.
     if (response.status === 400 && detail?.error?.code === "json_validate_failed") {
       throw new GroqGenerationError("invalid_response", "Groq returned JSON that does not match the schema.", response.status);

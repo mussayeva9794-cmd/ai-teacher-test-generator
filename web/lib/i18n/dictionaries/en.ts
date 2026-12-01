@@ -694,7 +694,7 @@ export const en: Dictionary = {
     solve: {
       eyebrow: "Helper",
       title: "A problem solved step by step",
-      lead: "Enter a problem and the AI writes out the solution. It is a hint for the teacher: check the answer yourself, the AI can be wrong. One request uses one of your 5 requests per hour.",
+      lead: "Enter a problem and the AI writes out the solution. It is a hint for the teacher: check the answer yourself, the AI can be wrong. One request uses one of your 30 helper requests per hour.",
       problemLabel: "The problem",
       problemPlaceholder: "For example: a body moved at 12 m/s for 8 s. Find the distance it covered.",
       run: "Solve",
@@ -840,6 +840,7 @@ export const en: Dictionary = {
     "Every variant must contain valid questions.": "Every variant must contain valid questions.",
     "Generation is temporarily unavailable. Check the database migration.": "Generation is temporarily unavailable. Tell your administrator.",
     "Generation limit reached: 5 requests per hour. Try later.": "Limit reached: 5 generations per hour. Try again later.",
+    "AI helper limit reached: 30 requests per hour. Try later.": "AI helper limit reached: 30 requests per hour. Try again later.",
     "Groq request limit was reached. Wait one minute and retry.": "The AI service is busy. Wait a minute and try again.",
     "Groq took too long to answer. Retry the generation.": "The AI service took too long. Try generating again.",
     "Groq is temporarily unavailable. Retry shortly.": "The AI service is temporarily unavailable. Try again shortly.",

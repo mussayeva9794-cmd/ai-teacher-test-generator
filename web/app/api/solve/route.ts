@@ -21,12 +21,12 @@ export async function POST(request: NextRequest) {
   if (!problem || problem.length > 2000) return jsonError("Enter the problem (up to 2000 characters).");
   const language = (LANGUAGES as readonly unknown[]).includes(body.language) ? body.language as GenerateInput["language"] : "russian";
 
-  const reservation = await reserveGenerationWindow(userClient(actor.accessToken));
+  const reservation = await reserveGenerationWindow(userClient(actor.accessToken), "light");
   if (reservation.status !== "allowed") return quotaErrorResponse(reservation);
   try {
     return Response.json(await solveProblem(problem, language));
   } catch (cause) {
-    await releaseGenerationWindow(adminClient, actor.id, reservation.window);
+    await releaseGenerationWindow(adminClient, actor.id, reservation.window, reservation.kind);
     console.error("Problem solving failed", { reason: (cause as { reason?: string }).reason ?? "upstream" });
     return groqErrorResponse(cause);
   }

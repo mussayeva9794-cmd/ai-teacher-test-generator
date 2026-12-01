@@ -693,7 +693,7 @@ export const kk: Dictionary = {
     solve: {
       eyebrow: "Көмекші",
       title: "Есепті қадамдап шешу",
-      lead: "Есепті енгізіңіз, ЖИ шешімін жазып береді. Бұл мұғалімге арналған кеңес: жауапты өзіңіз тексеріңіз, ЖИ қателесуі мүмкін. Бір сұрау сағатына берілетін 5 сұраудың біреуін жұмсайды.",
+      lead: "Есепті енгізіңіз, ЖИ шешімін жазып береді. Бұл мұғалімге арналған кеңес: жауапты өзіңіз тексеріңіз, ЖИ қателесуі мүмкін. Бір сұрау сағатына берілетін 30 көмекші сұрауының біреуін жұмсайды.",
       problemLabel: "Есептің шарты",
       problemPlaceholder: "Мысалы: дене 12 м/с жылдамдықпен 8 с қозғалды. Жүрген жолын табыңыз.",
       run: "Шешу",
@@ -839,6 +839,7 @@ export const kk: Dictionary = {
     "Every variant must contain valid questions.": "Әр нұсқада дұрыс сұрақтар болуы керек.",
     "Generation is temporarily unavailable. Check the database migration.": "Генерация уақытша қолжетімсіз. Әкімшіге хабарлаңыз.",
     "Generation limit reached: 5 requests per hour. Try later.": "Шекке жеттіңіз: сағатына 5 генерация. Кейінірек қайталаңыз.",
+    "AI helper limit reached: 30 requests per hour. Try later.": "ЖИ көмекшісінің шегіне жеттіңіз: сағатына 30 сұрау. Кейінірек қайталаңыз.",
     "Groq request limit was reached. Wait one minute and retry.": "AI сервисі бос емес. Бір минут күтіп, қайталаңыз.",
     "Groq took too long to answer. Retry the generation.": "AI сервисі тым ұзақ жауап берді. Генерацияны қайталаңыз.",
     "Groq is temporarily unavailable. Retry shortly.": "AI сервисі уақытша қолжетімсіз. Сәлден кейін қайталаңыз.",

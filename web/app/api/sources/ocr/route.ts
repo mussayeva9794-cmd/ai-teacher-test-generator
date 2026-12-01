@@ -25,17 +25,17 @@ export async function POST(request: NextRequest) {
     return jsonError("Add 1–3 photos (JPEG, PNG or WebP) of up to 4 MB in total.");
   }
   const db = userClient(actor.accessToken);
-  const reservation = await reserveGenerationWindow(db);
+  const reservation = await reserveGenerationWindow(db, "light");
   if (reservation.status !== "allowed") return quotaErrorResponse(reservation);
   try {
     const text = await imagesToText(images);
     if (!text) {
-      await releaseGenerationWindow(adminClient, actor.id, reservation.window);
+      await releaseGenerationWindow(adminClient, actor.id, reservation.window, reservation.kind);
       return jsonError("No text was found in the photos. Take a sharper photo in good light.", 422);
     }
     return Response.json({ text: text.slice(0, 12000) });
   } catch (cause) {
-    await releaseGenerationWindow(adminClient, actor.id, reservation.window);
+    await releaseGenerationWindow(adminClient, actor.id, reservation.window, reservation.kind);
     const reason = cause instanceof GroqGenerationError ? cause.reason : "upstream";
     console.error("Photo text recognition failed", { reason, upstreamStatus: cause instanceof GroqGenerationError ? cause.upstreamStatus : undefined });
     return groqErrorResponse(cause, "Photo recognition is temporarily unavailable. Paste the text or upload a PDF instead.");

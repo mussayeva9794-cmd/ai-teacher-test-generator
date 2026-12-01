@@ -87,14 +87,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   }
   if (!items.length) return Response.json({ suggestions: [], skipped });
 
-  const reservation = await reserveGenerationWindow(db);
+  const reservation = await reserveGenerationWindow(db, "light");
   if (reservation.status !== "allowed") return quotaErrorResponse(reservation);
   const language = (LANGUAGES as readonly string[]).includes(test.language) ? test.language as GenerateInput["language"] : "russian";
   let grades;
   try {
     grades = await suggestGrades(items, language);
   } catch (cause) {
-    await releaseGenerationWindow(adminClient, actor.id, reservation.window);
+    await releaseGenerationWindow(adminClient, actor.id, reservation.window, reservation.kind);
     const reason = cause instanceof GroqGenerationError ? cause.reason : "upstream";
     console.error("Grade suggestion failed", { reason });
     return groqErrorResponse(cause);
