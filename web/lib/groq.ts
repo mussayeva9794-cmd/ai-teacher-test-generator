@@ -4,6 +4,8 @@ import { BLOOM_LEVELS, MIXED_TYPES, QUESTION_TYPES, questionProblem } from "./qu
 import { networkErrorCode } from "./network-error";
 import { TRUE_FALSE_OPTIONS } from "./true-false";
 import { QUESTION_GUIDE } from "./question-guide";
+import { cleanProblemFields } from "./problem-cleanup";
+import { problemIssue } from "./problem";
 
 export type GenerateInput = {
   topic: string;
@@ -169,22 +171,21 @@ function toQuestion(
     ? canonicalTrueFalse(rawAnswer, input.language)
     : rawAnswer;
 
-  const problem = type === "problem" ? {
+  const problem = type === "problem" ? cleanProblemFields({
     variables: (Array.isArray(source.variables) ? source.variables : []).map((raw) => {
       const item = raw && typeof raw === "object" ? raw as Record<string, unknown> : {};
       return { name: String(item.name || "").trim(), min: Number(item.min), max: Number(item.max), step: Number(item.step) || 1 };
     }),
     formula: String(source.formula || "").trim(),
-    unit: String(source.unit || "").trim().slice(0, 30),
-    tolerance: 1,
-    answer_kind: "number" as const,
-  } : {};
+    question: String(source.question || "").trim(),
+    explanation: String(source.explanation || "").trim(),
+  }) : null;
 
   return {
     id: `${difficulty}-${index + 1}`,
     type,
-    ...problem,
-    question: String(source.question || "").trim(),
+    ...(problem ? { variables: problem.variables, formula: problem.formula, unit: String(source.unit || "").trim().slice(0, 30), tolerance: 1, answer_kind: "number" as const } : {}),
+    question: problem ? problem.question : String(source.question || "").trim(),
     options: type === "multiple_choice" || type === "true_false" || type === "multiple_select" ? options : undefined,
     correct_answers: type === "multiple_select" ? correctAnswers : undefined,
     items: type === "ordering" ? listOf(source.items) : undefined,
@@ -195,7 +196,7 @@ function toQuestion(
         }).filter((pair) => pair.left && pair.right)
       : undefined,
     correct_answer: type === "matching" || type === "multiple_select" || type === "ordering" || type === "problem" ? "" : correctAnswer,
-    explanation: String(source.explanation || "").trim(),
+    explanation: problem ? problem.explanation : String(source.explanation || "").trim(),
     skill_tag: String(source.skill_tag || input.topic).trim(),
     source_reference: String(source.source_reference || "").trim().slice(0, 320) || undefined,
     bloom_level: (BLOOM_LEVELS as readonly string[]).includes(String(source.bloom_level)) ? source.bloom_level as BloomLevel : undefined,
@@ -395,6 +396,9 @@ Rewrite any question that fails a check.`;
     console.warn("AI test rejected", {
       label: difficulty, model, expected: input.count, got: variant.questions.length,
       problems: [...new Set(variant.questions.map((q) => questionProblem(q)).filter(Boolean))],
+      // The formula and variable names are the model's own math, not the teacher's material.
+      ...(input.type === "problem" ? { sample: variant.questions.filter((q) => problemIssue(q)).slice(0, 2)
+        .map((q) => ({ issue: problemIssue(q), names: (q.variables ?? []).map((v) => `${v.name}:${v.min}..${v.max}`), formula: String(q.formula).slice(0, 120) })) } : {}),
     });
     throw new GroqGenerationError("invalid_response", "AI returned an incomplete test.");
   }
@@ -417,8 +421,7 @@ function modelUnavailable(error: unknown): error is GroqGenerationError {
  * passes to the next one (each model at most once), an incomplete reply is
  * retried on the next model up to MAX_GENERATION_ATTEMPTS times.
  */
-async function acrossModels<T>(call: (model: string) => Promise<T>, start = 0, label = "request"): Promise<T> {
-  const pool = modelPool();
+async function acrossModels<T>(call: (model: string) => Promise<T>, start = 0, label = "request", pool = modelPool()): Promise<T> {
   let unavailable = 0;
   let invalid = 0;
   let lastError: unknown;
@@ -447,17 +450,39 @@ async function acrossModels<T>(call: (model: string) => Promise<T>, start = 0, l
 const withFallback = <T>(call: (model: string) => Promise<T>) => acrossModels(call);
 
 const MIN_SOURCE_CHARS = 2500;
+const isBackup = (model: string) => Object.keys(BACKUPS).some((name) => model.startsWith(`${name}:`));
 
 /**
- * One variant. When every model says the request is too large (Groq's per-minute
- * token limit, which long Kazakh material reaches quickly), it is tried again with
- * the first half of the material; the stored source text stays whole.
+ * How much material one Groq request can carry. The free tier allows 8000 tokens a
+ * minute per model, and Kazakh or Russian text costs about three times as many tokens
+ * per character as English; the prompt and schema already take most of the budget.
+ */
+export function safeSourceChars(text: string): number {
+  const letters = [...text].filter((char) => /\p{L}/u.test(char));
+  const nonLatin = letters.filter((char) => /[^\u0000-\u007f]/.test(char)).length;
+  return letters.length && nonLatin / letters.length > 0.3 ? 3600 : 9000;
+}
+
+/**
+ * One variant. Long material goes to a backup provider first when one is configured
+ * (their limits are far larger); with Groq only it is cut to what a request can carry.
+ * If every model still finds it too large, it is tried again with the first half. The
+ * stored source text stays whole.
  */
 async function generateVariant(input: GenerateInput, difficulty: string, start = 0): Promise<TestVariant> {
   let current = input;
+  let pool = modelPool();
+  const long = Boolean(input.sourceText && input.sourceText.length > safeSourceChars(input.sourceText));
+  const backups = pool.filter(isBackup);
+  if (long && backups.length) {
+    pool = [...backups, ...pool.filter((model) => !isBackup(model))];
+    start = start % backups.length;
+  } else if (long) {
+    current = { ...input, sourceText: input.sourceText!.slice(0, safeSourceChars(input.sourceText!)) };
+  }
   for (;;) {
     try {
-      const variant = await acrossModels((model) => requestVariant(current, difficulty, model), start, difficulty);
+      const variant = await acrossModels((model) => requestVariant(current, difficulty, model), start, difficulty, pool);
       return input.sourceText ? { ...variant, source_text: input.sourceText.slice(0, 12000) } : variant;
     } catch (error) {
       const text = current.sourceText;

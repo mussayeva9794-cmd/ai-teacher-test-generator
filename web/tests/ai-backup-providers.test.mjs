@@ -105,17 +105,17 @@ test("a request over a model's token limit (413) passes to the next model", asyn
   });
 });
 
-test("when every model finds the material too large, it is retried with the first half and the stored source stays whole", async () => {
+test("when every model still finds the material too large, it is retried with less and the stored source stays whole", async () => {
   const { generateVariants } = await import("../lib/groq.ts");
   const lengths = [];
   await withProviders({}, (call) => {
     const text = call.body.messages[1].content.match(/primary context: ([\s\S]*?)\nReturn only/)?.[1] ?? "";
     lengths.push(text.length);
-    return text.length > 6000 ? new Response("{}", { status: 413 }) : Response.json(payload());
+    return text.length > 3000 ? new Response("{}", { status: 413 }) : Response.json(payload());
   }, async () => {
     const variants = await generateVariants(longInput);
-    assert.ok(lengths.some((length) => length > 6000), "the whole material was tried first");
-    assert.ok(lengths.some((length) => length > 2400 && length <= 6000), "then half of it");
+    assert.ok(lengths.some((length) => length > 3000 && length <= 3600), "first cut to what Groq can carry");
+    assert.ok(lengths.some((length) => length >= 2400 && length <= 3000), "then less");
     for (const variant of Object.values(variants)) assert.equal(variant.source_text, longInput.sourceText.slice(0, 12000));
   });
 });
@@ -132,7 +132,7 @@ test("a refused reply is logged with the rule that failed, not its content", asy
   const warnings = [];
   const originalWarn = console.warn;
   console.warn = (...args) => warnings.push(args);
-  const bad = { id: "p", type: "problem", question: "ε = {ε}", correct_answer: "", explanation: "", skill_tag: "", variables: [{ name: "ε", min: 1, max: 5, step: 1 }], formula: "ε*2", unit: "м" };
+  const bad = { id: "p", type: "problem", question: "ε = {ε}", correct_answer: "", explanation: "", skill_tag: "", variables: [{ name: "ε", min: 1, max: 5, step: 1 }], formula: "ε*zzz", unit: "м" };
   try {
     await withProviders({}, () => Response.json({ choices: [{ message: { content: JSON.stringify({ title: "T", instructions: "", questions: [bad, bad] }) } }] }), async () => {
       await assert.rejects(generateVariants({ ...input, type: "problem" }));
@@ -140,6 +140,39 @@ test("a refused reply is logged with the rule that failed, not its content", asy
   } finally { console.warn = originalWarn; }
   const rejected = warnings.find(([message]) => message === "AI test rejected");
   assert.ok(rejected, "logged");
-  assert.deepEqual(rejected[1].problems, ["variables_invalid"]);
+  assert.deepEqual(rejected[1].problems, ["formula_invalid"]);
+  assert.deepEqual(rejected[1].sample[0], { issue: "formula_invalid", names: ["eps:1..5"], formula: "eps*zzz" }, "the math is logged after repair");
   assert.equal(JSON.stringify(warnings).includes("ε = "), false, "no question text in the log");
+});
+
+test("how much material a Groq request can carry depends on the script", async () => {
+  const { safeSourceChars } = await import("../lib/groq.ts");
+  assert.equal(safeSourceChars("Электр және магнетизм. ".repeat(50)), 3600);
+  assert.equal(safeSourceChars("Electricity and magnetism. ".repeat(50)), 9000);
+  assert.equal(safeSourceChars(""), 9000);
+});
+
+test("long material goes to a backup provider first and is not cut; with Groq only it is cut up front", async () => {
+  const { generateVariants } = await import("../lib/groq.ts");
+  const seen = [];
+  const handler = (call) => {
+    seen.push({ url: call.url, chars: (call.body.messages[1].content.match(/primary context: ([\s\S]*?)\nReturn only/)?.[1] ?? "").length });
+    return Response.json(payload());
+  };
+  await withProviders({ CEREBRAS_API_KEY: "csk_x" }, handler, async () => {
+    await generateVariants(longInput);
+    assert.ok(seen.every((item) => item.url.includes("cerebras.ai")), "no Groq call for long material");
+    assert.ok(seen.every((item) => item.chars === longInput.sourceText.length), "whole material");
+  });
+  seen.length = 0;
+  await withProviders({}, handler, async () => {
+    await generateVariants(longInput);
+    assert.ok(seen.every((item) => item.url.includes("groq.com") && item.chars === 3600), "cut before the first request");
+  });
+  // Short material still starts on Groq even with a backup configured.
+  seen.length = 0;
+  await withProviders({ CEREBRAS_API_KEY: "csk_x" }, handler, async () => {
+    await generateVariants({ ...input, sourceText: "Қысқа мәтін." });
+    assert.ok(seen.every((item) => item.url.includes("groq.com")));
+  });
 });
