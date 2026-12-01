@@ -13,6 +13,7 @@ import { RubricEditor } from "./rubric-editor";
 import { DictationCheck, EssayScorer } from "./written-review";
 import { schoolGrade } from "@/lib/dictation";
 import { answerText } from "@/lib/answer-format";
+import { MathText } from "../../math-text";
 import { csvCell } from "@/lib/csv-export";
 import { hasExplicitShareScope, normalizeEmailAllowlist } from "@/lib/share-access";
 import { testMeta, variantLabel } from "@/lib/labels";
@@ -22,7 +23,7 @@ import { serverMessage } from "@/lib/i18n/server-message";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 
 type LinkRow = { id: string; token: string; url: string; variant_name: string; class_id: string | null; is_active: boolean; settings: ShareSettings; created_at: string };
-type Attempt = { id: string; student_name: string; student_email?: string | null; csv_student_name?: string; csv_student_email?: string; variant_name: string; percentage: number | null; answers: Record<string, unknown>; result: { requires_manual_review?: boolean; manually_reviewed_by?: string; per_question_scoring?: string; per_question: { id: string; skill_tag: string; score: number | null; requires_manual_review?: boolean; dictation?: unknown }[] }; submitted_at: string; integrity?: Integrity | null };
+type Attempt = { id: string; student_name: string; student_email?: string | null; problems?: Record<string, { question: string; answer: string }>; csv_student_name?: string; csv_student_email?: string; variant_name: string; percentage: number | null; answers: Record<string, unknown>; result: { requires_manual_review?: boolean; manually_reviewed_by?: string; per_question_scoring?: string; per_question: { id: string; skill_tag: string; score: number | null; requires_manual_review?: boolean; dictation?: unknown }[] }; submitted_at: string; integrity?: Integrity | null };
 type Integrity = { leaves: number; pastes: number; copies: number; auto_submitted: boolean; away_seconds: number; question_seconds: Record<string, number> };
 type AttemptSummary = { count: number; graded_count: number; pending_review: number; average: number };
 type Suggestion = { attempt_id: string; percentage: number; questions: { id: string; score: number; comment: string }[] };
@@ -303,7 +304,7 @@ export default function TestPage() {
           const question = questionOf(a, q.id);
           if (q.dictation) return <DictationCheck t={t} testId={id} attemptId={a.id} questionId={q.id} record={q.dictation} answer={a.answers[q.id]} locked={Boolean(a.result?.manually_reviewed_by)} onSaved={refresh} />;
           if (question?.type === "essay") return <EssayScorer t={t} question={question} answer={a.answers[q.id]} onUse={a.result?.requires_manual_review && a.result.per_question.length === 1 ? percentage => setReviewScores(current => ({ ...current, [a.id]: String(percentage) })) : undefined} />;
-          return <div className="muted small">{p.answer(answerLine(a, q.id) || p.noAnswer)}</div>;
+          return <div className="muted small">{a.problems?.[q.id] && <div><MathText text={a.problems[q.id].question} /><br /><b>{t.math.rightAnswer(a.problems[q.id].answer)}</b></div>}{p.answer(answerLine(a, q.id) || p.noAnswer)}</div>;
         })()}{a.result?.requires_manual_review && suggestions[a.id]?.questions.find(item => item.id === q.id) && (() => { const hint = suggestions[a.id].questions.find(item => item.id === q.id)!; return <div className="ai-hint small"><b>{p.aiSays(Math.round(hint.score * 100))}</b> {hint.comment}</div>; })()}</div>)}{a.result?.requires_manual_review && <div className="row" style={{ marginTop: 16 }}><label className="field">{p.finalScore}<input type="number" min="0" max="100" value={reviewScores[a.id] ?? ""} onChange={e => setReviewScores(current => ({ ...current, [a.id]: e.target.value }))} /></label>{suggestions[a.id] && <button className="btn" onClick={() => setReviewScores(current => ({ ...current, [a.id]: String(suggestions[a.id].percentage) }))}>{p.useSuggestion(suggestions[a.id].percentage)}</button>}<button className="btn primary" disabled={busy || reviewScores[a.id] === undefined || reviewScores[a.id] === ""} onClick={() => void saveManualReview(a.id)}>{p.saveReview}</button></div>}</div></details>)}</div><div className="row" style={{ justifyContent: "space-between", marginTop: 16 }}><span className="muted small">{p.pageOf(totalPages ? resultsPage + 1 : 0, totalPages, summary.count)}</span><div className="row"><button className="btn" disabled={resultsPage === 0} onClick={() => setResultsPage(page => Math.max(0, page - 1))}>{t.common.back}</button><button className="btn" disabled={resultsPage + 1 >= totalPages} onClick={() => setResultsPage(page => page + 1)}>{t.common.next}</button></div></div></div> : <p className="muted">{resultsError ? p.noFreshData : p.noAttempts}</p>}</div></div>}
       {qrLink && <BoardQr url={qrLink.url} title={test.title} onClose={() => setQrLink(null)} />}
     </>}

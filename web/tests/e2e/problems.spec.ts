@@ -93,3 +93,66 @@ test("the helper solves a problem step by step for a teacher", async ({ page }) 
   await expect(page.getByText("96 м")).toBeVisible();
   expect(sent).toEqual({ problem: "Тело ехало 12 м/с 8 с. Найдите путь.", language: "russian" });
 });
+
+test("a student practises a problem with new numbers, checks it and opens the hint", async ({ page }) => {
+  const requests: { action: string; seed: number; answer?: string }[] = [];
+  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [authKey(), session(student)]);
+  await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: student }));
+  await page.route("**/api/practice", async route => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { problems: [{ test_id: "t1", question_id: "p1", title: "Движение", topic: "Физика" }] } });
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    if (body.action === "new") return route.fulfill({ json: { question: { id: "p1", type: "problem", question: `Тело едет ${body.seed % 7 + 5} м/с в течение 8 с. Найдите путь $s = v t$.`, unit: "м", answer_kind: "number", skill_tag: "" } } });
+    if (body.action === "hint") return route.fulfill({ json: { hint: "Путь равен скорости, умноженной на время." } });
+    return route.fulfill({ json: { correct: body.answer === "96", right: "96 м", explanation: "" } });
+  });
+  await page.goto("/practice");
+  await expect(page.getByText("Из теста «Движение»")).toBeVisible();
+  await page.getByRole("button", { name: "Решать" }).click();
+  await expect(page.locator(".question-title .katex").first()).toBeVisible();
+
+  await page.locator(".problem-answer input").fill("5");
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Пока неверно" })).toContainText("Верный ответ: 96 м");
+
+  await page.locator(".problem-answer input").fill("96");
+  await page.getByRole("button", { name: "Проверить" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Верно!" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Подсказка" }).click();
+  await expect(page.getByText("Путь равен скорости, умноженной на время.")).toBeVisible();
+
+  // New numbers: another seed, and the answer box and the earlier verdict are cleared.
+  const first = requests.find(item => item.action === "new")!.seed;
+  await page.getByRole("button", { name: "Новые числа" }).click();
+  await expect.poll(() => requests.filter(item => item.action === "new").length).toBe(2);
+  expect(requests.filter(item => item.action === "new")[1].seed).not.toBe(first);
+  await expect(page.locator(".problem-answer input")).toHaveValue("");
+  await expect(page.getByRole("status")).toHaveCount(0);
+});
+
+test("the teacher sees the numbers a student had beside the answer", async ({ page }) => {
+  const problem = { id: "p1", type: "problem", question: "Тело едет {v} м/с в течение {t} с.", correct_answer: "", explanation: "", skill_tag: "",
+    variables: [{ name: "v", min: 5, max: 20, step: 1 }, { name: "t", min: 2, max: 10, step: 2 }], formula: "v*t", unit: "м", tolerance: 1, answer_kind: "number" };
+  const variant = { title: "Физика", instructions: "", questions: [problem] };
+  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [authKey(), session(teacher)]);
+  await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
+  await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: {
+    id: TEST_ID, owner_id: teacher.id, title: "Физика", topic: "Движение", language: "russian", grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z",
+    variants: { "Variant A": variant, "Variant B": variant, "Variant C": variant, "Variant D": variant },
+  } } }));
+  await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [] } }));
+  await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
+  await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => route.fulfill({ json: {
+    attempts: [{ id: "a1", link_id: "l1", student_id: "s1", student_name: "Айгерим", student_email: "a@school.kz", variant_name: "Variant A", percentage: 0, answers: { p1: "50" },
+      problems: { p1: { question: "Тело едет 12 м/с в течение 8 с.", answer: "96 м" } },
+      result: { per_question: [{ id: "p1", skill_tag: "", score: 0 }] }, submitted_at: "2026-10-26T09:00:00Z", integrity: null }],
+    summary: { count: 1, graded_count: 1, pending_review: 0, average: 0 }, page: 0, page_size: 50, total_pages: 1, has_more: false,
+  } }));
+  await page.goto(`/tests/${TEST_ID}`);
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await page.locator("summary", { hasText: "Айгерим" }).click();
+  await expect(page.getByText("Тело едет 12 м/с в течение 8 с.")).toBeVisible();
+  await expect(page.getByText("Верный ответ для этого ученика: 96 м")).toBeVisible();
+  await expect(page.getByText("Ответ: 50")).toBeVisible();
+});
