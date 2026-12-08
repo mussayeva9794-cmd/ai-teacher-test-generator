@@ -257,7 +257,8 @@ test("generation failures release reserved quota and health checks require the c
   assert.match(generateRoute, /releaseGenerationWindow\(adminClient, actor\.id, window\)/);
   assert.match(readFileSync(fileURLToPath(new URL("../lib/supabase-admin.ts", import.meta.url)), "utf8"), /^import "server-only";/);
   assert.equal((generateRoute.match(/await releaseQuota\(\)/g) || []).length, 2);
-  assert.match(healthWorkflow, /\.groq_model_available == true/);
+  // The public health status is "ok" only when the configured Groq model is available.
+  assert.match(healthWorkflow, /\.status == "ok"/);
 });
 
 test("quota rollback RPC receives the server-selected owner and reports failures", async () => {

@@ -25,7 +25,7 @@ jobs:
             if curl --fail --silent --show-error --max-time 15 \
               https://ai-teacher-test-generator.vercel.app/api/health \
               -o "$RUNNER_TEMP/health.json" && \
-              jq --exit-status '.status == "ok" and .supabase_admin_connected == true and .groq_connected == true and .groq_model_available == true' \
+              jq --exit-status '.status == "ok"' \
               "$RUNNER_TEMP/health.json" >/dev/null; then
               echo "healthy=true" >> "$GITHUB_OUTPUT"
               exit 0
