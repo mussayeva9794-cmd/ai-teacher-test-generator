@@ -254,7 +254,14 @@ const DEFAULT_POOL = [PRIMARY_MODEL, "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
 const BACKUPS = {
   cerebras: { url: "https://api.cerebras.ai/v1/chat/completions", keyEnv: "CEREBRAS_API_KEY", modelEnv: "CEREBRAS_MODEL", model: "gpt-oss-120b" },
   gemini: { url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", keyEnv: "GEMINI_API_KEY", modelEnv: "GEMINI_MODEL", model: "gemini-3.8-flash" },
+  openrouter: { url: "https://openrouter.ai/api/v1/chat/completions", keyEnv: "OPENROUTER_API_KEY", modelEnv: "OPENROUTER_MODEL", model: "openai/gpt-oss-120b:free" },
+  mistral: { url: "https://api.mistral.ai/v1/chat/completions", keyEnv: "MISTRAL_API_KEY", modelEnv: "MISTRAL_MODEL", model: "mistral-medium-latest" },
+  nvidia: { url: "https://integrate.api.nvidia.com/v1/chat/completions", keyEnv: "NVIDIA_API_KEY", modelEnv: "NVIDIA_MODEL", model: "openai/gpt-oss-120b" },
+  sambanova: { url: "https://api.sambanova.ai/v1/chat/completions", keyEnv: "SAMBANOVA_API_KEY", modelEnv: "SAMBANOVA_MODEL", model: "gpt-oss-120b" },
 } as const;
+
+// Mistral answers 422 to any field it does not know.
+const NO_REASONING_EFFORT = new Set(["mistral"]);
 
 const backupOf = (model: string) => Object.entries(BACKUPS).find(([name]) => model.startsWith(`${name}:`));
 const providerKey = (envName: string) => process.env[envName]?.replace(/\s+/g, "") || "";
@@ -279,7 +286,12 @@ async function groqCompletion(body: Record<string, unknown>, timeoutMs = 45000):
   const apiKey = backup ? providerKey(backup.keyEnv) : process.env.GROQ_API_KEY?.replace(/\s+/g, "");
   if (!apiKey) throw new GroqGenerationError("configuration", `${backup ? backup.keyEnv : "GROQ_API_KEY"} is not configured.`);
   // Groq-only parameters are left out for other providers.
-  const payload = backup ? { ...body, model: String(body.model).slice(provider.length + 1), include_reasoning: undefined, reasoning_format: undefined } : body;
+  // max_tokens is the name every OpenAI-style provider accepts.
+  const payload = backup ? {
+    ...body, model: String(body.model).slice(provider.length + 1), include_reasoning: undefined, reasoning_format: undefined,
+    max_completion_tokens: undefined, max_tokens: body.max_completion_tokens,
+    reasoning_effort: NO_REASONING_EFFORT.has(provider) ? undefined : body.reasoning_effort,
+  } : body;
   let response: Response;
   try {
     response = await fetch(backup?.url ?? "https://api.groq.com/openai/v1/chat/completions", {
@@ -414,8 +426,10 @@ Rewrite any question that fails a check.`;
 function modelUnavailable(error: unknown): error is GroqGenerationError {
   // 400 too: a model that rejects a parameter should not fail the whole test while another model works.
   // 413: the request is over this model's per-minute token limit; a model with a bigger limit may take it.
+  // 422 and 5xx (e.g. Gemini's 503 "high demand"): that provider cannot take it now, another may.
+  const status = error instanceof GroqGenerationError ? error.upstreamStatus ?? 0 : 0;
   return error instanceof GroqGenerationError && (error.reason === "rate_limit" || error.reason === "timeout" ||
-    (error.reason === "upstream" && (error.upstreamStatus === 404 || error.upstreamStatus === 400 || error.upstreamStatus === 413)));
+    (error.reason === "upstream" && ([400, 404, 413, 422].includes(status) || status >= 500)));
 }
 
 /**

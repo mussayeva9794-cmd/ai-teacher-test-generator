@@ -17,7 +17,8 @@ const payload = () => {
   return { choices: [{ message: { content: JSON.stringify({ title: "Тест", instructions: "Ответьте.", questions }) } }] };
 };
 
-const KEYS = ["GROQ_API_KEY", "CEREBRAS_API_KEY", "GEMINI_API_KEY", "CEREBRAS_MODEL", "GEMINI_MODEL", "GROQ_MODEL", "GROQ_MODELS"];
+const KEYS = ["GROQ_API_KEY", "CEREBRAS_API_KEY", "GEMINI_API_KEY", "CEREBRAS_MODEL", "GEMINI_MODEL", "GROQ_MODEL", "GROQ_MODELS",
+  "OPENROUTER_API_KEY", "MISTRAL_API_KEY", "NVIDIA_API_KEY", "SAMBANOVA_API_KEY", "OPENROUTER_MODEL", "MISTRAL_MODEL", "NVIDIA_MODEL", "SAMBANOVA_MODEL"];
 
 async function withProviders(env, handler, run) {
   const original = globalThis.fetch;
@@ -174,5 +175,37 @@ test("long material goes to a backup provider first and is not cut; with Groq on
   await withProviders({ CEREBRAS_API_KEY: "csk_x" }, handler, async () => {
     await generateVariants({ ...input, sourceText: "Қысқа мәтін." });
     assert.ok(seen.every((item) => item.url.includes("groq.com")));
+  });
+});
+
+test("all six backups join in order when their keys are set", async () => {
+  const { modelPool } = await import("../lib/groq.ts");
+  const env = { CEREBRAS_API_KEY: "a", GEMINI_API_KEY: "b", OPENROUTER_API_KEY: "c", MISTRAL_API_KEY: "d", NVIDIA_API_KEY: "e", SAMBANOVA_API_KEY: "f" };
+  await withProviders(env, () => Response.json(payload()), async () => {
+    assert.deepEqual(modelPool().slice(3), ["cerebras:gpt-oss-120b", "gemini:gemini-3.8-flash", "openrouter:openai/gpt-oss-120b:free",
+      "mistral:mistral-medium-latest", "nvidia:openai/gpt-oss-120b", "sambanova:gpt-oss-120b"]);
+  });
+});
+
+test("a backup answering 503 hands over to the next one; Mistral gets no reasoning_effort, everyone gets max_tokens", async () => {
+  const { generateVariants } = await import("../lib/groq.ts");
+  await withProviders({ GEMINI_API_KEY: "gem", MISTRAL_API_KEY: "mis" }, (call) => {
+    if (call.url.includes("groq.com")) return new Response("{}", { status: 429 });
+    if (call.url.includes("googleapis.com")) return Response.json({ error: { code: 503, message: "high demand" } }, { status: 503 });
+    return Response.json(payload());
+  }, async (calls) => {
+    const variants = await generateVariants(input);
+    assert.equal(variants["Variant B"].questions.length, 2);
+    const mistral = calls.filter((call) => call.url === "https://api.mistral.ai/v1/chat/completions");
+    assert.equal(mistral.length, 3);
+    for (const call of mistral) {
+      assert.equal(call.key, "Bearer mis");
+      assert.equal(call.body.model, "mistral-medium-latest");
+      assert.equal("reasoning_effort" in call.body, false);
+      assert.equal("max_completion_tokens" in call.body, false);
+      assert.equal(typeof call.body.max_tokens, "number");
+    }
+    const gemini = calls.find((call) => call.url.includes("googleapis.com"));
+    assert.equal(typeof gemini.body.reasoning_effort, "string");
   });
 });
