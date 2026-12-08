@@ -1,6 +1,6 @@
 import { networkErrorCode } from "@/lib/network-error";
 
-export async function GET() {
+export async function GET(request: Request) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const supabaseSecret = process.env.SUPABASE_SECRET_KEY?.replace(/\s+/g, "");
   const groqKey = process.env.GROQ_API_KEY?.replace(/\s+/g, "");
@@ -66,6 +66,14 @@ export async function GET() {
   }
   const healthy = supabaseConfigured && supabaseUrlValid && supabaseSecretFormatValid &&
     supabaseAdminConnected && groqKeyFormatValid && groqConnected && groqModelAvailable;
+  // Strangers get only ok/degraded; the details need the cron secret.
+  const cronSecret = process.env.CRON_SECRET?.trim();
+  const detailed = Boolean(cronSecret) && request.headers.get("authorization") === `Bearer ${cronSecret}`;
+  if (!detailed) {
+    return Response.json({ status: healthy ? "ok" : "degraded" }, {
+      status: healthy ? 200 : 503, headers: { "Cache-Control": "public, s-maxage=20, stale-while-revalidate=40" },
+    });
+  }
   return Response.json({
     status: healthy ? "ok" : "degraded",
     supabase_configured: supabaseConfigured,
@@ -81,5 +89,5 @@ export async function GET() {
     groq_model_available: groqModelAvailable,
     groq_status: groqStatus,
     groq_network_error_code: groqNetworkErrorCode,
-  }, { status: healthy ? 200 : 503, headers: { "Cache-Control": "public, s-maxage=20, stale-while-revalidate=40" } });
+  }, { status: healthy ? 200 : 503, headers: { "Cache-Control": "private, no-store" } });
 }
