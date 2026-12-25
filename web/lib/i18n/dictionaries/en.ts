@@ -449,7 +449,7 @@ export const en: Dictionary = {
     missingCopyFailed: "Could not copy. Select the names and copy them by hand.",
     missingAll: (n: number) => `Show all: ${n}`,
     missingLess: "Show fewer",
-    missingOutside: (n: number) => `Submitted from accounts that are not on the class lists: ${n}. A student may have used another email, so check the results log.`,
+    missingOutside: (n: number) => `Works from accounts that are not on the class lists: ${n}. A student may have used another email, so check the results log.`,
     analytics: "Class analytics",
     analyticsShow: "Show analytics",
     analyticsHide: "Hide analytics",

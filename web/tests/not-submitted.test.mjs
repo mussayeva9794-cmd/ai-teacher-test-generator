@@ -19,8 +19,7 @@ test("every stored attempt counts as submitted; never signed in counts as not su
 test("an attempt by any link counts, matched by account or by email", () => {
   const classes = [group("7A", [member("a", "s1"), member("b"), member("c")])];
   const byOpenLink = [attempt("s1", "open"), attempt("s2", "open", { student_email: "B@School.kz" }),
-    // No name: the API puts the email in the name and leaves the email out.
-    attempt("s3", "open", { student_name: "c@school.kz", student_email: null })];
+    attempt("s3", "open", { student_name: "c@school.kz", student_email: null })]; // as the API sends a nameless student
   assert.deepEqual(notSubmitted([link("l1", "7A"), link("open", null)], classes, byOpenLink), { classes: [{ id: "7A", name: "7A", total: 3, missing: [] }], outside: 0, unknown: "" });
 });
 
@@ -38,14 +37,16 @@ test("namesakes are told apart by email, even when one of them has submitted", (
 });
 
 test("accounts on no roster are counted, and by a class link they mean the roster is out of date", () => {
-  const { outside, unknown } = notSubmitted([link("l1", "7A"), link("open", null)], [group("7A", [member("a")])], [attempt("s8", "open"), attempt("s9")]);
-  assert.deepEqual([outside, unknown], [2, "s9"]);
+  const { outside, unknown } = notSubmitted([link("l1", "7A"), link("open", null)], [group("7A", [member("a")]), group("old", [member("x", "s8")], false)], [attempt("s8", "open"), attempt("s9")]);
+  assert.deepEqual([outside, unknown], [2, "s9"]); // s8 is only on an archived roster
+  assert.equal(notSubmitted([link("l1", "7A"), link("l2", "7B")], [group("7A", [member("a", "s1")]), group("7B", [member("b", "s2")])], [attempt("s1"), attempt("s2", "l2")]).outside, 0);
 });
 
 test("attempts are complete only when they add up to the server's count", () => {
-  const [a, b, c] = ["s1", "s2", "s3"].map((id) => attempt(id));
+  const [a, b, c, d] = ["s1", "s2", "s3", "s4"].map((id) => attempt(id));
   assert.deepEqual(completeAttempts([a, b], [a], 1), [a]); // one page holds everything, b was reset
   assert.deepEqual(completeAttempts([a, b], [c, b], 3), [a, b, c]);
   assert.equal(completeAttempts([], [b], 3), null);
-  assert.equal(completeAttempts([a, b], [c], 2), null); // one was reset, one is new
+  assert.equal(completeAttempts([a, b, c], [d, c], 3), null); // one was reset, one is new
+  assert.equal(completeAttempts([a, b], [c], 3), null); // no overlap: more may be missing
 });
