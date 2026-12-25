@@ -140,7 +140,7 @@ test("the teacher goes through the hardest questions on the board without studen
   await expect(board.getByRole("heading", { name: "Столица Казахстана?" })).toBeVisible();
   await expect(board.getByRole("button", { name: "Дальше" })).toBeDisabled();
   // One answer still waits for the teacher, so no percentage is claimed.
-  await expect(board.getByText("оценивает учитель")).toBeVisible();
+  await expect(board.getByText("Процент не подсчитан: ответы проверяет учитель")).toBeVisible();
   await expect(board.getByText(/%|Астана/)).toHaveCount(0);
   await board.getByRole("button", { name: "Показать ответ" }).click();
   await expect(board.getByText("Астана", { exact: true })).toBeVisible();

@@ -44,7 +44,7 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
       event.preventDefault();
       const buttons = [...dialog.current!.querySelectorAll<HTMLButtonElement>("button:enabled")].filter(button => button.offsetParent);
       const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
-      buttons.at(event.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % buttons.length)?.focus();
+      buttons.at(event.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % buttons.length)?.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -60,7 +60,7 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
       </span>
     </div>
     <div className="board-body" aria-live="polite">
-      <p className="board-solved">{average === null ? p.heatPending : partial ? p.itemSolved(percent, graded) : p.boardSolved(percent)}</p>
+      <p className="board-solved">{average === null ? p.boardUncounted : partial ? p.itemSolved(percent, graded) : p.boardSolved(percent)}</p>
       <h2><MathText text={question.question} /></h2>
       {example && <p className="board-solved">{p.boardExample}</p>}
       <Choices question={question} shown={shown} mark={p.correct} />

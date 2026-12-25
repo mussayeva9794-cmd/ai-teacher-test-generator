@@ -73,7 +73,6 @@
 .board-body h2 { margin: 0 0 .6em; font-size: clamp(1.5rem, 3vw, 3.5rem); line-height: 1.25; letter-spacing: -.02em; }
 .board-body p { margin: 0 0 .6em; }
 .board-solved { color: var(--muted); }
-.board-solved::first-letter { text-transform: uppercase; }
 .board-list { margin: 0; padding-left: 1.6em; display: grid; gap: .4em; }
 .board-list li { padding: .3em .6em; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
 .board-list .board-right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }

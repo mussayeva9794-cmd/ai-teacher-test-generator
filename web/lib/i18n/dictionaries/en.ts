@@ -467,6 +467,7 @@ export const en: Dictionary = {
     boardOpen: "Review on the board",
     boardTitle: "Board review",
     boardSolved: (pct: number) => `Answered correctly: ${pct}%`,
+    boardUncounted: "No percentage: the teacher checks these answers",
     boardShow: "Show answer",
     boardHide: "Hide answer",
     boardNext: "Next",

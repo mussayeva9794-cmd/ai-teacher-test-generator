@@ -471,6 +471,7 @@ export const ru = {
     boardOpen: "Разобрать на доске",
     boardTitle: "Разбор на доске",
     boardSolved: (pct: number) => `Решили верно: ${pct}%`,
+    boardUncounted: "Процент не подсчитан: ответы проверяет учитель",
     boardShow: "Показать ответ",
     boardHide: "Скрыть ответ",
     boardNext: "Дальше",

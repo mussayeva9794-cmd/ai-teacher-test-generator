@@ -18,7 +18,7 @@ export type BoardItem = {
 
 const PARTIAL_TYPES = ["multiple_select", "matching", "ordering", "dictation"];
 
-/** All but the questions everyone solved, in the order given; no essays, whose key is the teacher's private notes. */
+/** All but the questions everyone solved, in the order given, those without a percentage last; no essays, whose key is the teacher's private notes. */
 export function boardItems(stats: QuestionStats[], questions: Question[], rows: HeatRow[]): BoardItem[] {
   return stats.flatMap((stat) => {
     const question = questions.find((item) => item.id === stat.id);
@@ -32,7 +32,7 @@ export function boardItems(stats: QuestionStats[], questions: Question[], rows: 
       number: stat.number, graded: stat.graded, average: uncounted ? null : stat.average, question: instantiateProblem(question, `board:${question.id}`),
       example: question.type === "problem" && Boolean(question.variables?.length), partial: PARTIAL_TYPES.includes(question.type),
     }];
-  });
+  }).sort((a, b) => Number(a.average === null) - Number(b.average === null));
 }
 
 // Analytics joins ticked options with "; " in the order the student saw them. Both

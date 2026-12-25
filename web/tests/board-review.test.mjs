@@ -57,6 +57,8 @@ test("short answers the average leaves out bring the question up without a perce
   assert.deepEqual(board(open, ["Astana", ...wrong], result => ({ ...result, per_question: result.per_question.map(row => (
     { ...row, score: null, requires_manual_review: false, ...(row.requires_manual_review ? {} : { auto_score: row.score }) })) })), [null]);
   assert.deepEqual(board(open, ["Astana", ""]), [0.5]);
+  const stats = [stat("o", 0.1), stat("m", 0.2), stat("c", 0.5), stat("p", null)].map((item, i) => ({ ...item, number: i + 1 }));
+  assert.deepEqual(boardItems(stats, [choice, many, open, problem], [{ cells: [null, 0, 0, null] }]).map(item => item.question.id), ["m", "c", "o", "p"]);
   assert.deepEqual(board(open, ["Astana", "astana"]), []);
   assert.deepEqual(board(open, []), []);
 });

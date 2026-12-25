@@ -465,6 +465,7 @@ export const kk: Dictionary = {
     boardOpen: "Тақтада талдау",
     boardTitle: "Тақтадағы талдау",
     boardSolved: (pct: number) => `Дұрыс шешкендер: ${pct}%`,
+    boardUncounted: "Пайызы есептелмеді: жауаптарды мұғалім тексереді",
     boardShow: "Жауапты көрсету",
     boardHide: "Жауапты жасыру",
     boardNext: "Келесі",
