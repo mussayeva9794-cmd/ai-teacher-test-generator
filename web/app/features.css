@@ -179,8 +179,7 @@
 @media (max-width: 560px) { .progress-tests { columns: 1; } }
 .not-submitted ul { margin: 10px 0; padding: 0; list-style: none; columns: 3 220px; }
 .not-submitted li { padding: 4px 0; break-inside: avoid; overflow-wrap: anywhere; }
-.not-submitted .row { flex-wrap: wrap; }
-.not-submitted .row > div { min-width: 0; overflow-wrap: anywhere; }
+.not-submitted .row { flex-wrap: wrap; overflow-wrap: anywhere; }
 
 /* Student email under the name in results, analytics and class progress. */
 .student-email { display: block; font-weight: 400; overflow-wrap: anywhere; }
