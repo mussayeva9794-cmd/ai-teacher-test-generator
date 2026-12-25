@@ -139,7 +139,9 @@ test("the teacher goes through the hardest questions on the board without studen
   await board.getByRole("button", { name: "Дальше" }).click();
   await expect(board.getByRole("heading", { name: "Столица Казахстана?" })).toBeVisible();
   await expect(board.getByRole("button", { name: "Дальше" })).toBeDisabled();
-  await expect(board.getByText("Астана")).toHaveCount(0);
+  // One answer still waits for the teacher, so no percentage is claimed.
+  await expect(board.getByText("оценивает учитель")).toBeVisible();
+  await expect(board.getByText(/%|Астана/)).toHaveCount(0);
   await board.getByRole("button", { name: "Показать ответ" }).click();
   await expect(board.getByText("Астана", { exact: true })).toBeVisible();
   await expect(board).not.toContainText(/Айгерим|Болат|Дана|Алматы|город|school\.kz/);
@@ -147,10 +149,7 @@ test("the teacher goes through the hardest questions on the board without studen
   await expect(board.getByText("1 из 2")).toBeVisible();
   await expect(board.getByText("Правильный ответ")).toHaveCount(0);
   // Focus goes round inside the dialog and never reaches the page behind it.
-  for (let i = 0; i < 6; i += 1) {
-    await page.keyboard.press("Tab");
-    await expect(board.locator("button:focus")).toHaveCount(1);
-  }
+  for (let i = 0; i < 6; i += 1) { await page.keyboard.press("Tab"); await expect(board.locator("button:focus")).toHaveCount(1); }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
   await page.keyboard.press("Escape");

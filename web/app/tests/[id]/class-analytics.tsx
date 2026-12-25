@@ -23,11 +23,11 @@ export function ClassAnalytics({ t, test, attempts }: { t: Dictionary; test: Tes
   const data = useMemo(() => variant ? analyzeVariant(variant, attempts, test.variants[variant]?.questions || []) : null, [variant, attempts, test]);
   if (!data || !data.attempts) return <p className="muted">{p.analyticsNone}</p>;
   const hardestFirst = [...data.questions].sort((a, b) => (a.average ?? 2) - (b.average ?? 2));
-  const board = boardItems(hardestFirst, test.variants[variant]?.questions || []);
+  const board = boardItems(hardestFirst, test.variants[variant]?.questions || [], data.rows);
   const cellText = (value: HeatCell) => value === "absent" ? p.heatAbsent : value === null ? p.heatPending : `${pct(value)}%`;
   return <div className="stack analytics">
     {variants.length > 1 && <div className="tabs">{variants.map(name => <button key={name} className={name === variant ? "active" : ""} onClick={() => setVariant(name)}>{variantLabel(name, t)}</button>)}</div>}
-    <p className="muted small" style={{ margin: 0 }}>{p.analyticsLead}</p>
+    <div className="row" style={{ flexWrap: "wrap" }}><p className="muted small" style={{ margin: 0, flex: "1 1 220px" }}>{p.analyticsLead}</p>{board.length > 0 && <button type="button" className="btn primary" ref={boardButton} onClick={() => setOnBoard(board)}>{p.boardOpen}</button>}</div>
     <div className="heat-scroll" tabIndex={0} aria-label={p.analytics}>
       <table className="heatmap">
         <thead><tr><th scope="col">{p.heatStudent}</th>{data.questions.map(question => <th scope="col" key={question.id} title={question.text}>{question.number}</th>)}<th scope="col">{p.heatTotal}</th></tr></thead>
@@ -38,7 +38,7 @@ export function ClassAnalytics({ t, test, attempts }: { t: Dictionary; test: Tes
       </table>
     </div>
     <div className="heat-legend small muted" aria-hidden="true"><span><i className="heat-right" />{p.legendRight}</span><span><i className="heat-partly" />{p.legendPartly}</span><span><i className="heat-wrong" />{p.legendWrong}</span><span><i className="heat-pending" />{p.legendPending}</span></div>
-    <div className="row" style={{ flexWrap: "wrap", marginTop: 12 }}><h3 style={{ margin: 0 }}>{p.itemsTitle}</h3>{board.length > 0 && <button type="button" className="btn primary" ref={boardButton} onClick={() => setOnBoard(board)}>{p.boardOpen}</button>}</div>
+    <h3 style={{ margin: "12px 0 0" }}>{p.itemsTitle}</h3>
     {onBoard && <BoardReview t={t} items={onBoard} variant={variants.length > 1 ? variantLabel(variant, t) : ""} opener={boardButton} onClose={() => setOnBoard(null)} />}
     <p className="muted small" style={{ margin: 0 }}>{p.itemsLead}</p>
     {hardestFirst.map(question => <div className={`item-stat level-${question.level || "none"}`} key={question.id}>

@@ -15,8 +15,9 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
   const [index, setIndex] = useState(0);
   const [shown, setShown] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
-  const { stat, question, example, partial } = items[index];
-  const percent = Math.round(stat.average * 100);
+  const { number, graded, average, question, example, partial } = items[index];
+  const percent = Math.round((average ?? 0) * 100);
+  const marked = Boolean(question.options) || question.type === "matching" || question.type === "ordering";
   const go = (next: number) => { if (items[next]) { setIndex(next); setShown(false); } };
 
   useEffect(() => {
@@ -30,15 +31,15 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
     // On opening, and when the button just pressed became disabled at either end.
     if (!dialog.current?.contains(document.activeElement) || document.activeElement?.matches(":disabled")) dialog.current?.focus();
   }, [index]);
-  useEffect(() => {
-    if (shown) dialog.current?.querySelector(".board-right, .board-answer")?.scrollIntoView({ block: "nearest" });
-  }, [shown]);
+  useEffect(() => { if (shown) dialog.current?.querySelector(".board-right, .board-answer")?.scrollIntoView({ block: "nearest" }); }, [shown]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (event.key === "Escape") onClose();
-      if (event.key === "ArrowLeft") go(index - 1);
-      if (event.key === "ArrowRight") go(index + 1);
+      // Presentation clickers send PageUp and PageDown; a long question scrolls to its edge first.
+      const { scrollTop, clientHeight, scrollHeight } = dialog.current!;
+      if (event.key === "ArrowLeft" || (event.key === "PageUp" && scrollTop <= 0)) { event.preventDefault(); go(index - 1); }
+      if (event.key === "ArrowRight" || (event.key === "PageDown" && scrollTop + clientHeight >= scrollHeight - 1)) { event.preventDefault(); go(index + 1); }
       if (event.key !== "Tab") return;
       event.preventDefault();
       const buttons = [...dialog.current!.querySelectorAll<HTMLButtonElement>("button:enabled")].filter(button => button.offsetParent);
@@ -52,19 +53,19 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
   // Moved out of the panel, whose styles would otherwise confine a fixed layer.
   return createPortal(<div className="qr-overlay board" role="dialog" aria-modal="true" aria-label={p.boardTitle} tabIndex={-1} ref={dialog}>
     <div className="board-bar">
-      <b>{variant && `${variant} · `}{p.question(stat.number)}</b><span>{p.boardCount(index + 1, items.length)}</span>
+      <b>{variant && `${variant} · `}{p.question(number)}</b><span>{p.boardCount(index + 1, items.length)}</span>
       <span className="board-tools">
         {document.fullscreenEnabled && <button type="button" className="btn board-full" onClick={() => { dialog.current?.focus(); void dialog.current?.requestFullscreen().catch(() => undefined); }}>{p.qrFullscreen}</button>}
         <button type="button" className="btn" onClick={onClose}>{p.qrClose}</button>
       </span>
     </div>
     <div className="board-body" aria-live="polite">
-      <p className="board-solved">{partial ? p.itemSolved(percent, stat.graded) : p.boardSolved(percent)}</p>
+      <p className="board-solved">{average === null ? p.heatPending : partial ? p.itemSolved(percent, graded) : p.boardSolved(percent)}</p>
       <h2><MathText text={question.question} /></h2>
       {example && <p className="board-solved">{p.boardExample}</p>}
       <Choices question={question} shown={shown} mark={p.correct} />
-      {shown && (!question.options || question.explanation) && <div className="board-answer">
-        {!question.options && <><b className="board-mark">{p.correct}</b><Answer question={question} /></>}
+      {shown && (!marked || question.explanation) && <div className="board-answer">
+        {!marked && <><b className="board-mark">{p.correct}</b><p><MathText text={correctText(question)} /></p></>}
         {question.explanation && <><b className="board-mark">{p.explanation}</b><p><MathText text={question.explanation} /></p></>}
       </div>}
     </div>
@@ -76,18 +77,15 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
   </div>, document.body);
 }
 
-/** What students choose from. Lists that hold the answer in their order come shuffled. */
+/** What students choose from. Lists that hold the answer in their order come shuffled until it is shown. */
 function Choices({ question: q, shown, mark }: { question: Question; shown: boolean; mark: string }) {
   if (q.options) return <ol className="board-list" type="A">{q.options.map(option => {
     const right = shown && isCorrectOption(q, option);
     return <li key={option} className={right ? "board-right" : ""}><MathText text={option} />{right && <b className="board-mark">{mark}</b>}</li>;
   })}</ol>;
-  const columns = q.type === "matching" ? [(q.pairs || []).map(pair => pair.left), scrambledOrder((q.pairs || []).map(pair => pair.right), q.id)]
-    : q.type === "ordering" ? [scrambledOrder(q.items || [], q.id)] : [];
-  return <div className="board-columns">{columns.map((column, i) => <ol className="board-list" type={q.type === "matching" && !i ? "1" : "A"} key={i}>{column.map(item => <li key={item}><MathText text={item} /></li>)}</ol>)}</div>;
-}
-
-function Answer({ question: q }: { question: Question }) {
-  const lines = q.type === "matching" ? (q.pairs || []).map(pair => `${pair.left} — ${pair.right}`) : q.type === "ordering" ? q.items || [] : null;
-  return lines ? <ol className="board-list">{lines.map(line => <li key={line}><MathText text={line} /></li>)}</ol> : <p><MathText text={correctText(q)} /></p>;
+  const pairs = q.type === "matching" && q.pairs || [];
+  const items = q.type === "ordering" && q.items || [];
+  if (shown && (pairs.length || items.length)) return <><b className="board-mark">{mark}</b><ol className="board-list">{[...pairs.map(pair => `${pair.left} — ${pair.right}`), ...items].map(line => <li key={line} className="board-right"><MathText text={line} /></li>)}</ol></>;
+  const columns = [pairs.map(pair => pair.left), scrambledOrder(pairs.map(pair => pair.right), q.id), scrambledOrder(items, q.id)].filter(column => column.length);
+  return <div className="board-columns">{columns.map((column, i) => <ol className="board-list" type={pairs.length && !i ? "1" : "A"} key={i}>{column.map(item => <li key={item}><MathText text={item} /></li>)}</ol>)}</div>;
 }
