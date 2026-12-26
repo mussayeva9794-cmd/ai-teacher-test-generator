@@ -121,6 +121,42 @@ test("class analytics shows the heat map and the hardest question first", async 
   await expect(first.getByText("«3» × 2")).toBeVisible();
 });
 
+test("the teacher goes through the hardest questions on the board without student names", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openResults(page);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  const opener = page.getByRole("button", { name: "Разобрать на доске" });
+  await opener.click();
+  const board = page.getByRole("dialog", { name: "Разбор на доске" });
+  await expect(board).toBeFocused();
+  await expect(board.getByRole("heading", { name: "2 + 2?" })).toBeVisible();
+  await expect(board.getByText("Решили верно: 33%")).toBeVisible();
+  await expect(board.getByText("1 из 2")).toBeVisible();
+  await expect(board.getByRole("button", { name: "Назад" })).toBeDisabled();
+  await expect(board.getByText("Правильный ответ")).toHaveCount(0);
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.getByRole("listitem").filter({ hasText: "Правильный ответ" })).toContainText("4");
+  await board.getByRole("button", { name: "Дальше" }).click();
+  await expect(board.getByRole("heading", { name: "Столица Казахстана?" })).toBeVisible();
+  await expect(board.getByRole("button", { name: "Дальше" })).toBeDisabled();
+  // One answer still waits for the teacher, so no percentage is claimed.
+  await expect(board.getByText("Процент не подсчитан: ответы проверяет учитель")).toBeVisible();
+  await expect(board.getByText(/%|Астана/)).toHaveCount(0);
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.getByText("Астана", { exact: true })).toBeVisible();
+  await expect(board).not.toContainText(/Айгерим|Болат|Дана|Алматы|город|school\.kz/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(board.getByText("1 из 2")).toBeVisible();
+  await expect(board.getByText("Правильный ответ")).toHaveCount(0);
+  // Focus goes round inside the dialog and never reaches the page behind it.
+  for (let i = 0; i < 6; i += 1) { await page.keyboard.press("Tab"); await expect(board.locator("button:focus")).toHaveCount(1); }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(board).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
 test("AI suggestions are shown for checking and only saved by the teacher", async ({ page }) => {
   const calls = await openResults(page);
   page.once("dialog", dialog => void dialog.accept());

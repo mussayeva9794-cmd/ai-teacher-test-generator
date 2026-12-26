@@ -62,6 +62,24 @@
 .qr-code { width: min(52vh, 100%, 460px); aspect-ratio: 1; }
 .qr-code svg { width: 100%; height: 100%; display: block; }
 .qr-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(.8rem, 2vw, 1.05rem); word-break: break-all; margin: 0; }
+
+/* Board review: one question for the whole class, readable from the back row */
+.board { flex-direction: column; padding: 0; background: var(--paper); font-size: clamp(1.15rem, 2.1vw, 2.4rem); line-height: 1.4; outline: none; scroll-padding: 120px 0 140px; }
+.board-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px clamp(16px, 4vw, 64px); background: var(--surface); border-bottom: 1px solid var(--line); font-size: clamp(1rem, 1.3vw, 1.5rem); }
+.board-tools { display: flex; gap: 8px; margin-left: auto; }
+.board:fullscreen .board-full { display: none; }
+.board-nav { top: auto; bottom: 0; justify-content: space-between; border: 0; border-top: 1px solid var(--line); }
+.board-body { flex: 1 0 auto; width: min(1600px, 100%); margin: 0 auto; padding: clamp(16px, 3vw, 48px) clamp(16px, 4vw, 64px); overflow-x: auto; overflow-wrap: anywhere; white-space: pre-line; }
+.board-body h2 { margin: 0 0 .6em; font-size: clamp(1.5rem, 3vw, 3.5rem); line-height: 1.25; letter-spacing: -.02em; }
+.board-body p { margin: 0 0 .6em; }
+.board-solved { color: var(--muted); }
+.board-list { margin: 0; padding-left: 1.6em; display: grid; gap: .4em; }
+.board-list li { padding: .3em .6em; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
+.board-list .board-right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }
+.board-mark { display: block; color: var(--good); font-size: .75em; }
+.board-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; }
+.board-answer { margin-top: 1em; padding-top: .8em; border-top: 2px solid var(--line); }
+@media (max-width: 560px) { .board-nav { display: grid; grid-template-columns: 1fr 1fr; } .board-nav .primary { grid-row: 1; grid-column: 1 / -1; } .board-columns { gap: .4em; } .board-columns .board-list { padding-left: 1.3em; } .board-columns li { padding-inline: .35em; } }
 .head-meta { flex-wrap: wrap; }
 .head-meta p { margin: 0; }
 .question-editor > .row:first-child { flex-wrap: wrap; }
