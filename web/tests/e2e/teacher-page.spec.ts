@@ -146,10 +146,11 @@ async function openResults(page: Page, state: State) {
   await page.route(/\/(share|classes|attempts.*|links\/.*)$/, async route => {
     const url = route.request().url();
     requests.push(url);
+    const from = Number(new URL(url).searchParams.get("page")) * 50;
     const everyone = Array.from({ length: state.done }, (_, i) => pupil(state.done - i));
     const json = url.endsWith("/share") ? { links: [{ id: "l1", token: "t", url: "https://example.test/s/t", variant_name: "Variant A", class_id: "c1", is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z" }] }
       : url.endsWith("/classes") ? { classes: [{ id: "c1", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: state.roster ?? members }] }
-      : { attempts: url.includes("all=true") ? everyone.slice(0, state.fail === "2 works" ? -2 : undefined) : everyone.slice(0, 50), summary: { count: state.done, graded_count: state.done, pending_review: 0, average: 100 }, page: 0, page_size: 50, total_pages: Math.ceil(state.done / 50), has_more: false };
+      : { attempts: url.includes("all=true") ? everyone.slice(0, state.fail === "2 works" ? -2 : undefined) : everyone.slice(from, from + 50), summary: { count: state.done, graded_count: state.done, pending_review: 0, average: 100 }, page: 0, page_size: 50, total_pages: Math.ceil(state.done / 50), has_more: false };
     if (state.hold && url.includes(state.hold)) await new Promise<void>(release => Object.assign(state, { hold: "", release }));
     return route.fulfill(state.fail && url.includes(state.fail) ? { status: 503, json: { error: "down" } } : { json });
   });
@@ -247,6 +248,44 @@ test("an action finished after a change of tab neither shows names loaded earlie
   await finished(page, "/classes", finishClosing);
   await page.clock.runFor(1000);
   await expect(names(page)).toHaveCount(3);
+});
+
+test("a refresh counts as asked when its attempts are asked for, and only for the journal page now open", async ({ page }) => {
+  await page.clock.install();
+  page.on("dialog", dialog => dialog.accept());
+  const state: State = { done: 57 };
+  await openResults(page, state);
+  const press = (name: string) => page.getByRole("button", { name }).first().click();
+  await expect(names(page)).toHaveCount(3);
+  // The refresh is pressed before the poll starts but asks for attempts after it, when one more student has submitted.
+  const answerShare = await held(state, "/share", () => press("Обновить"));
+  const answerPoll = await held(state, "page=0", () => page.clock.runFor(10_500));
+  state.done = 58;
+  answerShare();
+  await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 59"]);
+  await finished(page, "page=0", answerPoll);
+  await page.clock.runFor(1000);
+  await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 59"]);
+  // A poll of the previous opening of the tab changes nothing in the new one.
+  const answerOldPoll = await held(state, "page=0", () => page.clock.runFor(10_500));
+  await press("Вопросы");
+  await press("Результаты");
+  await expect(names(page)).toHaveCount(2);
+  await finished(page, "page=0", answerOldPoll);
+  await page.clock.runFor(1000);
+  await expect(names(page)).toHaveCount(2);
+  // A reset started on the second page ends on the first one: its reload asks for the second page.
+  const works = page.locator("details summary");
+  await press("Далее");
+  await expect(works).toHaveCount(8);
+  await works.first().click();
+  const finishReset = await held(state, "/reset", () => press("Разрешить пересдачу"));
+  await press("Назад");
+  await expect(works).toHaveCount(50);
+  await finished(page, "page=1", finishReset);
+  await page.clock.runFor(1000);
+  await expect(works).toHaveCount(50);
+  await expect(names(page)).toHaveCount(2);
 });
 
 for (const fail of ["/api/classes", "all=true", "page=0", "2 works"]) {

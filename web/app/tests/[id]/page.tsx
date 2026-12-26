@@ -67,7 +67,7 @@ export default function TestPage() {
   const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [summary, setSummary] = useState<AttemptSummary>({ count: 0, graded_count: 0, pending_review: 0, average: 0 });
   const [fresh, setFresh] = useState(false); // `attempts` was asked for after the results tab, or its page, was opened
-  const journal = useRef({ open: false, sent: 0, answered: 0 }); // one per opening of the results tab or of its page
+  const journal = useRef({ open: false, page: 0, sent: 0, answered: 0 }); // one per opening of the results tab or of its page
   const [resultsPage, setResultsPage] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [exporting, setExporting] = useState(false);
@@ -99,17 +99,16 @@ export default function TestPage() {
   dirtyRef.current = dirty;
   const canLeave = () => !dirtyRef.current || window.confirm(p.confirmLeave);
 
-  /** Call when asking for attempts: an answer older than one already shown, or asked for before the results were opened, is dropped. */
+  /** Call at the moment of asking for attempts: an answer older than one already shown, for another page, or asked for before the results were opened, is dropped. */
   function attemptsReceiver() {
     const opened = journal.current, request = ++opened.sent;
     return (result: AttemptsResponse) => {
-      if (opened !== journal.current || request < opened.answered) return;
+      if (opened !== journal.current || opened.page !== resultsPage || request < opened.answered) return;
       opened.answered = request;
       setAttempts(result.attempts); setSummary(result.summary); setTotalPages(result.total_pages); setResultsError(""); setFresh(opened.open);
     };
   }
   async function refresh() {
-    const showAttempts = attemptsReceiver();
     try {
       const [testResult, linkResult] = await Promise.all([
         api<{ test: TestRow }>(`/api/tests/${id}`),
@@ -118,6 +117,7 @@ export default function TestPage() {
       if (!dirtyRef.current) { setTest(testResult.test); savedSnapshot.current = snapshot(testResult.test); }
       setLinks(linkResult.links);
       try {
+        const showAttempts = attemptsReceiver();
         const attemptResult = await api<AttemptsResponse>(`/api/tests/${id}/attempts?page=${resultsPage}`);
         showAttempts(attemptResult);
       } catch (cause) {
@@ -147,7 +147,7 @@ export default function TestPage() {
 
   useEffect(() => {
     if (tab !== "results") return;
-    journal.current = { open: true, sent: 0, answered: 0 };
+    journal.current = { open: true, page: resultsPage, sent: 0, answered: 0 };
     const poll = () => {
       api<AttemptsResponse>(`/api/tests/${id}/attempts?page=${resultsPage}`)
         .then(attemptsReceiver())
