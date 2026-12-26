@@ -10,7 +10,7 @@ export type MessageLink = { url: string; class_id: string | null; settings: Shar
 export function shareMessage(test: Pick<TestRow, "title" | "language">, link: MessageLink): string {
   const locale = testLocale(test.language);
   const m = dictionaries[locale].shareMessage;
-  const { deadline_at, timer_minutes, allowed_students, strict_mode, leave_limit } = link.settings;
+  const { deadline_at, timer_minutes, allowed_students, strict_mode, leave_limit, question_seconds } = link.settings;
   const title = test.title.replace(/\s+/g, " ").trim();
   // The same rules as in shareContext: a class needs Google, a list any verified email.
   const access = link.class_id ? m.classAccess : allowed_students?.length ? m.emailAccess : m.openAccess;
@@ -21,6 +21,9 @@ export function shareMessage(test: Pick<TestRow, "title" | "language">, link: Me
     link.url,
     deadline_at && m.deadline(formatDate(locale, deadline_at, "dayTimeLong")),
     timer_minutes > 0 && m.timer(timer_minutes),
+    // Only strict mode limits each question, and it never reopens a previous one, with or without that limit.
+    strict_mode && question_seconds > 0 && m.questionLimit(question_seconds),
+    strict_mode && m.noReturn,
     access,
     strict_mode && strict,
   ].filter(Boolean).join("\n");

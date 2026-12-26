@@ -30,6 +30,10 @@ async function openShareTab(page: Page, width: number) {
 test("a teacher edits the ready message, copies it and sends it to WhatsApp", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openShareTab(page, 1280);
+  // Students still see the saved title, so an unsaved one must not get into the message.
+  await page.getByRole("button", { name: "Вопросы" }).click();
+  await page.getByLabel("Название теста").fill("Черновик");
+  await page.getByRole("button", { name: "Поделиться" }).click();
   // Only the open link before its deadline has the button.
   const toggle = page.getByRole("button", { name: "Сообщение для учеников" });
   await expect(toggle).toHaveCount(1);
