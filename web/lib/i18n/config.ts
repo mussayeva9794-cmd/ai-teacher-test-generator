@@ -16,6 +16,11 @@ export const LOCALE_LABELS: Record<Locale, { short: string; name: string }> = {
 /** BCP 47 tags for dates and numbers. */
 export const INTL_LOCALES: Record<Locale, string> = { kk: "kk-KZ", ru: "ru-RU", en: "en-GB" };
 
+/** Texts for students and printed sheets follow the language of the test, not of the interface. */
+export function testLocale(language: string): Locale {
+  return language === "kazakh" ? "kk" : language === "english" ? "en" : "ru";
+}
+
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }

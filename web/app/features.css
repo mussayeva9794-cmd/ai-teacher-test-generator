@@ -232,3 +232,9 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .katex { font-size: 1.08em; }
 @media (max-width: 560px) { .variable-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .variable-edit > .btn { grid-column: 1 / -1; } }
 @media (prefers-color-scheme: dark) { .student-shell .math-field { background: #1b1517; border-color: #4a3b3e; } }
+
+/* Message for students under a test link; 1rem keeps iPhones from zooming in. */
+.share-message { margin-top: 12px; }
+.share-message .stack { margin-top: 12px; }
+.share-message textarea { field-sizing: content; font-size: 1rem; font-weight: 400; line-height: 1.5; }
+.share-message .row { flex-wrap: wrap; justify-content: flex-start; }
