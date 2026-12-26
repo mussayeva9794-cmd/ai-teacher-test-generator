@@ -91,6 +91,12 @@
 .review-partly { border-left-color: #c98a1a; } .review-partly .review-verdict { color: #8a5c00; }
 .review-wrong { border-left-color: var(--wine); } .review-wrong .review-verdict { color: var(--wine); }
 .review-pending .review-verdict { color: var(--muted); }
+.answer-review .review-hint { margin: 0; }
+.tabs.review-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border-color: var(--line); background: #f3eee8; box-shadow: none; }
+.tabs.review-tabs button { min-height: 44px; padding-inline: 8px; white-space: normal; }
+.review-reveal { justify-self: start; min-height: 44px; margin-top: 6px; }
+.review-solution { display: grid; gap: 6px; }
+.review-solution[hidden] { display: none; }
 
 /* Class analytics */
 .heat-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #fffdfa; }
@@ -168,6 +174,9 @@
   .student-shell .watermark { color: #8d7f7a; }
   .student-shell .lang-switch select { color: var(--ink); border-color: var(--line); }
   .student-shell .strict-watermark { color: #f2ebe6; opacity: .07; }
+  .student-shell .tabs.review-tabs { background: #1b1517; }
+  .student-shell .review-tabs button { color: var(--muted); }
+  .student-shell .review-tabs button.active { background: #3a2026; color: var(--ink); }
   .student-shell .review-right .review-verdict { color: #7fd3a8; }
   .student-shell .review-partly .review-verdict { color: #f0c46a; }
 }
