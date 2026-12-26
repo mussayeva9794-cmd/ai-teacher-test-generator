@@ -584,7 +584,7 @@ export const en: Dictionary = {
     reviewFilter: "Which questions to show",
     reviewAll: "All questions",
     reviewMistakes: (n: number) => `My mistakes (${n})`,
-    reviewTryAgain: "Try these questions again, then open the answer to check yourself.",
+    reviewTryAgain: "Try again in your head or in a notebook, then check yourself with the “Show the answer” button where there is one.",
     reviewShow: "Show the answer",
     reviewHide: "Hide the answer",
     reviewNoMistakes: "No mistakes. Great work!",

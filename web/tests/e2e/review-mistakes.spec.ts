@@ -12,7 +12,7 @@ const right = item("q1", "Сколько будет 2 + 2?", "4", "4", 1, { expl
 const pending = item("q4", "Столица Казахстана?", "Алматы", "Астана", null);
 const items = [
   right,
-  item("q2", "Найдите путь $s = v t$.", "90", "96 м", 0, { explanation: "Подставьте числа в $s = v t$." }),
+  item("q2", "Найдите путь $s = v t$.", "90", "96 м", 0, { explanation: "Билет стоит $5, а книга $10." }),
   item("q3", "Сопоставьте дроби", "1/2 → 0,5; 1/4 → 0,33; 1/3 → 0,25", "1/2 → 0,5; 1/4 → 0,25; 1/3 → 0,33", 1 / 3),
   pending,
   item("q5", "Отметьте простые числа", "", "2; 3; 5", 0),
@@ -51,7 +51,7 @@ test("a student goes through the mistakes and opens each answer on their own", a
   await expect(show).toHaveCount(4);
   // The student's own answers stay; nothing gives the right ones away.
   for (const given of ["90", "1/2 → 0,5; 1/4 → 0,33; 1/3 → 0,25", "нет ответа", "Сабака бежит."]) await expect(page.getByText(given)).toBeVisible();
-  for (const secret of ["96 м", "Правильный ответ", "Подставьте числа", "2; 3; 5", "Собака"]) await expect(page.getByText(secret)).toHaveCount(0);
+  for (const secret of ["96 м", "Правильный ответ", "Билет стоит", "2; 3; 5", "Собака"]) await expect(page.getByText(secret)).toHaveCount(0);
   await expect(page.locator(".dict-err")).toHaveCount(0);
 
   // The keyboard opens one answer and stays on its button.
@@ -62,7 +62,7 @@ test("a student goes through the mistakes and opens each answer on their own", a
   await expect(hide).toHaveAttribute("aria-expanded", "true");
   await expect(hide).toHaveAccessibleDescription("Вопрос 2 из 6");
   await expect(page.getByText("96 м")).toBeVisible();
-  await expect(cards.first().locator(".review-solution .katex")).toBeVisible();
+  await expect(page.getByText("Билет стоит $5, а книга $10.", { exact: true })).toBeVisible();
   await expect(show).toHaveCount(3);
   await show.last().click();
   await expect(page.locator(".dict-err ins")).toHaveText("Собака");

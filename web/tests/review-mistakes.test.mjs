@@ -43,6 +43,20 @@ test("an answer waiting for the teacher is neither a mistake nor a reason to con
   assert.equal(allCorrect([]), false);
 });
 
+test("a dictation with full marks but a marked mistake is neither a mistake nor praised", () => {
+  const [dictation, right] = cases[7];
+  const lenient = { ...dictation, grade_norms: { ...norms, five: { spelling: 1, punctuation: 1, total: 1 } } };
+  const allowed = review(lenient, "Сабака бежит.");
+  // The teacher marked the mistake as minor (or ignored it): the counts say less than the student sees.
+  const marked = ["minor", "ignored"].map(status => ({ ...review(dictation, right), given: "Сабака бежит.", dictation: { mode: "dictation", reference: right, norms, grade: 5, spelling: 0, punctuation: 0, marks: { 0: status } } }));
+  for (const item of [allowed, ...marked]) {
+    assert.equal(item.score, 1);
+    assert.equal(isMistake(item), false);
+    assert.equal(allCorrect([item]), false);
+  }
+  assert.equal(allCorrect([review(lenient, right)]), true);
+});
+
 test("a blank dictation or essay has nothing to open unless the teacher explained it", () => {
   const essay = { id: "e", type: "essay", question: "?", correct_answer: "Заметки учителя", explanation: "", skill_tag: "" };
   for (const question of [cases[7][0], essay]) {

@@ -39,13 +39,14 @@ export function AnswerReview({ items }: { items: ReviewItem[] }) {
       const solution = <>
         {item.dictation ? item.given && <DictationMarks record={item.dictation} given={item.given} />
           : kind !== "right" && item.correct && <p><span className="muted">{st.reviewCorrect}: </span><b>{item.correct}</b></p>}
-        {item.explanation && <p className="muted small"><MathText text={item.explanation} /></p>}
+        {item.explanation && <p className="muted small">{item.explanation}</p>}
       </>;
       return <article className={`panel review-item review-${kind}`} key={item.id}>
         <div className="row"><span className="eyebrow" id={numberId}>{st.questionOf(i + 1, items.length)}</span><span className="review-verdict">{label}</span></div>
         <p className="review-question"><MathText text={item.question} /></p>
         {item.dictation && <p><b>{t.written.grade(item.dictation.grade)}</b> · {t.written.errorsSummary(item.dictation.spelling, item.dictation.punctuation)}</p>}
-        {(practising || !item.dictation || !item.given) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given || <i className="muted">{st.reviewNoAnswer}</i>}</p>}
+        {item.dictation && !item.given && !practising && <i className="muted">{st.reviewNoAnswer}</i>}
+        {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given || <i className="muted">{st.reviewNoAnswer}</i>}</p>}
         {!practising ? solution : hasSolution(item) && <SelfCheck describedBy={numberId}>{solution}</SelfCheck>}
       </article>;
     })}
