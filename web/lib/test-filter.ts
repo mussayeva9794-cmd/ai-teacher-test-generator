@@ -10,7 +10,7 @@ type QueryWord = { text: string; last: boolean; after: string; glued: boolean };
 
 const GRADE_WORDS = ["класс", "сынып", "grade"];
 const IS_GRADE_WORD = /^(?:кл|класс(?:ами?|ах|о[вм]?|[аеуы])?|сыны[пб]\p{L}*|grades?)$/u;
-const ORDINAL_ENDINGS = ["й", "ый", "го", "му", "м", "х", "ші", "шы", "th", "st", "nd", "rd"];
+const ORDINAL_ENDINGS = ["й", "ый", "го", "му", "м", "х", "я", "ю", "ші", "шы", "th", "st", "nd", "rd"];
 
 /** Runs of letters and runs of digits: "7А-сынып" is "7", "а", "сынып". */
 function split(value: string | null | undefined) {
@@ -25,7 +25,7 @@ function split(value: string | null | undefined) {
 
 /** Words of the query; empty when there is nothing to search for. The last one may still be unfinished. */
 export function searchWords(query: string): QueryWord[] {
-  return split(query).map(({ text, after, gap }, index, all) => ({ text, after, glued: Boolean(after) && !gap, last: index === all.length - 1, gap }))
+  return split(query).map(({ text, after, gap }, index, all) => ({ text, after, glued: Boolean(after) && /^(?:-| ?[«"“„])?$/.test(gap), last: index === all.length - 1, gap }))
     // "7-й", "7-го" and "7-ші" mean 7.
     .filter(({ text, after, gap, last }) => !(after && /^-?$/.test(gap) && ORDINAL_ENDINGS.some(ending => last ? ending.startsWith(text) : ending === text)));
 }
@@ -37,7 +37,7 @@ function matcher(test: Searchable): (word: QueryWord) => boolean {
   return ({ text, last, after, glued }) => {
     // A finished number is matched whole: "1 класс" does not find grade 10.
     if (/^\d/.test(text)) return words.some(word => last ? word.startsWith(text) : word === text);
-    // "7а" is a class letter, not the start of "алгебра", unless the test itself says "7 алгебра".
+    // "7а", "7-а" and "7 «а»" are a class letter, not the start of "алгебра", unless the test itself says "7 алгебра".
     if (glued && text.length === 1) return words.includes(text) || (last
       && (parts.some(part => part.after === after && part.text.startsWith(text)) || (graded && GRADE_WORDS.some(word => word.startsWith(text)))));
     if (graded && IS_GRADE_WORD.test(text)) return true;
