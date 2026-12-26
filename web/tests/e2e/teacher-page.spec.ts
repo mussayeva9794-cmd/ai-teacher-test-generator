@@ -133,3 +133,106 @@ for (const width of [390, 360, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+const pupil = (n: number) => ({ id: `a${n}`, link_id: "l1", student_id: `s${n}`, student_name: `Ученик ${n}`, student_email: `s${n}@${n === 60 ? "mail" : "school"}.kz`, variant_name: "Variant A", percentage: 100, answers: {}, result: { per_question: [] }, submitted_at: "2026-10-24T09:30:00Z" });
+const members = Array.from({ length: 60 }, (_, i) => ({ id: `m${i + 1}`, email: `s${i + 1}@school.kz`, student_id: i < 59 ? `s${i + 1}` : null, name: i < 59 ? `Ученик ${i + 1}` : null }));
+/** `done` of the 60 students have submitted; the journal is paged by 50. Requests with `fail` in the URL fail; the next one with `hold` is answered, as of its start, on `release`. */
+type State = { done: number; roster?: typeof members; fail?: string; hold?: string; release?: () => void };
+async function openResults(page: Page, state: State) {
+  await openTeacherTest(page);
+  await page.waitForLoadState("networkidle"); // the requests below are only those of the reloaded page
+  const requests: string[] = [];
+  const calls = (part: string) => requests.filter(url => url.includes(part)).length;
+  await page.route(/\/(share|classes|attempts\?.*)$/, async route => {
+    const url = route.request().url();
+    requests.push(url);
+    const everyone = Array.from({ length: state.done }, (_, i) => pupil(state.done - i));
+    const json = url.endsWith("/share") ? { links: [{ id: "l1", token: "t", url: "https://example.test/s/t", variant_name: "Variant A", class_id: "c1", is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z" }] }
+      : url.endsWith("/classes") ? { classes: [{ id: "c1", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: state.roster ?? members }] }
+      : { attempts: url.includes("all=true") ? everyone : everyone.slice(0, 50), summary: { count: state.done, graded_count: state.done, pending_review: 0, average: 100 }, page: 0, page_size: 50, total_pages: Math.ceil(state.done / 50), has_more: false };
+    if (state.hold && url.includes(state.hold)) await new Promise<void>(release => Object.assign(state, { hold: "", release }));
+    return route.fulfill(state.fail && url.includes(state.fail) ? { status: 503, json: { error: "down" } } : { json });
+  });
+  await page.reload();
+  await expect.poll(() => calls("/api/classes")).toBe(1);
+  await page.getByRole("button", { name: "Результаты" }).click();
+  return calls;
+}
+const block = (page: Page) => page.locator("section", { has: page.getByRole("heading", { name: "Кто ещё не сдал" }) });
+const names = (page: Page) => block(page).getByRole("listitem");
+
+test("lists who has not submitted, copies the names and follows the results", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.clock.install();
+  const state: State = { done: 57 };
+  const calls = await openResults(page, state);
+  await expect(block(page).getByText("Не сдали: 3 из 60")).toBeVisible();
+  await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 58", "Ученик 59"]);
+  await block(page).getByRole("button", { name: "Скопировать: 7А" }).click();
+  await expect(block(page).getByRole("status")).toHaveText("Список скопирован.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("s60@school.kz\nУченик 58\nУченик 59");
+  // The usual 10-second refresh updates the block without loading classes or every attempt again.
+  state.done = 58;
+  await page.clock.runFor(10_500);
+  await expect(block(page).getByText("Не сдали: 2 из 60")).toBeVisible();
+  await expect(block(page).getByRole("status")).toHaveText("");
+  expect([calls("all=true"), calls("/api/classes")]).toEqual([1, 2]);
+  // The last student signs in for the first time with a Google email unlike the account's: the roster is loaded for them and once they are known, not on every poll.
+  Object.assign(state, { done: 60, roster: members.map(member => ({ ...member, student_id: member.id.replace("m", "s") })) });
+  await page.clock.runFor(10_500);
+  await expect(block(page).getByText("Сдали все ученики класса.")).toBeVisible();
+  await page.clock.runFor(20_500);
+  expect(calls("/api/classes")).toBe(4);
+  // Further journal pages cannot show who is new, so nothing is claimed there.
+  await page.getByRole("button", { name: "Далее" }).click();
+  await expect(block(page)).toHaveCount(0);
+});
+
+test("an answer that comes late never puts a student who has submitted back on the list", async ({ page }) => {
+  await page.clock.install();
+  const state: State = { done: 57, hold: "all=true" };
+  await openResults(page, state);
+  // The full list asked for at 57 works, then a usual refresh asked for at 58, is overtaken by the next one.
+  for (const [late, done] of [["all=true", 58], ["page=0", 59]] as const) {
+    if (late === "page=0") { state.hold = late; await page.clock.runFor(10_500); }
+    await expect.poll(() => state.hold).toBe("");
+    state.done = done;
+    await page.clock.runFor(10_500);
+    await expect(block(page).getByText(`Не сдали: ${60 - done} из 60`)).toBeVisible();
+    await Promise.all([page.waitForEvent("requestfinished", request => request.url().includes(late)), state.release!()]);
+    await page.clock.runFor(1000);
+    await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 59"].slice(0, 60 - done));
+  }
+});
+
+test("a whole class fits a phone and scrolls by keyboard; names loaded earlier wait until the opened tab has reloaded", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const state: State = { done: 0 };
+  await openResults(page, state);
+  await expect(names(page)).toHaveCount(60);
+  await block(page).getByRole("button").press("Tab");
+  await expect(block(page).getByRole("list", { name: "7А" })).toBeFocused();
+  expect(await block(page).evaluate(node => [node, ...node.querySelectorAll("*")].every(part => part.scrollWidth <= part.clientWidth || !part.clientWidth))).toBe(true);
+  await page.getByRole("button", { name: "Вопросы" }).click();
+  Object.assign(state, { done: 48, hold: "page=0" });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await expect(block(page).getByRole("status")).toHaveText("Загрузка...");
+  state.release!();
+  await expect(block(page).getByText("Не сдали: 12 из 60")).toBeVisible();
+});
+
+for (const fail of ["/api/classes", "all=true", "page=0"]) {
+  test(`no names are shown when ${fail} cannot be loaded; the list comes back after a refresh`, async ({ page }) => {
+    await page.clock.install();
+    const state: State = { done: 57, fail };
+    const calls = await openResults(page, state);
+    await expect(block(page).getByRole("status")).toHaveText("Нет актуальных данных, так как обновление завершилось ошибкой.");
+    await page.clock.runFor(20_500);
+    await expect(names(page)).toHaveCount(0);
+    // An expensive full load is not repeated for the same count until the teacher asks.
+    expect(calls("all=true")).toBe(fail === "page=0" ? 0 : 1);
+    state.fail = "";
+    await page.getByRole("button", { name: "Обновить" }).click();
+    await expect(names(page)).toHaveCount(3);
+  });
+}
