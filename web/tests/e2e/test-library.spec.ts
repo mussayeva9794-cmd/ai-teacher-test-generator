@@ -113,3 +113,46 @@ test("without works to check there is no such tab", async ({ page }) => {
   await expect(page.getByRole("button", { name: /^Ждут проверки/ })).toHaveCount(0);
   await expect(page.getByText(/^(Сдали|Проверить): /)).toHaveCount(0);
 });
+
+test("results opened from the library never claim that nobody has submitted before they load", async ({ page }) => {
+  await openLibrary(page, library);
+  const held: ((status: number) => void)[] = [];
+  const answer = async (status: number) => {
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    held.splice(0).forEach(release => release(status));
+  };
+  await page.route("**/api/tests/t4", route => route.fulfill({ json: { test: { ...library[3], variants: {} } } }));
+  await page.route("**/api/tests/t4/share", route => route.fulfill({ json: { links: [] } }));
+  await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
+  await page.route("**/api/tests/t4/attempts**", async route => {
+    const status = await new Promise<number>(resolve => { held.push(resolve); });
+    await route.fulfill(status === 200 ? { json: { attempts: [], summary: { count: 0, graded_count: 0, pending_review: 0, average: 0 }, total_pages: 0 } } : { status, json: { error: "Could not load results." } });
+  });
+  const loading = page.getByRole("status").filter({ hasText: "Загрузка..." });
+  const figures = page.getByText("Сдано работ");
+  const empty = page.getByText("Ученики ещё не отправили ответы.");
+  const open = async () => {
+    await page.goto("/tests/t4?tab=results");
+    await expect(loading).toBeVisible();
+    await expect(figures.or(empty)).toHaveCount(0);
+  };
+  await open();
+  await answer(503);
+  const retry = page.getByRole("button", { name: "Обновить" });
+  await expect(page.getByRole("alert").filter({ hasText: "результаты" })).toBeVisible();
+  await expect(loading.or(figures).or(empty)).toHaveCount(0);
+  await retry.click();
+  await answer(200);
+  await expect(empty).toBeVisible();
+  await expect(figures).toBeVisible();
+
+  await open();
+  await answer(200);
+  await expect(empty).toBeVisible();
+  // A later refresh keeps the figures on the screen while it waits.
+  await retry.click();
+  await expect.poll(() => held.length).toBe(1);
+  await expect(figures).toBeVisible();
+  await expect(loading).toHaveCount(0);
+  await answer(200);
+});
