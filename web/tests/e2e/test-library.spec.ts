@@ -39,11 +39,12 @@ test("a teacher finds a test, sorts the list and recovers from an empty search",
   await expect(titles).toHaveText(["Тест 2", "Тест 10"]);
   await expect(status).toHaveText("Найдено 2 теста");
 
-  await page.getByRole("button", { name: /^Активные/ }).click();
+  await page.getByRole("button", { name: /^Архив/ }).click();
   await expect(page.getByRole("heading", { name: "По запросу «7 класс ТЕСТ» ничего не найдено" })).toBeVisible();
   await expect(page.getByText("Найдено во всех тестах: 2.")).toBeVisible();
   await page.getByRole("button", { name: "Показать во всех тестах" }).click();
   await expect(titles).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Все/ })).toBeInViewport({ ratio: 1 });
 
   await search.fill("такого-нет-".repeat(10));
   await expect(status).toHaveText("Найдено 0 тестов");

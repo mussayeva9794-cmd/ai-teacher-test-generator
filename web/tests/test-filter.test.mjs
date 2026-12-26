@@ -21,15 +21,33 @@ test("every word has to match, in any order and any field", () => {
   assert.deepEqual(found("english"), ["Algebra"]);
 });
 
-test("a grade is found however it was written, and is not mixed up with other numbers", () => {
-  for (const query of ["7 класс", "7-й класс", "7класс", "класс 7", "7 сынып", "7-сынып", "grade 7", "Grade 7,"]) {
-    assert.deepEqual(found(query), ["Тест 10", "Қазақ хандығы", "Algebra"], query);
+test("a grade is found however it was written", () => {
+  for (const query of ["7 класс", "7-й класс", "7класс", "класс 7", "7 сынып", "7-ші сынып", "grade 7", "7-го класса", "7"]) {
+    assert.deepEqual(found(query), ["Тест 10", "Қазақ хандығы", "Algebra", "Тест 7"], query);
   }
-  assert.deepEqual(found("7"), ["Тест 10", "Қазақ хандығы", "Algebra", "Тест 7"]);
   for (const query of ["8 класс", "8А", "8а класс", "8 «а» класс"]) assert.deepEqual(found(query), ["Тест 7"], query);
-  assert.deepEqual(found("8б класс"), []);
-  assert.deepEqual(found("1"), []);
-  assert.deepEqual(searchTests([row("Без класса"), row("Без уровня")], "класс").length, 1);
+});
+
+test("a test never disappears while the query that finds it is being typed", () => {
+  for (const [title, grade, ...queries] of [
+    ["Алгебра", "7-сынып", "сынып", "7 сынып", "7-сынып", "7сынып", "7 класс", "7-ші сынып", "7-шы сынып", "алгебра 7 сыныбы"],
+    ["7-сынып алгебрасы", "", "сынып алгебрасы", "7 класс", "7-сынып алгебрасы"],
+    ["Grade 7 review", "", "grade 7 review", "7th grade", "7 класс"],
+    ["Задания для 5 класса", "", "для класса", "5 классов", "5-х классов"], ["Работа 5 в классе", "", "в классе", "5 в классе"],
+    ["Тест 7 Классическая механика", "", "Тест 7 Классическая механика"], ["Дружба", "7", "класс 7 дружба", "7-го класса", "7-м классе"],
+    ["Опрос", "5 кл.", "5 класс", "5 кл. опрос"], ["Опрос", "7-8 класс", "7 класс", "8 класс"], ["Опрос", "7, 8 классы", "7 класс"],
+    ["Тест 2024 год", "", "тест 2024 год", "2024год"], ["Масса 5 кг", "", "5кг", "масса 5 кг"], ["Радиоактивный распад", "9", "активный 9"],
+    ["Ән мен күй", "8 Ә сынып", "8 Ә сынып", "8ә", "8ә сынып күй", "ҮЙ"], ["Тест", "7 «Б»", "7б", "7Б класс", "7 «Б» класс"],
+  ]) for (const query of queries) for (let end = 1; end <= query.length; end += 1) {
+    assert.equal(searchTests([row(title, "", grade)], query.slice(0, end)).length, 1, `${title} / ${grade}: ${query.slice(0, end)}`);
+  }
+});
+
+test("numbers and class letters are not mixed up", () => {
+  for (const [title, grade, query] of [
+    ["Алгебра", "17 класс", "7"], ["Алгебра", "17 класс", "7 класс"], ["Опрос", "10 класс", "1 класс"], ["Опрос", "11", "1 класс"],
+    ["Алгебра", "7Б", "7а"], ["Алгебра", "7 «Б»", "7а класс"], ["Опрос", "8 «Б»", "8а"], ["Тест 2024", "", "тест 20 год"], ["Опрос", "", "класс"],
+  ]) assert.equal(searchTests([row(title, "", grade)], query).length, 0, `${title} / ${grade}: ${query}`);
 });
 
 test("a query without words is no search at all", () => {
