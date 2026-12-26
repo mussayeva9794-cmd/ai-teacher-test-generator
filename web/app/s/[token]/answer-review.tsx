@@ -21,6 +21,8 @@ export function AnswerReview({ items }: { items: ReviewItem[] }) {
   const [onlyMistakes, setOnlyMistakes] = useState(false);
   const mistakes = items.filter(isMistake).length;
   const practising = onlyMistakes && mistakes > 0;
+  // Compares dictation texts, and the page around may re-render every second.
+  const praise = useMemo(() => allCorrect(items), [items]);
   const verdict = (score: number | null, checked: boolean) => score === null ? ["pending", checked ? st.reviewChecked : st.reviewPending]
     : score >= 1 ? ["right", st.reviewRight] : score > 0 ? ["partly", st.reviewPartly] : ["wrong", st.reviewWrong];
   return <section className="stack answer-review" aria-label={st.reviewTitle}>
@@ -30,7 +32,7 @@ export function AnswerReview({ items }: { items: ReviewItem[] }) {
       <button type="button" className={practising ? "active" : ""} aria-pressed={practising} onClick={() => setOnlyMistakes(true)}>{st.reviewMistakes(mistakes)}</button>
     </div>}
     {practising && <p className="notice review-hint">{st.reviewTryAgain}</p>}
-    {allCorrect(items) && <p className="success review-hint">{st.reviewNoMistakes}</p>}
+    {praise && <p className="success review-hint">{st.reviewNoMistakes}</p>}
     {items.map((item, i) => {
       if (practising && !isMistake(item)) return null;
       const [kind, label] = verdict(item.score, item.checked);
