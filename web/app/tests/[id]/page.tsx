@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { api } from "@/lib/client";
 import type { ClassRow, QuestionType, TestRow, TestVariant, ShareSettings } from "@/lib/types";
@@ -69,7 +69,7 @@ export default function TestPage() {
   const [totalPages, setTotalPages] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [reviewScores, setReviewScores] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState("review");
+  const [tab, setTab] = useState(useSearchParams().get("tab") === "results" ? "results" : "review");
   const [variantName, setVariantName] = useState("Variant A");
   const [settings, setSettings] = useState<ShareSettings>({ allowed_students: [], deadline_at: null, timer_minutes: 0, one_question_at_a_time: true, randomize: true, reveal_score: false, reveal_answers: false, strict_mode: false, leave_limit: 2, question_seconds: 90, require_fullscreen: true });
   const [allowedText, setAllowedText] = useState("");

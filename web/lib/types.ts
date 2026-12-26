@@ -113,4 +113,7 @@ export type TestRow = {
   status: "draft" | "published" | "archived";
   variants: Record<string, TestVariant>;
   created_at: string;
+  // Only in the library list, and absent when the works could not be counted.
+  submitted?: number;
+  to_check?: number;
 };

@@ -2,7 +2,7 @@
 import { languageLabel } from "./labels";
 import type { TestRow } from "./types";
 
-export type TestFilter = "all" | TestRow["status"];
+export type TestFilter = "all" | "to_check" | TestRow["status"];
 export type TestSort = "newest" | "oldest" | "title";
 type Searchable = Pick<TestRow, "title" | "topic" | "grade_level" | "language">;
 
@@ -44,6 +44,11 @@ function matcher(test: Searchable): (word: QueryWord) => boolean {
     // An unfinished short word matches anywhere, so a test never disappears and comes back while typing.
     return words.some(word => last || text.length >= 3 ? word.includes(text) : word.startsWith(text));
   };
+}
+
+/** "to_check" looks across every status: a closed test may still have works to mark. */
+export function filterTests<T extends Pick<TestRow, "status" | "to_check">>(tests: readonly T[], filter: TestFilter): T[] {
+  return tests.filter(test => filter === "all" || (filter === "to_check" ? Boolean(test.to_check) : test.status === filter));
 }
 
 /** Every word has to be found, in any order. */

@@ -270,6 +270,14 @@ a.panel:hover { transform: translateY(-3px); border-color: #d9b8b3; box-shadow: 
 .library-tools + .panel h3 { overflow-wrap: anywhere; }
 @media (max-width: 560px) { .library-tools { grid-template-columns: minmax(0, 1fr); } }
 
+/* Submitted works on a test card. The row lies over the card link: a link cannot contain another link. */
+.test-card { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); }
+.test-card.has-works > .panel { padding-bottom: 72px; }
+.test-card.has-works > .panel:hover { transform: none; }
+.test-works { position: absolute; left: 25px; right: 25px; bottom: 16px; display: flex; align-items: center; gap: 14px; min-height: 44px; font-weight: 700; pointer-events: none; }
+.test-works .to-check { display: inline-flex; align-items: center; min-height: 44px; padding-block: 0; border: 2px solid var(--wine); background: #fff0ef; color: var(--wine); pointer-events: auto; }
+@media (max-width: 760px) { .test-works { left: 19px; right: 19px; } }
+
 .save-bar {
   position: sticky;
   top: 10px;

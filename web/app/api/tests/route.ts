@@ -2,17 +2,32 @@ import type { NextRequest } from "next/server";
 import { actorFromRequest, jsonError } from "@/lib/auth";
 import { userClient } from "@/lib/supabase";
 import { isValidVariant } from "@/lib/question-validation";
+import { countSubmissions, PAGE_SIZE, type AttemptMark } from "@/lib/submission-counts";
 import { MAX_REFERENCE_LENGTH } from "@/lib/dictation";
 import { WRITTEN_KINDS, writtenKindLabel, writtenVariant, type WrittenKind } from "@/lib/written-work";
+
+// The library opens without counts rather than wait longer for them.
+const COUNTS_TIMEOUT_MS = 5_000;
 
 export async function GET(request: NextRequest) {
   const actor = await actorFromRequest(request);
   if (!actor || actor.role !== "teacher") return jsonError("Teacher sign-in required.", 401);
-  const { data, error } = await userClient(actor.accessToken).from("web_tests")
+  const db = userClient(actor.accessToken);
+  const { data, error } = await db.from("web_tests")
     .select("id,title,topic,language,grade_level,status,created_at,updated_at")
     .eq("owner_id", actor.id).order("created_at", { ascending: false }).limit(200);
   if (error) return jsonError("Could not load the test library.", 503);
-  return Response.json({ tests: data || [] });
+  const tests = data || [];
+  const signal = AbortSignal.timeout(COUNTS_TIMEOUT_MS);
+  // A row exists only for a submitted work (drafts live in web_drafts); RLS limits rows to the teacher's own tests.
+  const counts = await countSubmissions(tests.map(test => test.id as string), async (ids, after) => {
+    let query = db.from("web_attempts").select("id,test_id,percentage").in("test_id", ids);
+    if (after) query = query.gt("id", after);
+    const { data: rows, error: countError } = await query.order("id", { ascending: true }).limit(PAGE_SIZE).abortSignal(signal);
+    if (countError) console.error("Submission counts failed", { code: countError.code || "unknown" });
+    return countError ? null : rows as AttemptMark[];
+  });
+  return Response.json({ tests: counts ? tests.map(test => ({ ...test, ...counts.get(test.id) })) : tests });
 }
 
 /** Create a written work (dictation, word dictation, copying or essay) by hand; no AI is used. */
