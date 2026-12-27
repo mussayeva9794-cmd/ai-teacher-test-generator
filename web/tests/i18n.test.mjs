@@ -134,3 +134,12 @@ test("Kazakh dates are spelled out instead of the browser's incomplete data", as
   assert.match(formatDate("en", when, "dayTimeLong"), /24 October/);
   assert.equal(formatDate("kk", "not a date"), "");
 });
+
+test("counts agree with their nouns", () => {
+  const { classes } = dictionaries.ru;
+  for (const [n, text] of [[1, "1 адрес обработан"], [2, "2 адреса обработано"], [5, "5 адресов обработано"], [11, "11 адресов обработано"], [21, "21 адрес обработан"]]) {
+    assert.equal(classes.updated(n), `Список класса обновлён: ${text}.`);
+  }
+  assert.match(dictionaries.en.create.pdfRead(1), /\(1 page\)/);
+  assert.match(dictionaries.en.testPage.suggestDone(1), /1 submission\./);
+});

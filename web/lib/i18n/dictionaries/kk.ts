@@ -25,6 +25,10 @@ export const kk: Dictionary = {
     privacyTitle: "Құпиялылық | Mugalim AI",
     privacyDescription: "Mugalim AI аккаунт және оқу деректерін қалай пайдаланады.",
   },
+  notFound: {
+    title: "Бет табылмады",
+    text: "Мекенжайда қате болуы мүмкін немесе бет жойылған.",
+  },
   nav: {
     menu: "Мұғалім мәзірі",
     main: "Негізгі навигация",
@@ -939,6 +943,7 @@ export const kk: Dictionary = {
     "Teacher sign-in required.": "Мұғалім аккаунтымен кіріңіз.",
     "Test access is temporarily unavailable. Please retry later.": "Тестке рұқсат уақытша қолжетімсіз. Кейінірек қайталаңыз.",
     "Test could not be updated.": "Тест өзгертілмеді.",
+    "Test title is required.": "Тест атауын енгізіңіз.",
     "Test not found.": "Тест табылмады.",
     "Add 1–3 photos (JPEG, PNG or WebP) of up to 4 MB in total.": "Жалпы көлемі 4 МБ-қа дейінгі 1–3 фото қосыңыз (JPEG, PNG немесе WebP).",
     "No text was found in the photos. Take a sharper photo in good light.": "Фотодан мәтін табылмады. Жарық жерде анығырақ түсіріңіз.",
