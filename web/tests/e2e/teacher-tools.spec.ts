@@ -102,6 +102,47 @@ test("replace with AI swaps in the new question without saving it", async ({ pag
   await expect(page.getByText("Есть несохранённые изменения")).toBeVisible();
 });
 
+test("questions are moved and copied together with their table rows, then saved in that order", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  const { saves } = await openTeacherTest(page);
+  const assessment = { kind: "sor", rows: [{ task: 1, criterion: "Складывает дроби", descriptor: "", points: 1 }, { task: 2, criterion: "Переводит дроби", descriptor: "", points: 2 }] };
+  await page.route(`**/api/tests/${TEST_ID}`, route => route.request().method() === "GET"
+    ? route.fulfill({ json: { test: { ...testRow, variants: { ...testRow.variants, "Variant A": { ...variant("A"), assessment } } } } }) : route.fallback());
+  await page.reload();
+  const cards = page.locator(".question-editor");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await expect(button("Выше: Вопрос 1")).toBeDisabled();
+  await expect(button("Ниже: Вопрос 2")).toBeDisabled();
+
+  // The moved card stays where the teacher was looking and keeps the focus.
+  await button("Выше: Вопрос 2").scrollIntoViewIfNeeded();
+  const before = (await cards.nth(1).boundingBox())!.y;
+  await button("Выше: Вопрос 2").click();
+  await expect(cards.first().getByLabel("Формулировка")).toHaveValue("Сопоставьте");
+  await expect(button("Ниже: Вопрос 1")).toBeFocused();
+  await expect(button("Ниже: Вопрос 1")).toBeInViewport();
+  expect(Math.abs((await cards.first().boundingBox())!.y - before)).toBeLessThan(3);
+  await expect(page.getByText("Вопрос перемещён, теперь это вопрос 1.")).toHaveAttribute("role", "status");
+
+  await button("Дублировать: Вопрос 1").click();
+  await expect(cards).toHaveCount(3);
+  const copy = cards.nth(1).getByLabel("Формулировка");
+  await expect(copy).toBeFocused();
+  await expect(copy).toBeInViewport();
+  await copy.fill("Сопоставьте ещё раз");
+  await expect(cards.first().getByLabel("Формулировка")).toHaveValue("Сопоставьте");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(saves).toHaveLength(0);
+
+  await button("Сохранить").click();
+  await expect.poll(() => saves.length).toBe(1);
+  const saved = saves[0].variants["Variant A"] as unknown as ReturnType<typeof variant> & { assessment: typeof assessment };
+  expect(saved.questions.map(question => question.question)).toEqual(["Сопоставьте", "Сопоставьте ещё раз", "Сколько будет 1/2 + 1/2? (A)"]);
+  expect(saved.questions[1].id).toMatch(/^manual-/);
+  expect(saved.assessment.rows.map(row => [row.task, row.criterion])).toEqual([[1, "Переводит дроби"], [2, "Переводит дроби"], [3, "Складывает дроби"]]);
+  expect(saves[0].variants["Variant B"].questions.map(question => question.id)).toEqual(["easy-B1", "easy-B2"]);
+});
+
 test("the paper version prints the sheet in the test language with an answer key", async ({ page }) => {
   await openTeacherTest(page, `/tests/${TEST_ID}/print`);
   const sheet = page.locator(".print-sheet").first();
@@ -146,6 +187,7 @@ test("saving while a question is being replaced cannot drop the new question", a
   // The question being replaced cannot be edited until the new one arrives.
   await expect(page.locator(".question-editor").nth(1).getByLabel("Формулировка")).toBeDisabled();
   await expect(page.locator(".question-editor").first().getByLabel("Объяснение")).toBeEnabled();
+  for (const name of ["Ниже: Вопрос 1", "Дублировать: Вопрос 1"]) await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
   releaseRegeneration();
   await expect(page.locator(".question-editor").nth(1).getByLabel("Формулировка")).toHaveValue("Новый вопрос");
   await page.getByRole("button", { name: "Сохранить" }).click();

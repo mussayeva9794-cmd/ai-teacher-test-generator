@@ -329,6 +329,8 @@ export const kk: Dictionary = {
     regenerateFailed: "Сұрақты ауыстыру мүмкін болмады. Қайталап көріңіз.",
     confirmRegenerate: "Бұл сұрақты жаңасымен ауыстыру керек пе? Бұл сағаттық лимиттен бір генерацияны жұмсайды.",
     deleteQuestion: "Жою",
+    questionMoved: (n: number) => `Сұрақ жылжытылды, енді бұл — ${n}-сұрақ.`,
+    questionCopied: (n: number) => `Көшірме қосылды, бұл — ${n}-сұрақ.`,
     confirmDeleteQuestion: "Бұл сұрақты нұсқадан жою керек пе?",
     addQuestion: "Сұрақ қосу",
     newQuestionType: "Жаңа сұрақтың түрі",

@@ -331,6 +331,8 @@ export const en: Dictionary = {
     regenerateFailed: "Could not replace the question. Try again.",
     confirmRegenerate: "Replace this question with a new one? This uses one generation from the hourly limit.",
     deleteQuestion: "Delete",
+    questionMoved: (n: number) => `Question moved, it is now question ${n}.`,
+    questionCopied: (n: number) => `Copy added as question ${n}.`,
     confirmDeleteQuestion: "Delete this question from the variant?",
     addQuestion: "Add question",
     newQuestionType: "New question type",
