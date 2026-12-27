@@ -17,9 +17,7 @@ test("bands follow schoolGrade on the exact result, and works awaiting review ar
   assert.deepEqual([result.counted, result.pending, result.average], [8, 1, 60]);
   assert.deepEqual([result.quality, result.passed], [{ count: 4, percent: 50 }, { count: 6, percent: 75 }]);
   assert.deepEqual([report(null), report()], [null, null]);
-});
-
-test("rounding never hides a student and the average matches the one above the results", () => {
+  // Rounding never hides a student, and the average is the one above the results.
   assert.equal(report(...Array(299).fill(90), 0).passed.percent, 99);
   assert.equal(report(...Array(299).fill(0), 90).quality.percent, 1);
   assert.equal(report(1.01, 1).average, 1.01, "a half goes up, as in SQL");
@@ -36,18 +34,16 @@ test("the worst questions have the numbers of the class analytics", () => {
   assert.deepEqual(classReport(row({ "Variant A": { questions: [questions[0]] } }), [work(50, [0.5])]).worst, []);
 });
 
-test("a cut text keeps its formulas whole, and the dates run from the first work to the last", () => {
-  const long = `${"а".repeat(85)} $\\frac{1}{2}$ + ${"б".repeat(20)}`;
-  const one = row({ "Variant A": { questions: [{ ...questions[0], question: long }, questions[1]] } });
-  const result = classReport(one, ["24", "26", "22"].map(day => ({ ...work(50, [0, 1]), submitted_at: `2026-10-${day}T09:00:00Z` })));
-  assert.equal(result.worst[0].text, `${"а".repeat(85)} $\\frac{1}{2}$ +…`);
-  assert.match(reportText(result, one, dictionaries.ru, day => day.slice(8, 10)), /Сдано: 22 – 26\n/);
-});
-
-test("the copied text has every number, the right plurals and no names", () => {
-  const attempts = [work(90), work(50, [1, 0, 1]), work(null)];
-  const text = locale => reportText(classReport(row(), attempts), row(), dictionaries[locale], () => "24.10.2026");
-  assert.equal(text("ru").split("\n\n").slice(0, 3).join("\n"), "Анализ работы\nТест: Дроби\nАлгебра · 5 класс\nСдано: 24.10.2026\nУчтены 2 работы\nЕщё 1 работа ждёт проверки учителя и не учтена в оценках.\nОценка 5 (85–100%): 1 ученик\nОценка 4 (65–84%): 0 учеников\nОценка 3 (40–64%): 1 ученик\nОценка 2 (0–39%): 0 учеников");
-  assert.match(text("ru"), /Средний результат: 70%\nКачество знаний: 50% \(.*1 из 2\)\nУспеваемость: 100% \(.*2 из 2\)\n\n.*:\nВопрос 2\. Решили в среднем на 67% \(проверено: 3\): Текст q2/);
-  for (const locale of ["ru", "kk", "en"]) assert.doesNotMatch(text(locale), /Айгерим|undefined|false/);
+test("the copied text has every number, the right plurals and dates, and no names or formulas", () => {
+  const attempts = [[90, 24], [50, 26], [50, 22], [null, 20]].map(([percentage, day]) => ({ ...work(percentage, [1, 0, 1]), submitted_at: `2026-10-${day}T09:00:00Z` }));
+  const test = question => row({ "Variant A": { questions: questions.map(item => ({ ...item, question })) } });
+  const text = (locale, question) => reportText(classReport(test(question), attempts), test(question), dictionaries[locale], day => day.slice(8, 10));
+  const [head, counted, bands, shares, worst] = text("ru", "б".repeat(91)).split("\n\n");
+  assert.equal(head, "Анализ работы\nТест: Дроби\nАлгебра · 5 класс\nСдано: 22 – 26");
+  assert.equal(counted, "Учтены 3 работы\nЕщё 1 работа ждёт проверки учителя и не учтена в оценках.");
+  assert.equal(bands, "Оценка 5 (85–100%): 1 ученик\nОценка 4 (65–84%): 0 учеников\nОценка 3 (40–64%): 2 ученика\nОценка 2 (0–39%): 0 учеников");
+  assert.match(shares, /^Средний результат: 63.33%\nКачество знаний: 33% \(.*1 из 3\)\nУспеваемость: 100% \(.*3 из 3\)$/);
+  assert.match(worst, /:\nВопрос 2\. Решили в среднем на 0% \(проверено: 4\): б{90}…\nЗдесь учтены .*$/);
+  assert.match(text("ru", "Сколько $\\frac{1}{2}$?"), /\(проверено: 4\)\nЗдесь/);
+  for (const locale of ["ru", "kk", "en"]) assert.doesNotMatch(text(locale, "x"), /Айгерим|undefined|false/);
 });

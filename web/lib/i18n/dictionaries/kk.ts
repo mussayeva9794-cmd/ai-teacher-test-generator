@@ -636,6 +636,7 @@ export const kk: Dictionary = {
     shareNote: (grades: string, n: number, total: number) => `${grades} бағаларының үлесі: ${n} / ${total}`,
     passed: "Үлгерім",
     worst: "Нәтижесі ең төмен сұрақтар",
+    worstNote: "Мұнда мұғалімнің тексеруін күтіп тұрған жұмыстардың бағаланған жауаптары да ескерілді.",
     copied: "Қорытынды көшірілді.",
   },
   shareMessage: {

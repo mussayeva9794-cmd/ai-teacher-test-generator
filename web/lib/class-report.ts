@@ -6,9 +6,8 @@ import type { TestRow } from "./types";
 
 // The figures a teacher writes in a report. Every row is a submitted work, one per student
 // (drafts are stored elsewhere); without a percentage it still waits for the teacher.
-
 export type ReportAttempt = AnalyticsAttempt & { submitted_at: string };
-export type WorstQuestion = { variant: string; number: number; text: string; percent: number; graded: number };
+export type WorstQuestion = { variant?: string; number: number; text: string; percent: number; graded: number };
 export type ClassReport = NonNullable<ReturnType<typeof classReport>>;
 
 // The whole percents of each grade, read from schoolGrade() itself.
@@ -17,15 +16,10 @@ const BANDS = ([5, 4, 3, 2] as const).map((grade) => {
   return { grade, from: percents[0], to: percents[percents.length - 1] };
 });
 
-/** Cut to 90 letters; a $formula$ counts as one and stays whole. */
-function shortText(text: string) {
-  const letters = text.replace(/\s+/g, " ").trim().match(/\$[^$]+\$|./gu) ?? [];
-  return letters.length > 90 ? `${letters.slice(0, 90).join("").trimEnd()}…` : letters.join("");
-}
-
 /** The questions with the lowest results, with the same numbers as in the class analytics. */
 function worstQuestions(test: TestRow, attempts: ReportAttempt[]): WorstQuestion[] {
-  return Object.keys(test.variants).flatMap((variant) => {
+  const names = Object.keys(test.variants);
+  return names.flatMap((variant) => {
     const { questions, rows } = analyzeVariant(variant, attempts, test.variants[variant].questions);
     // A work of one question (a dictation, an essay) has nothing to compare.
     if (questions.length < 2) return [];
@@ -34,7 +28,7 @@ function worstQuestions(test: TestRow, attempts: ReportAttempt[]): WorstQuestion
       const percent = Math.round((average ?? 1) * 100);
       // Without a type the question is no longer in the test. Without a score in most works
       // (the teacher marked only the total) the few that have one do not speak for the class.
-      return type && percent < 100 && graded * 2 >= taken ? [{ variant, number, text: shortText(text), percent, graded }] : [];
+      return type && percent < 100 && graded * 2 >= taken ? [{ variant: names.length > 1 ? variant : undefined, number, text, percent, graded }] : [];
     });
   }).sort((a, b) => a.percent - b.percent || b.graded - a.graded).slice(0, 3);
 }
@@ -65,10 +59,8 @@ export function classReport(test: TestRow, attempts: ReportAttempt[]) {
   };
 }
 
-export function questionTitle(question: WorstQuestion, test: TestRow, t: Dictionary): string {
-  const title = t.testPage.question(question.number);
-  return Object.keys(test.variants).length > 1 ? `${title} (${variantLabel(question.variant, t)})` : title;
-}
+export const questionTitle = ({ number, variant }: WorstQuestion, t: Dictionary) =>
+  `${t.testPage.question(number)}${variant ? ` (${variantLabel(variant, t)})` : ""}`;
 
 /** Plain text for Word or a message, without student names. */
 export function reportText(report: ClassReport, test: TestRow, t: Dictionary, date: (value: string) => string): string {
@@ -76,6 +68,8 @@ export function reportText(report: ClassReport, test: TestRow, t: Dictionary, da
   const title = test.title.replace(/\s+/g, " ").trim();
   const about = [distinctTopic(test.topic, title), String(test.grade_level || "").trim()].filter(Boolean).join(" · ");
   const days = [...new Set(report.dates.map((day) => date(day)))].join(" – ");
+  // A formula would reach Word as code, so such a question is named only by its number.
+  const wording = (text: string) => /[$\\]/.test(text) ? "" : `: ${text.length > 90 ? `${text.slice(0, 90)}…` : text}`;
   return [
     [r.title, title && t.shareMessage.test(title), about, `${t.testPage.colSubmitted}: ${days}`],
     [r.counted(report.counted), report.pending > 0 && r.pending(report.pending)],
@@ -86,6 +80,7 @@ export function reportText(report: ClassReport, test: TestRow, t: Dictionary, da
       `${r.passed}: ${report.passed.percent}% (${r.shareNote("3–5", report.passed.count, report.counted)})`,
     ],
     report.worst.length > 0 && [`${r.worst}:`, ...report.worst.map((question) =>
-      `${questionTitle(question, test, t)}. ${t.testPage.itemSolved(question.percent, question.graded)}: ${question.text}`)],
+      `${questionTitle(question, t)}. ${t.testPage.itemSolved(question.percent, question.graded)}${wording(question.text)}`),
+      report.pending > 0 && r.worstNote],
   ].filter((block) => block !== false).map((block) => block.filter(Boolean).join("\n")).join("\n\n");
 }

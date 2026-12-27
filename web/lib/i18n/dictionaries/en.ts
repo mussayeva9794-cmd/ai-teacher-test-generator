@@ -638,6 +638,7 @@ export const en: Dictionary = {
     shareNote: (grades: string, n: number, total: number) => `share of grades ${grades}: ${n} of ${total}`,
     passed: "Pass rate",
     worst: "Questions with the lowest results",
+    worstNote: "This also counts answers already graded in submissions still awaiting the teacher.",
     copied: "Summary copied.",
   },
   shareMessage: {

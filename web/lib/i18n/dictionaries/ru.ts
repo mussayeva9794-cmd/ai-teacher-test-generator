@@ -642,6 +642,7 @@ export const ru = {
     shareNote: (grades: string, n: number, total: number) => `доля оценок ${grades}: ${n} из ${total}`,
     passed: "Успеваемость",
     worst: "Вопросы с самым низким результатом",
+    worstNote: "Здесь учтены и уже проверенные ответы из работ, которые ещё ждут учителя.",
     copied: "Сводка скопирована.",
   },
   shareMessage: {
