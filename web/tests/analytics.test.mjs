@@ -45,6 +45,17 @@ test("questions removed from the test after sharing still appear by number", () 
   assert.equal(data.questions[1].text, "Capital?");
 });
 
+test("question numbers follow the test, not the order of the newest student", () => {
+  const list = ["q1", "new", "q2", "q3"].map(id => ({ ...questions[0], id }));
+  const works = [["q3", "old", "q1", "q2"], ["q2", "q3", "q1", "old"]].map(order => attempt("s", "S", {}, order.map(id => [id, id === "q2" ? 0 : 1])));
+  for (const rows of [works, works.toReversed()]) {
+    const { questions: stats, rows: [first] } = analyzeVariant("Variant A", rows, list);
+    const known = stats.map(({ id, number, average }, i) => [id, number, average, first.cells[i]]).filter(([id]) => id !== "old");
+    assert.deepEqual(known, [["q1", 1, 1, 1], ["q2", 3, 0, 0], ["q3", 4, 1, 1]]);
+    assert.ok(stats.find(({ id }) => id === "old").number > list.length);
+  }
+});
+
 test("the student review shows answers, the key and pending checks", () => {
   const review = answerReview({ title: "T", instructions: "", questions }, { q1: "3", q2: "astana city" }, attempts[2].result);
   assert.deepEqual(review.map(item => [item.given, item.correct, item.score]), [["3", "4", 0], ["astana city", "Astana", null]]);

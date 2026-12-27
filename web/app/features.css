@@ -262,7 +262,6 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 
 /* Results summary for the teacher's report */
 .class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
-.class-report > .row > .btn { flex: none; }
 .class-report .stack, .class-report .notice { margin-top: 14px; }
 .report-bands, .report-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
 .report-figures { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

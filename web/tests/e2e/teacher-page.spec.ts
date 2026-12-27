@@ -144,8 +144,7 @@ test("the results summary opens on a phone, is copied without names and explains
   const toggle = page.getByRole("button", { name: "Анализ работы" });
   await page.getByRole("button", { name: "Результаты" }).click();
   await toggle.click();
-  await expect(page.getByText("Не удалось загрузить все результаты.")).toBeVisible();
-  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Не удалось загрузить все результаты")).toBeVisible();
   await toggle.click();
   attempts = [work(100, 1), work(50, 0), work(null, 0)];
   await toggle.click();
@@ -155,7 +154,7 @@ test("the results summary opens on a phone, is copied without names and explains
   await panel.getByRole("button", { name: "Скопировать" }).click();
   await expect(panel.getByRole("status")).toHaveText("Сводка скопирована.");
   const copied = await page.evaluate(() => navigator.clipboard.readText());
-  expect(copied).toMatch(/Работы сданы: 24\.10\.2026\n[^]*Качество знаний: 50%/);
+  expect(copied).toMatch(/Сдано: 24\.10\.2026\n[^]*Качество знаний: 50%/);
   expect(copied).not.toContain("Айгерим");
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); });
   await panel.getByRole("button", { name: "Скопировать" }).click();

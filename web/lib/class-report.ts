@@ -4,15 +4,12 @@ import type { Dictionary } from "./i18n/dictionaries";
 import { distinctTopic, variantLabel } from "./labels";
 import type { TestRow } from "./types";
 
-// The figures a teacher writes in a report after a test. Every row here is a
-// submitted work, one per student (drafts are stored elsewhere); a work without
-// a percentage waits for the teacher and is left out of the grades.
+// The figures a teacher writes in a report. Every row is a submitted work, one per student
+// (drafts are stored elsewhere); without a percentage it still waits for the teacher.
 
 export type ReportAttempt = AnalyticsAttempt & { submitted_at: string };
 export type WorstQuestion = { variant: string; number: number; text: string; percent: number; graded: number };
 export type ClassReport = NonNullable<ReturnType<typeof classReport>>;
-
-const TEXT_LENGTH = 90;
 
 // The whole percents of each grade, read from schoolGrade() itself.
 const BANDS = ([5, 4, 3, 2] as const).map((grade) => {
@@ -20,9 +17,10 @@ const BANDS = ([5, 4, 3, 2] as const).map((grade) => {
   return { grade, from: percents[0], to: percents[percents.length - 1] };
 });
 
+/** Cut to 90 letters; a $formula$ counts as one and stays whole. */
 function shortText(text: string) {
-  const letters = [...text.replace(/\s+/g, " ").trim()];
-  return letters.length > TEXT_LENGTH ? `${letters.slice(0, TEXT_LENGTH).join("").trimEnd()}…` : letters.join("");
+  const letters = text.replace(/\s+/g, " ").trim().match(/\$[^$]+\$|./gu) ?? [];
+  return letters.length > 90 ? `${letters.slice(0, 90).join("").trimEnd()}…` : letters.join("");
 }
 
 /** The questions with the lowest results, with the same numbers as in the class analytics. */
@@ -31,11 +29,12 @@ function worstQuestions(test: TestRow, attempts: ReportAttempt[]): WorstQuestion
     const { questions, rows } = analyzeVariant(variant, attempts, test.variants[variant].questions);
     // A work of one question (a dictation, an essay) has nothing to compare.
     if (questions.length < 2) return [];
-    return questions.flatMap(({ number, text, average, graded }, index) => {
+    return questions.flatMap(({ number, text, type, average, graded }, index) => {
       const taken = rows.filter((row) => row.cells[index] !== "absent").length;
       const percent = Math.round((average ?? 1) * 100);
-      // Answers the teacher marks only in the total have no score of their own: a few blank ones do not speak for the class.
-      return percent < 100 && graded * 2 >= taken ? [{ variant, number, text: shortText(text), percent, graded }] : [];
+      // Without a type the question is no longer in the test. Without a score in most works
+      // (the teacher marked only the total) the few that have one do not speak for the class.
+      return type && percent < 100 && graded * 2 >= taken ? [{ variant, number, text: shortText(text), percent, graded }] : [];
     });
   }).sort((a, b) => a.percent - b.percent || b.graded - a.graded).slice(0, 3);
 }
@@ -62,7 +61,6 @@ export function classReport(test: TestRow, attempts: ReportAttempt[]) {
     quality: share(4),
     passed: share(3),
     worst: worstQuestions(test, attempts),
-    // When the first and the last counted works were submitted.
     dates: [dates[0], dates[dates.length - 1]],
   };
 }
@@ -79,16 +77,15 @@ export function reportText(report: ClassReport, test: TestRow, t: Dictionary, da
   const about = [distinctTopic(test.topic, title), String(test.grade_level || "").trim()].filter(Boolean).join(" · ");
   const days = [...new Set(report.dates.map((day) => date(day)))].join(" – ");
   return [
-    [r.title, title && t.shareMessage.test(title), about, r.submitted(days)],
+    [r.title, title && t.shareMessage.test(title), about, `${t.testPage.colSubmitted}: ${days}`],
     [r.counted(report.counted), report.pending > 0 && r.pending(report.pending)],
     report.bands.map((band) => `${r.grade(band.grade)} (${band.from}–${band.to}%): ${r.students(band.count)}`),
     [
       `${t.testPage.average}: ${report.average}%`,
-      `${r.quality}: ${report.quality.percent}% (${r.qualityNote(report.quality.count, report.counted)})`,
-      `${r.passed}: ${report.passed.percent}% (${r.passedNote(report.passed.count, report.counted)})`,
+      `${r.quality}: ${report.quality.percent}% (${r.shareNote("4–5", report.quality.count, report.counted)})`,
+      `${r.passed}: ${report.passed.percent}% (${r.shareNote("3–5", report.passed.count, report.counted)})`,
     ],
     report.worst.length > 0 && [`${r.worst}:`, ...report.worst.map((question) =>
-      `${questionTitle(question, test, t)}. ${t.testPage.itemSolved(question.percent, question.graded)}: ${question.text || t.testPage.itemNoText}`),
-      report.pending > 0 && r.worstNote],
+      `${questionTitle(question, test, t)}. ${t.testPage.itemSolved(question.percent, question.graded)}: ${question.text}`)],
   ].filter((block) => block !== false).map((block) => block.filter(Boolean).join("\n")).join("\n\n");
 }
