@@ -44,7 +44,10 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     if (!["draft", "published", "archived"].includes(body.status)) return jsonError("Invalid status.");
     patch.status = body.status;
   }
-  if (body.title !== undefined) patch.title = String(body.title).trim().slice(0, 180);
+  if (body.title !== undefined) {
+    patch.title = String(body.title ?? "").trim().slice(0, 180);
+    if (!patch.title) return jsonError("Test title is required.");
+  }
   const { data, error } = await userClient(actor.accessToken).from("web_tests").update(patch)
     .eq("id", id).eq("owner_id", actor.id).select("id,status").maybeSingle();
   if (error || !data) return jsonError("Test could not be updated.", 503);

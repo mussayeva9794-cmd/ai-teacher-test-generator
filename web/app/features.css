@@ -238,3 +238,27 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .share-message .stack { margin-top: 12px; }
 .share-message textarea { field-sizing: content; font-size: 1rem; font-weight: 400; line-height: 1.5; }
 .share-message .row { flex-wrap: wrap; justify-content: flex-start; }
+
+/* Result of the last action on the test page: inside the sticky save bar, or sticky by itself on the other tabs. */
+.page-notice { position: sticky; top: 10px; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 16px; padding: 8px; border-radius: 20px; background: var(--glass-solid); box-shadow: var(--glass-shadow); overflow-wrap: anywhere; }
+.page-notice > .btn { grid-area: 1 / 2; }
+.save-bar:has(.page-notice) { flex-wrap: wrap; }
+.save-bar .page-notice { position: static; flex: 0 0 100%; margin: 0; padding: 0; box-shadow: none; }
+.field input[aria-invalid="true"] { border-color: var(--wine); background: #fff3f1; }
+
+/* Long names and emails wrap inside the class card; on a phone the buttons go to the next line. */
+.class-card { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.class-card .row > :first-child { min-width: 0; }
+.class-card .btn, .class-card .pill { flex: none; overflow-wrap: normal; }
+@media (max-width: 560px) { .class-card .row { flex-wrap: wrap; } }
+
+/* iPhones zoom the page in when a focused control has text smaller than 16px. */
+@media (max-width: 760px), (pointer: coarse) {
+  input, textarea, select, .rubric-table input, .rubric-table textarea, .lang-switch select, .teacher-topbar .lang-switch select { font-size: max(16px, 1rem); }
+}
+/* The larger language choice needs room: on narrow phones the header links may go to a second line. */
+@media (max-width: 400px) {
+  .lang-switch select { letter-spacing: 0; }
+  .wrap > .topbar:not(.teacher-topbar) { flex-wrap: wrap; gap: 8px; }
+  .wrap > .topbar:not(.teacher-topbar) .navlinks { margin-left: auto; }
+}

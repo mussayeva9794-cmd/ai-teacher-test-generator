@@ -31,6 +31,10 @@ export const ru = {
     privacyTitle: "Конфиденциальность | Mugalim AI",
     privacyDescription: "Как Mugalim AI использует данные аккаунтов и учебные данные.",
   },
+  notFound: {
+    title: "Страница не найдена",
+    text: "Возможно, в адресе ошибка или страницу удалили.",
+  },
   nav: {
     menu: "Меню учителя",
     main: "Основная навигация",
@@ -290,7 +294,7 @@ export const ru = {
     progressMissed: "не писал",
     none: "Классы пока не созданы. Создайте, например, 7А и добавьте список учеников.",
     created: (name: string, count: number) => `Создан класс ${name}; добавлено адресов: ${count}.`,
-    updated: (count: number) => `Список класса обновлён: ${count} адресов обработано.`,
+    updated: (count: number) => `Список класса обновлён: ${count} ${plural(count, "адрес обработан", "адреса обработано", "адресов обработано")}.`,
     removed: "Ученик удалён из списка класса.",
     archivedMessage: "Класс архивирован; связанные ссылки временно закрыты.",
     restoredMessage: "Класс снова активен.",
@@ -945,6 +949,7 @@ export const ru = {
     "Teacher sign-in required.": "Войдите под аккаунтом учителя.",
     "Test access is temporarily unavailable. Please retry later.": "Доступ к тесту временно недоступен. Повторите попытку позже.",
     "Test could not be updated.": "Не удалось изменить тест.",
+    "Test title is required.": "Введите название теста.",
     "Test not found.": "Тест не найден.",
     "Add 1–3 photos (JPEG, PNG or WebP) of up to 4 MB in total.": "Добавьте 1–3 фото (JPEG, PNG или WebP) общим размером до 4 МБ.",
     "No text was found in the photos. Take a sharper photo in good light.": "На фото не найден текст. Сфотографируйте чётче и при хорошем свете.",
