@@ -260,6 +260,14 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .share-message textarea { field-sizing: content; font-size: 1rem; font-weight: 400; line-height: 1.5; }
 .share-message .row { flex-wrap: wrap; justify-content: flex-start; }
 
+/* Results summary for the teacher's report */
+.class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
+.class-report > .row > .btn { flex: none; }
+.class-report .stack, .class-report .notice { margin-top: 14px; }
+.report-bands, .report-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
+.report-figures { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.report-bands dt > * { display: block; }
+
 /* Result of the last action on the test page: inside the sticky save bar, or sticky by itself on the other tabs. */
 .page-notice { position: sticky; top: 10px; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 16px; padding: 8px; border-radius: 20px; background: var(--glass-solid); box-shadow: var(--glass-shadow); overflow-wrap: anywhere; }
 .page-notice > .btn { grid-area: 1 / 2; }

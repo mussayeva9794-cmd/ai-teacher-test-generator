@@ -133,3 +133,32 @@ for (const width of [390, 360, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+test("the results summary opens on a phone, is copied without names and explains failures", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openTeacherTest(page);
+  const work = (percentage: number | null, score: number) => ({ id: `a${percentage}`, student_name: "Айгерим", variant_name: "Variant A", percentage, answers: {}, submitted_at: "2026-10-24T09:30:00Z", result: { per_question: [{ id: "q-A", score }, { id: "q-2", score: 1 }] } });
+  let attempts: unknown[] | null = null;
+  await page.route("**/attempts?all=true", route => attempts ? route.fulfill({ json: { attempts } }) : route.fulfill({ status: 503, json: {} }));
+  const toggle = page.getByRole("button", { name: "Анализ работы" });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await toggle.click();
+  await expect(page.getByText("Не удалось загрузить все результаты.")).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await toggle.click();
+  attempts = [work(100, 1), work(50, 0), work(null, 0)];
+  await toggle.click();
+  const panel = page.locator(".class-report");
+  for (const text of ["Учтены 2 работы", "Ещё 1 работа ждёт", "85–100%", "Вопрос 1 (Вариант A)"]) await expect(panel).toContainText(text);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await panel.getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel.getByRole("status")).toHaveText("Сводка скопирована.");
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied).toMatch(/Работы сданы: 24\.10\.2026\n[^]*Качество знаний: 50%/);
+  expect(copied).not.toContain("Айгерим");
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); });
+  await panel.getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel.getByRole("alert")).toBeVisible();
+  await expect(panel.getByRole("textbox")).toBeFocused();
+});
