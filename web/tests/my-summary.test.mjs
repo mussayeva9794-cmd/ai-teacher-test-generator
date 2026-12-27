@@ -41,6 +41,10 @@ test("of works with the same title and topic only the newest visible one decides
   assert.deepEqual(mySummary([work("new", 90, same), work("old", 30, same)]).revisit, []);
   assert.deepEqual(mySummary([work("wait", "pending", same), work("new", 40, same), work("old", 95, same)]).revisit.map(row => row.id), ["new"]);
   assert.deepEqual(mySummary([work("new", 90, same), work("other", 30, { ...same, topic: "Физика" })]).revisit.map(row => row.id), ["other"]);
+  const route = readFileSync(new URL("../app/api/tests/[id]/duplicate/route.ts", import.meta.url), "utf8");
+  const words = [...route.match(/COPY_WORD[^{]*\{([^}]*)\}/)[1].matchAll(/"([^"]+)"/g)].map(match => match[1]);
+  assert.ok(words.length >= 2);
+  for (const word of words) assert.deepEqual(mySummary([work("new", 90, { ...same, title: `Дроби (${word})` }), work("old", 30, same)]).revisit, [], word);
 });
 
 test("the summary relies on the order and limit of the student's list", () => {
