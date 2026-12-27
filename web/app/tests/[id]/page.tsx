@@ -121,9 +121,7 @@ export default function TestPage() {
         const attemptResult = await api<AttemptsResponse>(`/api/tests/${id}/attempts?page=${resultsPage}`);
         setAttempts(attemptResult.attempts); setSummary(attemptResult.summary); setTotalPages(attemptResult.total_pages);
         setResultsError("");
-      } catch (cause) {
-        setResultsError(err(cause, p.resultsFailed));
-      }
+      } catch (cause) { setResultsError(err(cause, p.resultsFailed)); }
       try {
         const classResult = await api<{ classes: ClassRow[] }>("/api/classes");
         setClasses(classResult.classes);
@@ -215,8 +213,13 @@ export default function TestPage() {
     setMessage("");
     if (titleMissing) {
       setError(titleError);
-      titleInput.current?.focus({ preventScroll: true });
-      titleInput.current?.scrollIntoView({ block: "center" });
+      const input = titleInput.current;
+      input?.focus({ preventScroll: true });
+      // Once the message is drawn, put the field right below the sticky bar, whatever its height.
+      requestAnimationFrame(() => {
+        if (input) input.style.scrollMarginTop = `${(document.querySelector<HTMLElement>(".save-bar")?.offsetHeight ?? 0) + 48}px`;
+        input?.scrollIntoView({ block: "start" });
+      });
       return;
     }
     // Name the first broken variant instead of letting the server reject the whole save.
@@ -295,7 +298,7 @@ export default function TestPage() {
 
   async function suggestScores() {
     if (!window.confirm(p.suggestNote)) return;
-    setSuggesting(true); setResultsError(""); setMessage("");
+    setSuggesting(true); setError(""); setMessage("");
     try {
       // Attempts with an essay are skipped by the server; page past them a few times.
       let result: { suggestions: Suggestion[]; skipped?: string[] } = { suggestions: [] };
@@ -306,21 +309,21 @@ export default function TestPage() {
       }
       setSuggestions(current => ({ ...current, ...Object.fromEntries(result.suggestions.map(item => [item.attempt_id, item])) }));
       setMessage(result.suggestions.length ? p.suggestDone(result.suggestions.length) : p.suggestNone);
-    } catch (cause) { setResultsError(err(cause, p.suggestFailed)); }
+    } catch (cause) { setError(err(cause, p.suggestFailed)); }
     finally { setSuggesting(false); }
   }
   async function toggleAnalytics() {
     if (allAttempts) { setAllAttempts(null); return; }
-    setAnalyticsBusy(true); setResultsError("");
+    setAnalyticsBusy(true); setError(""); setMessage("");
     try { setAllAttempts((await api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`)).attempts); }
-    catch (cause) { setResultsError(err(cause, p.analyticsFailed)); }
+    catch (cause) { setError(err(cause, p.analyticsFailed)); }
     finally { setAnalyticsBusy(false); }
   }
   async function exportCsv() {
-    setExporting(true); setResultsError("");
+    setExporting(true); setError(""); setMessage("");
     let exportRows = attempts;
     try { exportRows = (await api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`)).attempts; }
-    catch (cause) { setResultsError(err(cause, p.exportFailed)); setExporting(false); return; }
+    catch (cause) { setError(err(cause, p.exportFailed)); setExporting(false); return; }
     const headers = p.csvHeaders;
     const csv = [headers, ...exportRows.map(a => [a.csv_student_name ?? a.student_name, a.csv_student_email ?? "", variantLabel(a.variant_name, t), a.percentage ?? p.awaitingReview, writtenTest && a.percentage !== null ? schoolGrade(a.percentage) : "", date(a.submitted_at, "dateTime"), a.integrity?.leaves ?? "", a.integrity?.away_seconds ?? "", a.integrity?.pastes ?? "", a.integrity?.copies ?? "", a.integrity ? (a.integrity.auto_submitted ? p.csvYes : p.csvNo) : ""])]
       .map(row => row.map(csvCell).join(",")).join("\n");
@@ -342,7 +345,7 @@ export default function TestPage() {
   const notice = (error || message) && <div className="page-notice">{error && <div className="error" role="alert">{error}</div>}{message && <div className="success" role="status">{message}</div>}<button type="button" className="btn" onClick={() => { setError(""); setMessage(""); }}>{p.qrClose}</button></div>;
   return <div className="wrap"><TeacherHeader current="tests" canLeave={canLeave} />
     {!test ? <div className="panel">{error || p.loading}</div> : <><section className="page-head"><div className="eyebrow">{p.eyebrow(t.status[test.status])}</div><h1>{test.title}</h1><div className="row head-meta">{testMeta(test) ? <p className="muted">{testMeta(test)}</p> : <span />}<button type="button" className="btn" disabled={busy} onClick={duplicateTest}>{p.duplicate}</button><Link className="btn" href={`/tests/${id}/print`} onClick={event => { if (!canLeave()) event.preventDefault(); }}>{p.printTest}</Link></div></section>
-      <div className={tab === "review" ? "toolbar save-bar" : "toolbar"}><div className="tabs">{[["review",p.tabReview],["share",p.tabShare],["results",p.tabResults]].map(([value,label]) => <button className={tab === value ? "active" : ""} key={value} onClick={() => setTab(value)}>{label}</button>)}</div>{tab === "review" && <div className="row save-actions"><span className={dirty ? "save-state dirty" : "save-state"} role="status">{dirty ? p.unsaved : p.allSaved}</span><button className={dirty ? "btn primary" : "btn"} disabled={busy || !dirty || Boolean(regenerating)} onClick={() => save()}>{p.save}</button>{test.status === "draft" && <button className="btn primary" disabled={busy || Boolean(regenerating)} onClick={() => save("published")}>{p.publish}</button>}{test.status === "published" && <button className="btn ghost" disabled={busy || Boolean(regenerating)} onClick={() => { if (window.confirm(p.confirmArchive)) void save("archived"); }}>{p.archive}</button>}{test.status === "archived" && <button className="btn primary" disabled={busy || Boolean(regenerating)} onClick={() => save("published")}>{p.restore}</button>}</div>}{tab === "review" && notice}</div>
+      <div className={tab === "review" ? "toolbar save-bar" : "toolbar"}><div className="tabs">{[["review",p.tabReview],["share",p.tabShare],["results",p.tabResults]].map(([value,label]) => <button className={tab === value ? "active" : ""} key={value} onClick={() => { setTab(value); setMessage(""); }}>{label}</button>)}</div>{tab === "review" && <div className="row save-actions"><span className={dirty ? "save-state dirty" : "save-state"} role="status">{dirty ? p.unsaved : p.allSaved}</span><button className={dirty ? "btn primary" : "btn"} disabled={busy || !dirty || Boolean(regenerating)} onClick={() => save()}>{p.save}</button>{test.status === "draft" && <button className="btn primary" disabled={busy || Boolean(regenerating)} onClick={() => save("published")}>{p.publish}</button>}{test.status === "published" && <button className="btn ghost" disabled={busy || Boolean(regenerating)} onClick={() => { if (window.confirm(p.confirmArchive)) void save("archived"); }}>{p.archive}</button>}{test.status === "archived" && <button className="btn primary" disabled={busy || Boolean(regenerating)} onClick={() => save("published")}>{p.restore}</button>}</div>}{tab === "review" && notice}</div>
       {tab !== "review" && notice}
       {tab !== "results" && <div className="tabs" style={{ marginBottom: 18 }}>{Object.keys(test.variants).map(name => <button key={name} className={variantName === name ? "active" : ""} onClick={() => { setVariantName(name); announce(""); }}>{variantLabel(name, t)}</button>)}</div>}
       <p className="sr-only" role="status"><span key={announcement.count}>{announcement.text}</span></p>

@@ -7,7 +7,6 @@ test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true
 
 const teacher = { id: "teacher-1", aud: "authenticated", role: "authenticated", email: "t@example.com", app_metadata: {}, user_metadata: {}, created_at: "2026-10-01T00:00:00Z" };
 const questions = Array.from({ length: 15 }, (_, i) => ({ id: `q${i}`, type: "short_answer", question: `Вопрос ${i + 1}`, correct_answer: "да", explanation: "", skill_tag: "" }));
-const variant = { title: "Дроби", instructions: "", questions };
 const longName = "Нұрмұхаммедова-Сейітқазықызы Айгерім Бауыржанқызы";
 const longEmail = "aigerim.nurmukhammedova-seiitkazykyzy.2011@school-gymnasium.edu.kz";
 
@@ -19,7 +18,7 @@ async function open(page: Page, path: string, title = "Дроби") {
   ]);
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
   await page.route("**/api/tests/t1**", route => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { test: { id: "t1", title, topic: "", language: "russian", grade_level: "", status: "published", variants: { "Variant A": variant } } } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { test: { id: "t1", title, topic: "", language: "russian", grade_level: "", status: "published", variants: { "Variant A": { title: "Дроби", instructions: "", questions } } } } });
     saves.push(route.request().postDataJSON());
     return route.fulfill({ status: 503, json: { error: "Test could not be updated." } });
   });
@@ -52,8 +51,23 @@ test("a failed save or link is announced on the screen the teacher is looking at
   expect(await pageWidth(page)).toBeLessThanOrEqual(390);
 });
 
+test("a failed CSV export is announced at the journal, not at the top of the tab", async ({ page }) => {
+  await open(page, "/tests/t1");
+  const attempts = Array.from({ length: 30 }, (_, i) => ({ id: `a${i}`, student_name: `Ученик ${i}`, variant_name: "Variant A", percentage: 100, answers: {}, submitted_at: "2026-10-24T09:30:00Z", result: { per_question: [] } }));
+  await page.route("**/api/tests/t1/attempts**", route => route.request().url().includes("all=true")
+    ? route.fulfill({ status: 503, json: { error: "Request failed (503)" } })
+    : route.fulfill({ json: { attempts, summary: { count: 30, graded_count: 30, pending_review: 0, average: 100 }, total_pages: 1 } }));
+  await page.setViewportSize({ width: 390, height: 440 });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await page.getByRole("button", { name: "Обновить" }).click();
+  await page.getByRole("button", { name: /CSV/ }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "Нет связи с сервером" })).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(300);
+});
+
 test("a cleared title is not sent: the field is marked, focused and on screen", async ({ page }) => {
   const saves = await open(page, "/tests/t1");
+  await page.setViewportSize({ width: 390, height: 440 });
   const title = page.getByLabel("Название теста");
   await title.fill("  ");
   await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
@@ -61,6 +75,8 @@ test("a cleared title is not sent: the field is marked, focused and on screen", 
   await expect(page.getByRole("alert").filter({ hasText: "Введите название теста." })).toBeInViewport({ ratio: 1 });
   await expect(title).toBeFocused();
   await expect(title).toBeInViewport({ ratio: 1 });
+  const bar = (await page.locator(".save-bar").boundingBox())!;
+  expect((await title.boundingBox())!.y).toBeGreaterThan(bar.y + bar.height);
   await expect(title).toHaveAttribute("aria-invalid", "true");
   expect(saves).toEqual([]);
 });
