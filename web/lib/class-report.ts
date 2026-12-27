@@ -65,11 +65,12 @@ export const questionTitle = ({ number, variant }: WorstQuestion, t: Dictionary)
 /** Plain text for Word or a message, without student names. */
 export function reportText(report: ClassReport, test: TestRow, t: Dictionary, date: (value: string) => string): string {
   const r = t.classReport;
-  const title = test.title.replace(/\s+/g, " ").trim();
+  const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
+  const title = oneLine(test.title);
   const about = [distinctTopic(test.topic, title), String(test.grade_level || "").trim()].filter(Boolean).join(" · ");
   const days = [...new Set(report.dates.map((day) => date(day)))].join(" – ");
-  // A formula would reach Word as code, so such a question is named only by its number.
-  const wording = (text: string) => /[$\\]/.test(text) ? "" : `: ${text.length > 90 ? `${text.slice(0, 90)}…` : text}`;
+  // Formulas and the {name} places of a problem would reach Word as code: such a question is named only by its number.
+  const wording = (text: string) => /[$\\]|\{[A-Za-z]\w*\}/.test(text) ? "" : `: ${text.length > 90 ? `${text.slice(0, 90)}…` : text}`;
   return [
     [r.title, title && t.shareMessage.test(title), about, `${t.testPage.colSubmitted}: ${days}`],
     [r.counted(report.counted), report.pending > 0 && r.pending(report.pending)],
@@ -80,7 +81,7 @@ export function reportText(report: ClassReport, test: TestRow, t: Dictionary, da
       `${r.passed}: ${report.passed.percent}% (${r.shareNote("3–5", report.passed.count, report.counted)})`,
     ],
     report.worst.length > 0 && [`${r.worst}:`, ...report.worst.map((question) =>
-      `${questionTitle(question, t)}. ${t.testPage.itemSolved(question.percent, question.graded)}${wording(question.text)}`),
+      `${questionTitle(question, t)}. ${t.testPage.itemSolved(question.percent, question.graded)}${wording(oneLine(question.text))}`),
       report.pending > 0 && r.worstNote],
   ].filter((block) => block !== false).map((block) => block.filter(Boolean).join("\n")).join("\n\n");
 }

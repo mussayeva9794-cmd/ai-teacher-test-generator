@@ -38,12 +38,12 @@ test("the copied text has every number, the right plurals and dates, and no name
   const attempts = [[90, 24], [50, 26], [50, 22], [null, 20]].map(([percentage, day]) => ({ ...work(percentage, [1, 0, 1]), submitted_at: `2026-10-${day}T09:00:00Z` }));
   const test = question => row({ "Variant A": { questions: questions.map(item => ({ ...item, question })) } });
   const text = (locale, question) => reportText(classReport(test(question), attempts), test(question), dictionaries[locale], day => day.slice(8, 10));
-  const [head, counted, bands, shares, worst] = text("ru", "б".repeat(91)).split("\n\n");
+  const [head, counted, bands, shares, worst] = text("ru", ` а \n\n${"б".repeat(89)}\n`).split("\n\n");
   assert.equal(head, "Анализ работы\nТест: Дроби\nАлгебра · 5 класс\nСдано: 22 – 26");
   assert.equal(counted, "Учтены 3 работы\nЕщё 1 работа ждёт проверки учителя и не учтена в оценках.");
   assert.equal(bands, "Оценка 5 (85–100%): 1 ученик\nОценка 4 (65–84%): 0 учеников\nОценка 3 (40–64%): 2 ученика\nОценка 2 (0–39%): 0 учеников");
   assert.match(shares, /^Средний результат: 63.33%\nКачество знаний: 33% \(.*1 из 3\)\nУспеваемость: 100% \(.*3 из 3\)$/);
-  assert.match(worst, /:\nВопрос 2\. Решили в среднем на 0% \(проверено: 4\): б{90}…\nЗдесь учтены .*$/);
-  assert.match(text("ru", "Сколько $\\frac{1}{2}$?"), /\(проверено: 4\)\nЗдесь/);
+  assert.match(worst, /:\nВопрос 2\. Решили в среднем на 0% \(проверено: 4\): а б{88}…\nЗдесь учтены .*$/);
+  for (const code of ["$\\frac{1}{2}$", "{a} см", "{v_0}"]) assert.match(text("ru", `Сторона ${code}`), /\(проверено: 4\)\nЗдесь/);
   for (const locale of ["ru", "kk", "en"]) assert.doesNotMatch(text(locale, "x"), /Айгерим|undefined|false/);
 });
