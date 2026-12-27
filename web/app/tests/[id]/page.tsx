@@ -121,7 +121,9 @@ export default function TestPage() {
         const attemptResult = await api<AttemptsResponse>(`/api/tests/${id}/attempts?page=${resultsPage}`);
         setAttempts(attemptResult.attempts); setSummary(attemptResult.summary); setTotalPages(attemptResult.total_pages);
         setResultsError("");
-      } catch (cause) { setResultsError(err(cause, p.resultsFailed)); }
+      } catch (cause) {
+        setResultsError(err(cause, p.resultsFailed));
+      }
       try {
         const classResult = await api<{ classes: ClassRow[] }>("/api/classes");
         setClasses(classResult.classes);
