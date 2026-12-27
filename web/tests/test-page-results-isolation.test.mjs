@@ -18,9 +18,10 @@ test("results API failure does not block loading the teacher test and share link
   assert.match(refresh, /catch \(cause\) \{\s*setResultsError\(/);
 });
 
-test("results refresh, polling, and export failures are displayed in the results tab", () => {
+test("refresh and polling failures are displayed in the results tab, failures of pressed buttons in the page notice", () => {
   assert.match(page, /\.catch\(cause => setResultsError\(/);
-  assert.match(page, /catch \(cause\) \{ setResultsError\(/);
+  assert.match(page, /catch \(cause\) \{\s*setResultsError\(err\(cause, p\.resultsFailed\)\)/);
+  for (const text of ["exportFailed", "suggestFailed", "analyticsFailed"]) assert.match(page, new RegExp(`catch \\(cause\\) \\{ setError\\(err\\(cause, p\\.${text}\\)\\)`));
   assert.match(page, /\{tab === "results" && <div className="stack">\{resultsError && <div className="error" role="alert">/);
   assert.match(page, /\{p\.resultsStale\}/);
   assert.match(ru.testPage.resultsStale, /^Показанные ниже данные могут быть устаревшими/);

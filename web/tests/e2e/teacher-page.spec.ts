@@ -134,6 +134,36 @@ for (const width of [390, 360, 320]) {
   });
 }
 
+test("the results summary opens on a phone, is copied without names and explains failures", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openTeacherTest(page);
+  const work = (percentage: number | null, score: number) => ({ id: `a${percentage}`, student_name: "Айгерим", variant_name: "Variant A", percentage, answers: {}, submitted_at: "2026-10-24T09:30:00Z", result: { per_question: [{ id: "q-A", score }, { id: "q-2", score: 1 }] } });
+  let attempts: unknown[] | null = null;
+  await page.route("**/attempts?all=true", route => attempts ? route.fulfill({ json: { attempts } }) : route.fulfill({ status: 503, json: {} }));
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await page.getByRole("button", { name: "Анализ работы" }).click();
+  const panel = page.locator(".class-report");
+  await expect(panel.getByRole("alert")).toContainText("Не удалось загрузить результаты.");
+  attempts = [work(100, 1), work(50, 0), work(null, 0)];
+  await panel.getByRole("button", { name: "Обновить" }).click();
+  for (const text of ["Учтены 2 работы", "Ещё 1 работа ждёт", "85–100%", "Вопрос 1 (Вариант A)"]) await expect(panel).toContainText(text);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await panel.getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel.getByRole("status")).toHaveText("Сводка скопирована.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/Сдано: 24\.10\.2026\n[^]*Качество знаний: 50%/);
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); });
+  await panel.getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel.getByRole("textbox")).toBeFocused();
+  // New results that fail to load: the old figures stay under a warning and cannot be copied.
+  attempts = null;
+  await page.route("**/attempts?page=0", route => route.fulfill({ json: { attempts: [], summary: { count: 4, graded_count: 3, pending_review: 1, average: 80 }, total_pages: 1 } }));
+  await page.locator(".kpi-refresh button").click();
+  await expect(panel.getByRole("alert")).toContainText("Не удалось обновить результаты.");
+  await expect(panel).toContainText("Учтены 2 работы");
+  await expect(panel.getByRole("button", { name: "Скопировать" })).toHaveCount(0);
+});
+
 const pupil = (n: number) => ({ id: `a${n}`, link_id: "l1", student_id: `s${n}`, student_name: `Ученик ${n}`, student_email: `s${n}@${n === 60 ? "mail" : "school"}.kz`, variant_name: "Variant A", percentage: 100, answers: {}, result: { per_question: [] }, submitted_at: "2026-10-24T09:30:00Z" });
 const members = Array.from({ length: 60 }, (_, i) => ({ id: `m${i + 1}`, email: `s${i + 1}@school.kz`, student_id: i < 59 ? `s${i + 1}` : null, name: i < 59 ? `Ученик ${i + 1}` : null }));
 /** `done` of the 60 students have submitted; the journal is paged by 50. Requests with `fail` in the URL fail; the next one with `hold` is answered, as of its start, on `release`. */
@@ -152,7 +182,8 @@ async function openResults(page: Page, state: State) {
       : url.endsWith("/classes") ? { classes: [{ id: "c1", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: state.roster ?? members }] }
       : { attempts: url.includes("all=true") ? everyone.slice(0, state.fail === "2 works" ? -2 : undefined) : everyone.slice(from, from + 50), summary: { count: state.done, graded_count: state.done, pending_review: 0, average: 100 }, page: 0, page_size: 50, total_pages: Math.ceil(state.done / 50), has_more: false };
     if (state.hold && url.includes(state.hold)) await new Promise<void>(release => Object.assign(state, { hold: "", release }));
-    return route.fulfill(state.fail && url.includes(state.fail) ? { status: 503, json: { error: "down" } } : { json });
+    // Failures start once the page has its first results; without any, the tab shows only the error.
+    return route.fulfill(state.fail && calls("/api/classes") && url.includes(state.fail) ? { status: 503, json: { error: "down" } } : { json });
   });
   await page.reload();
   await expect.poll(() => calls("/api/classes")).toBe(1);
