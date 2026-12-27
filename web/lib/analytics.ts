@@ -49,12 +49,16 @@ function key(value: unknown) {
 
 export function analyzeVariant(variant: string, attempts: AnalyticsAttempt[], questions: Question[]): VariantAnalytics {
   const mine = attempts.filter((attempt) => attempt.variant_name === variant);
-  // Question order and ids come from the graded attempts (the link's snapshot);
+  // Question ids come from the graded attempts (the link's snapshot);
   // the current test only supplies wording, which may have been edited since.
   const ids: string[] = [];
   for (const attempt of mine) for (const row of attempt.result?.per_question || []) if (!ids.includes(row.id)) ids.push(row.id);
   if (!ids.length) for (const question of questions) ids.push(question.id);
   const byId = new Map(questions.map((question) => [question.id, question]));
+  // Students get their own question order; columns and numbers follow the test, removed questions come last.
+  const removed = ids.filter((id) => !byId.has(id)).sort();
+  const numbers = new Map([...byId.keys(), ...removed].map((id, index) => [id, index + 1]));
+  ids.sort((a, b) => numbers.get(a)! - numbers.get(b)!);
 
   const rows: HeatRow[] = mine.map((attempt) => {
     const stored = new Map((attempt.result?.per_question || []).map((row) => [row.id, row]));
@@ -92,7 +96,7 @@ export function analyzeVariant(variant: string, attempts: AnalyticsAttempt[], qu
       if (question?.options && typeof cell === "number" && cell < 1) wrong.set(key(answer), (wrong.get(key(answer)) || 0) + 1);
     });
     return {
-      id, number: index + 1, text: question?.question || "", type: question?.type || null,
+      id, number: numbers.get(id)!, text: question?.question || "", type: question?.type || null,
       average, graded: scores.length, unanswered,
       wrongAnswers: [...wrong].map(([answer, count]) => ({ answer, count })).sort((a, b) => b.count - a.count).slice(0, 3),
       level: average === null || scores.length < 3 ? null : average >= EASY ? "easy" : average < HARD ? "hard" : "ok",

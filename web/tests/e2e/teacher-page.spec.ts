@@ -133,3 +133,33 @@ for (const width of [390, 360, 320]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   });
 }
+
+test("the results summary opens on a phone, is copied without names and explains failures", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setViewportSize({ width: 360, height: 780 });
+  await openTeacherTest(page);
+  const work = (percentage: number | null, score: number) => ({ id: `a${percentage}`, student_name: "Айгерим", variant_name: "Variant A", percentage, answers: {}, submitted_at: "2026-10-24T09:30:00Z", result: { per_question: [{ id: "q-A", score }, { id: "q-2", score: 1 }] } });
+  let attempts: unknown[] | null = null;
+  await page.route("**/attempts?all=true", route => attempts ? route.fulfill({ json: { attempts } }) : route.fulfill({ status: 503, json: {} }));
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await page.getByRole("button", { name: "Анализ работы" }).click();
+  const panel = page.locator(".class-report");
+  await expect(panel.getByRole("alert")).toContainText("Не удалось загрузить результаты.");
+  attempts = [work(100, 1), work(50, 0), work(null, 0)];
+  await panel.getByRole("button", { name: "Обновить" }).click();
+  for (const text of ["Учтены 2 работы", "Ещё 1 работа ждёт", "85–100%", "Вопрос 1 (Вариант A)"]) await expect(panel).toContainText(text);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  await panel.getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel.getByRole("status")).toHaveText("Сводка скопирована.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/Сдано: 24\.10\.2026\n[^]*Качество знаний: 50%/);
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); });
+  await panel.getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel.getByRole("textbox")).toBeFocused();
+  // New results that fail to load: the old figures stay under a warning and cannot be copied.
+  attempts = null;
+  await page.route("**/attempts?page=0", route => route.fulfill({ json: { attempts: [], summary: { count: 4, graded_count: 3, pending_review: 1, average: 80 }, total_pages: 1 } }));
+  await page.locator(".kpi-refresh button").click();
+  await expect(panel.getByRole("alert")).toContainText("Не удалось обновить результаты.");
+  await expect(panel).toContainText("Учтены 2 работы");
+  await expect(panel.getByRole("button", { name: "Скопировать" })).toHaveCount(0);
+});
