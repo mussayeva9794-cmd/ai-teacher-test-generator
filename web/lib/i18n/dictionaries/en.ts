@@ -472,7 +472,7 @@ export const en: Dictionary = {
     missingUnknown: "We can't say for sure who hasn't submitted right now. Press “Refresh”.",
     missingNone: "Everyone in the class has submitted.",
     missingCopied: "List copied.",
-    missingOutside: (n: number) => `Works from accounts that are not on these classes' lists: ${n}. A student may have used another email, so check the results log.`,
+    missingOutside: (n: number) => `Submissions from accounts that are not on these classes' lists: ${n}. A student may have used another email, so check the results log.`,
     analytics: "Class analytics",
     analyticsShow: "Show analytics",
     analyticsHide: "Hide analytics",

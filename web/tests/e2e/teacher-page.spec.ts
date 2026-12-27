@@ -167,19 +167,21 @@ test("the results summary opens on a phone, is copied without names and explains
 const pupil = (n: number) => ({ id: `a${n}`, link_id: "l1", student_id: `s${n}`, student_name: `Ученик ${n}`, student_email: `s${n}@${n === 60 ? "mail" : "school"}.kz`, variant_name: "Variant A", percentage: 100, answers: {}, result: { per_question: [] }, submitted_at: "2026-10-24T09:30:00Z" });
 const members = Array.from({ length: 60 }, (_, i) => ({ id: `m${i + 1}`, email: `s${i + 1}@school.kz`, student_id: i < 59 ? `s${i + 1}` : null, name: i < 59 ? `Ученик ${i + 1}` : null }));
 /** `done` of the 60 students have submitted; the journal is paged by 50. Requests with `fail` in the URL fail; the next one with `hold` is answered, as of its start, on `release`. */
-type State = { done: number; roster?: typeof members; fail?: string; hold?: string; release?: () => void };
+type State = { done: number; classes?: string[]; roster?: typeof members; fail?: string; hold?: string; release?: () => void };
 async function openResults(page: Page, state: State) {
+  await page.clock.install();
+  page.on("dialog", dialog => dialog.accept());
   await openTeacherTest(page);
   await page.waitForLoadState("networkidle"); // the requests below are only those of the reloaded page
-  const requests: string[] = [];
+  const requests: string[] = [], classes = state.classes ?? ["7А"];
   const calls = (part: string) => requests.filter(url => url.includes(part)).length;
   await page.route(/\/(share|classes|attempts.*|links\/.*)$/, async route => {
     const url = route.request().url();
     requests.push(url);
     const from = Number(new URL(url).searchParams.get("page")) * 50;
     const everyone = Array.from({ length: state.done }, (_, i) => pupil(state.done - i));
-    const json = url.endsWith("/share") ? { links: [{ id: "l1", token: "t", url: "https://example.test/s/t", variant_name: "Variant A", class_id: "c1", is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z" }] }
-      : url.endsWith("/classes") ? { classes: [{ id: "c1", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: state.roster ?? members }] }
+    const json = url.endsWith("/share") ? { links: classes.map((name, i) => ({ id: `l${i + 1}`, token: "t", url: "https://example.test/s/t", variant_name: "Variant A", class_id: name, is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z" })) }
+      : url.endsWith("/classes") ? { classes: classes.map(name => ({ id: name, name, is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: state.roster ?? members })) }
       : { attempts: url.includes("all=true") ? everyone.slice(0, state.fail === "2 works" ? -2 : undefined) : everyone.slice(from, from + 50), summary: { count: state.done, graded_count: state.done, pending_review: 0, average: 100 }, page: 0, page_size: 50, total_pages: Math.ceil(state.done / 50), has_more: false };
     if (state.hold && url.includes(state.hold)) await new Promise<void>(release => Object.assign(state, { hold: "", release }));
     // Failures start once the page has its first results; without any, the tab shows only the error.
@@ -192,7 +194,12 @@ async function openResults(page: Page, state: State) {
 }
 const block = (page: Page) => page.locator("section", { has: page.getByRole("heading", { name: "Кто ещё не отправил работу" }) });
 const names = (page: Page) => block(page).getByRole("listitem");
-const finished = (page: Page, url: string, act: () => unknown) => Promise.all([page.waitForEvent("requestfinished", request => request.url().includes(url)), act()]);
+const press = (page: Page, name: string) => page.getByRole("button", { name }).first().click();
+/** Runs `act`, waits for the end of a request with `url` and lets the page show its answer. */
+async function finished(page: Page, url: string, act: () => unknown) {
+  await Promise.all([page.waitForEvent("requestfinished", request => request.url().includes(url)), act()]);
+  await page.clock.runFor(1000);
+}
 /** Holds the first request with `url` that `act` causes; returns what lets it go. */
 async function held(state: State, url: string, act: () => unknown) {
   state.hold = url;
@@ -203,7 +210,6 @@ async function held(state: State, url: string, act: () => unknown) {
 
 test("lists who has not submitted, copies the names and follows the results", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.clock.install();
   const state: State = { done: 57 };
   const calls = await openResults(page, state);
   await expect(block(page).getByText("Не сдали: 3 из 60")).toBeVisible();
@@ -229,7 +235,6 @@ test("lists who has not submitted, copies the names and follows the results", as
 });
 
 test("an answer that comes late never puts a student who has submitted back on the list", async ({ page }) => {
-  await page.clock.install();
   const state: State = { done: 57 };
   // The full list asked for at 57 works, then a usual refresh asked for at 58, is overtaken by the next one.
   for (const [late, done] of [["all=true", 58], ["page=0", 59]] as const) {
@@ -238,90 +243,82 @@ test("an answer that comes late never puts a student who has submitted back on t
     await page.clock.runFor(10_500);
     await expect(block(page).getByText(`Не сдали: ${60 - done} из 60`)).toBeVisible();
     await finished(page, late, release);
-    await page.clock.runFor(1000);
     await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 59"].slice(0, 60 - done));
   }
 });
 
-test("a whole class fits a phone and scrolls by keyboard", async ({ page }) => {
+test("whole classes with long names fit a phone, scroll by keyboard and are copied one by one", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 });
-  await openResults(page, { done: 0 });
-  await expect(names(page)).toHaveCount(60);
-  await block(page).getByRole("button").press("Tab");
+  await openResults(page, { done: 0, classes: ["7А", "Ұ".repeat(48)], roster: [{ ...members[0], name: "Ф".repeat(120) }, ...members.slice(1)] });
+  await expect(names(page)).toHaveCount(120);
+  await block(page).getByRole("button").first().press("Tab");
   await expect(block(page).getByRole("list", { name: "7А" })).toBeFocused();
   expect(await block(page).evaluate(node => [node, ...node.querySelectorAll("*")].every(part => part.scrollWidth <= part.clientWidth || !part.clientWidth))).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  // Both classes miss the same students; the answer is shown only for the class whose button was pressed.
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); });
+  await press(page, "Скопировать: 7А");
+  await expect(block(page).getByRole("status")).toHaveText(["Не удалось скопировать. Выделите текст и скопируйте его вручную.", ""]);
 });
 
 test("an action finished after a change of tab neither shows names loaded earlier nor hides new ones", async ({ page }) => {
-  await page.clock.install();
-  page.on("dialog", dialog => dialog.accept());
   const state: State = { done: 57 };
   await openResults(page, state);
-  const press = (name: string) => page.getByRole("button", { name }).first().click();
   // A reset ends on another tab; its reload is answered before the return to the results, then after it.
   for (const answered of ["before", "after"]) {
     await expect(names(page)).toHaveCount(3);
     await page.locator("details summary").first().click();
-    const finishReset = await held(state, "/reset", () => press("Разрешить пересдачу"));
-    await press("Вопросы");
+    const finishReset = await held(state, "/reset", () => press(page, "Разрешить пересдачу"));
+    await press(page, "Вопросы");
     const answerReload = await held(state, "page=0", finishReset);
     if (answered === "before") await finished(page, "/classes", answerReload);
-    const answerPoll = await held(state, "page=0", () => finished(page, "/classes", () => press("Результаты")));
+    const answerPoll = await held(state, "page=0", () => finished(page, "/classes", () => press(page, "Результаты")));
     if (answered === "after") await finished(page, "/classes", answerReload);
-    await page.clock.runFor(1000);
     await expect(block(page).getByRole("status")).toHaveText("Загрузка...");
     answerPoll();
   }
-  await press("Поделиться");
-  const finishClosing = await held(state, "/links/", () => press("Закрыть"));
-  await press("Результаты");
+  await press(page, "Поделиться");
+  const finishClosing = await held(state, "/links/", () => press(page, "Закрыть"));
+  await press(page, "Результаты");
   await expect(names(page)).toHaveCount(3);
   await finished(page, "/classes", finishClosing);
-  await page.clock.runFor(1000);
   await expect(names(page)).toHaveCount(3);
 });
 
 test("a refresh counts as asked when its attempts are asked for, and only for the journal page now open", async ({ page }) => {
-  await page.clock.install();
-  page.on("dialog", dialog => dialog.accept());
   const state: State = { done: 57 };
   await openResults(page, state);
-  const press = (name: string) => page.getByRole("button", { name }).first().click();
   await expect(names(page)).toHaveCount(3);
   // The refresh is pressed before the poll starts but asks for attempts after it, when one more student has submitted.
-  const answerShare = await held(state, "/share", () => press("Обновить"));
+  const answerShare = await held(state, "/share", () => press(page, "Обновить"));
   const answerPoll = await held(state, "page=0", () => page.clock.runFor(10_500));
   state.done = 58;
   answerShare();
   await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 59"]);
   await finished(page, "page=0", answerPoll);
-  await page.clock.runFor(1000);
   await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 59"]);
   // A poll of the previous opening of the tab changes nothing in the new one.
   const answerOldPoll = await held(state, "page=0", () => page.clock.runFor(10_500));
-  await press("Вопросы");
-  await press("Результаты");
+  await press(page, "Вопросы");
+  await press(page, "Результаты");
   await expect(names(page)).toHaveCount(2);
   await finished(page, "page=0", answerOldPoll);
-  await page.clock.runFor(1000);
   await expect(names(page)).toHaveCount(2);
   // A reset started on the second page ends on the first one: its reload asks for the second page.
   const works = page.locator("details summary");
-  await press("Далее");
+  await press(page, "Далее");
   await expect(works).toHaveCount(8);
   await works.first().click();
-  const finishReset = await held(state, "/reset", () => press("Разрешить пересдачу"));
-  await press("Назад");
+  const finishReset = await held(state, "/reset", () => press(page, "Разрешить пересдачу"));
+  await press(page, "Назад");
   await expect(works).toHaveCount(50);
   await finished(page, "page=1", finishReset);
-  await page.clock.runFor(1000);
   await expect(works).toHaveCount(50);
   await expect(names(page)).toHaveCount(2);
 });
 
 for (const fail of ["/api/classes", "all=true", "page=0", "2 works"]) {
   test(`no names are shown when ${fail} cannot be loaded in full; the list comes back after a refresh`, async ({ page }) => {
-    await page.clock.install();
     const state: State = { done: 57, fail };
     const calls = await openResults(page, state);
     await expect(block(page).getByRole("status")).toHaveText("Сейчас нельзя точно сказать, кто не сдал. Нажмите «Обновить».");

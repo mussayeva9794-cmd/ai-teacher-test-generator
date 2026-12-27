@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import { completeAttempts, notSubmitted, type SubmittedAttempt } from "@/lib/not-submitted";
 import type { ClassRow } from "@/lib/types";
@@ -11,32 +11,31 @@ export function NotSubmitted({ t, testId, links, pageClasses, attempts, count, f
   t: Dictionary; testId: string; links: Parameters<typeof notSubmitted>[0]; pageClasses: ClassRow[]; attempts: SubmittedAttempt[]; count: number; fresh: boolean; failed: boolean;
 }) {
   const p = t.testPage;
-  const [copied, setCopied] = useState({ text: "", ok: true });
+  const [copied, setCopied] = useState({ list: "", ok: true });
   // The journal is paged. The full load is only a cache, used when together with the current page it adds up
   // to the current count, so an answer that comes late can never put a student back on the list.
-  const [all, setAll] = useState({ request: 0, journal: "", attempts: [] as SubmittedAttempt[] });
+  const [all, setAll] = useState({ journal: "", attempts: [] as SubmittedAttempt[] });
   const complete = completeAttempts(all.attempts, attempts, count);
-  // The full load is expensive: whatever its answer, it is not repeated until the journal changes or the teacher asks.
   const journal = [count, ...attempts.map(attempt => attempt.id)].join();
-  const asked = useRef({ request: 0, journal: "" });
   const [roster, setRoster] = useState<{ classes: ClassRow[]; askedFor: string } | null>(); // null: failed
   const data = complete && roster && notSubmitted(links, roster.classes, complete);
   const outside = data ? data.outside.join() : "";
   // The roster is loaded when the block opens, for attempts of accounts not on it, and after the page's own reload.
   useEffect(() => {
     let stale = false;
-    asked.current.journal = "";
     api<{ classes: ClassRow[] }>("/api/classes")
       .then(result => { if (!stale) setRoster({ classes: result.classes, askedFor: outside }); })
       .catch(() => { if (!stale) setRoster(null); });
     return () => { stale = true; };
   }, [pageClasses, outside]);
+  // The full load is expensive: whatever its answer, it is not repeated until the journal changes or the teacher asks.
   useEffect(() => {
-    if (!fresh || complete || asked.current.journal === journal) return;
-    const request = asked.current.request + 1;
-    asked.current = { request, journal };
-    const answer = (loaded?: SubmittedAttempt[]) => setAll(last => request > last.request ? { request, journal, attempts: loaded ?? last.attempts } : last);
-    api<{ attempts: SubmittedAttempt[] }>(`/api/tests/${testId}/attempts?all=true`).then(result => answer(result.attempts), () => answer());
+    if (!fresh || complete) return;
+    let stale = false;
+    api<{ attempts: SubmittedAttempt[] }>(`/api/tests/${testId}/attempts?all=true`)
+      .then(result => { if (!stale) setAll({ journal, attempts: result.attempts }); })
+      .catch(() => { if (!stale) setAll(last => ({ ...last, journal })); });
+    return () => { stale = true; };
   }, [fresh, journal, testId, pageClasses]);
   const ready = fresh && !failed && data && (!outside || outside === roster?.askedFor);
   if (ready && !data.classes.length) return null;
@@ -44,10 +43,11 @@ export function NotSubmitted({ t, testId, links, pageClasses, attempts, count, f
     {!ready && <p className="muted small" role="status" style={{ margin: 0 }}>{failed || roster === null || (!complete && all.journal === journal) ? p.missingUnknown : t.common.loading}</p>}
     {ready && data.classes.map(row => {
       const text = row.missing.join("\n");
-      const copy = () => navigator.clipboard.writeText(text).then(() => setCopied({ text, ok: true }), () => setCopied({ text, ok: false }));
+      const list = `${row.id}\n${text}`; // two classes may miss the same student
+      const copy = () => navigator.clipboard.writeText(text).then(() => setCopied({ list, ok: true }), () => setCopied({ list, ok: false }));
       return <div key={row.id} className="list-item not-submitted">
         <div className="row"><div><b>{row.name}</b><div className="small">{text ? p.missingCount(row.missing.length, row.total) : row.total ? p.missingNone : p.classEmpty}</div></div>{text && <button type="button" className="btn" aria-label={`${t.shareMessage.copy}: ${row.name}`} onClick={() => void copy()}>{t.shareMessage.copy}</button>}</div>
-        <div className="small" role="status">{!text || copied.text !== text ? "" : copied.ok ? p.missingCopied : t.shareMessage.copyFailed}</div>
+        <div className="small" role="status">{!text || copied.list !== list ? "" : copied.ok ? p.missingCopied : t.shareMessage.copyFailed}</div>
         {text && <ul tabIndex={0} aria-label={row.name}>{row.missing.map(name => <li key={name}>{name}</li>)}</ul>}
       </div>;
     })}

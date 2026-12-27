@@ -30,6 +30,8 @@ test("several links show a class once; archived, unshared and mistaken classes a
   const links = [link("l1", "7A"), link("l2", "7A", false), link("l3", "7B", false), link("l4", "old"), link("l5", "empty"), link("l6", "mistake", false), link("l7", "deleted")];
   // The closed 7B link was used, so the rest of 7B is still listed.
   assert.deepEqual(missing(links, classes, [attempt("s2", "l3")]), [["7A", 1, ["a@school.kz"]], ["7B", 2, ["e@school.kz"]], ["empty", 0, []]]);
+  // One work counts in every class the student is in.
+  assert.deepEqual(missing(links, [group("7A", [member("a", "s1")]), group("7B", [member("a", "s1"), member("b")])], [attempt("s1"), attempt("s9", "l3")]), [["7A", 1, []], ["7B", 2, ["b@school.kz"]]]);
 });
 
 test("attempts are complete only when they add up to the server's count", () => {
