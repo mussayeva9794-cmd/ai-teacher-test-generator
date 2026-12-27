@@ -122,9 +122,18 @@ test("questions are moved and copied together with their table rows, then saved 
   await expect(button("Ниже: Вопрос 1")).toBeFocused();
   await expect(button("Ниже: Вопрос 1")).toBeInViewport();
   expect(Math.abs((await cards.first().boundingBox())!.y - before)).toBeLessThan(3);
-  await expect(page.getByText("Вопрос перемещён, теперь это вопрос 1.")).toHaveAttribute("role", "status");
+  const spoken = page.getByRole("status").getByText("Вопрос перемещён. Теперь это вопрос 1.");
+  await expect(spoken).toHaveCount(1);
+  // Moving the other card up and this one again repeats the text; each time it is announced anew.
+  for (let i = 0; i < 2; i++) {
+    const previous = (await spoken.elementHandle())!;
+    await button("Выше: Вопрос 2").click();
+    await expect.poll(() => previous.evaluate(node => node.isConnected)).toBe(false);
+    await expect(spoken).toHaveCount(1);
+  }
+  await expect(cards.first().getByLabel("Формулировка")).toHaveValue("Сопоставьте");
 
-  await button("Дублировать: Вопрос 1").click();
+  await button("Дублировать вопрос: Вопрос 1").click();
   await expect(cards).toHaveCount(3);
   const copy = cards.nth(1).getByLabel("Формулировка");
   await expect(copy).toBeFocused();
@@ -187,7 +196,7 @@ test("saving while a question is being replaced cannot drop the new question", a
   // The question being replaced cannot be edited until the new one arrives.
   await expect(page.locator(".question-editor").nth(1).getByLabel("Формулировка")).toBeDisabled();
   await expect(page.locator(".question-editor").first().getByLabel("Объяснение")).toBeEnabled();
-  for (const name of ["Ниже: Вопрос 1", "Дублировать: Вопрос 1"]) await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
+  for (const name of ["Ниже: Вопрос 1", "Дублировать вопрос: Вопрос 1"]) await expect(page.getByRole("button", { name, exact: true })).toBeDisabled();
   releaseRegeneration();
   await expect(page.locator(".question-editor").nth(1).getByLabel("Формулировка")).toHaveValue("Новый вопрос");
   await page.getByRole("button", { name: "Сохранить" }).click();

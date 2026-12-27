@@ -55,7 +55,7 @@ export function QuestionEditor({ t, question, index, count, canDelete, regenerat
     <div className="row"><span className="eyebrow">{p.question(index + 1)}</span><div className="row editor-actions"><span className="pill">{question.skill_tag || t.create[TYPE_LABEL[question.type]]}</span>
       <span className="row" style={{ gap: 4 }}><button type="button" className="btn ghost" data-move="-1" aria-label={`${p.up}: ${p.question(index + 1)}`} disabled={disabled || index === 0} onClick={() => onMove(-1)}>{p.up}</button>
       <button type="button" className="btn ghost" data-move="1" aria-label={`${p.down}: ${p.question(index + 1)}`} disabled={disabled || index === count - 1} onClick={() => onMove(1)}>{p.down}</button></span>
-      <button type="button" className="btn ghost" aria-label={`${p.duplicate}: ${p.question(index + 1)}`} disabled={disabled || count >= MAX_QUESTIONS} onClick={onDuplicate}>{p.duplicate}</button>
+      <button type="button" className="btn ghost" aria-label={`${p.duplicateQuestion}: ${p.question(index + 1)}`} disabled={disabled || count >= MAX_QUESTIONS} onClick={onDuplicate}>{p.duplicateQuestion}</button>
       {!written && <button type="button" className="btn ghost" disabled={disabled || regenerating} onClick={onRegenerate}>{regenerating ? p.regenerating : p.regenerate}</button>}<button type="button" className="btn ghost danger" disabled={disabled || !canDelete} onClick={onDelete}>{p.deleteQuestion}</button></div></div>
     {problem && <p className="error small" role="status">{p.problems[problem]}</p>}
     {/* Locked while AI writes its replacement, so no edit is overwritten by it. */}
