@@ -718,7 +718,7 @@ export const en: Dictionary = {
     scoreHidden: "Score hidden by the teacher",
     scorePending: "Waiting for the teacher to check",
     submittedAt: (when: string) => `Submitted ${when}`,
-    summaryTitle: "My results so far",
+    summaryTitle: "My results",
     summarySubmitted: "Tests submitted",
     summaryAverage: "Average score",
     summaryBest: "Best score",
@@ -727,7 +727,7 @@ export const en: Dictionary = {
     recentTitle: "Latest results",
     recentOrder: "Oldest to newest",
     revisitTitle: "Worth revisiting",
-    revisitText: "Go back to the topics of these tests.",
+    revisitText: "Go back over the material in this list.",
     revisitAnswers: "If your teacher has shared the answers, they are on the result page.",
   },
   math: {

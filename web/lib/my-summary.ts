@@ -28,8 +28,10 @@ export function mySummary(attempts: MyAttempt[]): MySummary | null {
   const shown = attempts.flatMap(({ id, title, topic, href, score }): MyResult[] =>
     score.state === "shown" && Number.isFinite(score.percentage) ? [{ id, title, topic, href, percentage: score.percentage }] : []);
   if (shown.length < 2) return null;
-  const best = Math.max(...shown.map((result) => result.percentage));
-  const average = shown.reduce((sum, result) => sum + result.percentage, 0) / shown.length;
+  const percentages = shown.map((result) => result.percentage);
+  const best = Math.max(...percentages);
+  const lowest = Math.min(...percentages);
+  const mean = percentages.reduce((sum, percentage) => sum + percentage, 0) / shown.length;
   // A student has one attempt per test, but a teacher may give a copy of the test
   // as another try: of works with the same title
   // (apart from the copy mark) and topic only the newest decides.
@@ -42,8 +44,8 @@ export function mySummary(attempts: MyAttempt[]): MySummary | null {
     submitted: attempts.length,
     uncounted: attempts.length - shown.length,
     capped: attempts.length >= MY_ATTEMPTS_LIMIT,
-    // Rounding must not lift the average above the best result.
-    average: Math.min(Math.round(average), best),
+    // Two decimals, like the results themselves; never outside their range, and 100 only when every result is 100.
+    average: Math.max(lowest, Math.min(Math.round(mean * 100) / 100, best, lowest < 100 ? 99.99 : 100)),
     best,
     recent: shown.slice(0, RECENT).reverse(),
     revisit: [...latest.values()].filter((result) => result.percentage < REVISIT_BELOW)

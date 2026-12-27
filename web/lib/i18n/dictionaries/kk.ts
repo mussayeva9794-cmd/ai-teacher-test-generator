@@ -717,7 +717,7 @@ export const kk: Dictionary = {
     scoreHidden: "Нәтижені мұғалім жасырған",
     scorePending: "Мұғалімнің тексеруін күтуде",
     submittedAt: (when: string) => `Тапсырылды: ${when}`,
-    summaryTitle: "Менің жетістіктерім",
+    summaryTitle: "Менің нәтижелерім",
     summarySubmitted: "Тапсырылған тесттер",
     summaryAverage: "Орташа нәтиже",
     summaryBest: "Ең жоғары нәтиже",
@@ -726,7 +726,7 @@ export const kk: Dictionary = {
     recentTitle: "Соңғы нәтижелер",
     recentOrder: "Ертерек тапсырылғанынан жаңасына қарай",
     revisitTitle: "Қайталаған жөн",
-    revisitText: "Осы тесттердің тақырыптарын қайталап шығыңыз.",
+    revisitText: "Осы тізімдегі материалды қайталап шығыңыз.",
     revisitAnswers: "Мұғалім жауаптарды ашқан болса, олар нәтиже бетінде көрінеді.",
   },
   math: {

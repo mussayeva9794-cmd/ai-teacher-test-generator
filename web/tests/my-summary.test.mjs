@@ -16,13 +16,20 @@ test("no summary with fewer than two visible scores", () => {
 
 test("hidden and pending works are only counted, never averaged, listed or suggested", () => {
   const summary = mySummary([work("a", "hidden"), work("b", 80), work("c", "pending"), work("d", 51), work("e", NaN)]);
-  assert.deepEqual([summary.submitted, summary.uncounted, summary.average, summary.best, summary.capped], [5, 3, 66, 80, false]);
+  assert.deepEqual([summary.submitted, summary.uncounted, summary.average, summary.best, summary.capped], [5, 3, 65.5, 80, false]);
   assert.deepEqual(summary.recent.map(row => row.id), ["d", "b"]);
   assert.deepEqual(summary.revisit.map(row => row.id), ["d"]);
 });
 
-test("the rounded average never exceeds the best result", () => {
-  assert.equal(mySummary([work("a", 66.67), work("b", 66.67)]).average, 66.67);
+test("the average has at most two decimals, stays between the results and is 100 only when all are", () => {
+  const average = (...percentages) => mySummary(percentages.map((percentage, i) => work(String(i), percentage))).average;
+  assert.equal(average(66.67, 66.67), 66.67);
+  assert.equal(average(33.33, 33.33, 33.33), 33.33);
+  assert.equal(average(90, 45.5, 60), 65.17);
+  assert.equal(average(100, 99), 99.5);
+  assert.equal(average(...Array(199).fill(100), 99.99), 99.99);
+  assert.equal(average(100, 100), 100);
+  assert.equal(average(0, 0), 0);
 });
 
 test("the last five visible results run from oldest to newest", () => {

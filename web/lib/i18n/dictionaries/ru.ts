@@ -723,7 +723,7 @@ export const ru = {
     scoreHidden: "Результат скрыт учителем",
     scorePending: "Ждёт проверки учителя",
     submittedAt: (when: string) => `Сдан ${when}`,
-    summaryTitle: "Мои успехи",
+    summaryTitle: "Мои результаты",
     summarySubmitted: "Сдано тестов",
     summaryAverage: "Средний результат",
     summaryBest: "Лучший результат",
@@ -732,7 +732,7 @@ export const ru = {
     recentTitle: "Последние результаты",
     recentOrder: "От более ранних к новым",
     revisitTitle: "Стоит повторить",
-    revisitText: "Вернитесь к темам этих тестов.",
+    revisitText: "Вернитесь к материалу из этого списка.",
     revisitAnswers: "Если учитель открыл ответы, они будут на странице результата.",
   },
   math: {
