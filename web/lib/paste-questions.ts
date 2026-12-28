@@ -44,7 +44,8 @@ function splitBlocks(source: string): Block[] {
       const [, digits = "0", dot = "", text = line] = nextNumber ? number : [];
       style ||= dot;
       // What follows a numbered question without options may be a part of it, such as a list.
-      const broken = block?.number && !hasOptions && !(dot === style && (gap || (asks && +digits > block.number))) ? "extra_line" : undefined;
+      const apart = dot === style && (block?.dot === dot ? !block.broken && +digits > block.number && (gap || asks) : gap);
+      const broken = block && !hasOptions && (block.number ? !apart : block.broken) ? "extra_line" : undefined;
       blocks.push({ raw: kept, text: text ? [tidy(text)] : [], number: +digits, dot, options: [], answer: null, broken });
     } else {
       block.raw.push(...kept);

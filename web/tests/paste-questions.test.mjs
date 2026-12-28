@@ -30,6 +30,7 @@ test("whatever can be read in two ways is reported, never taken with a wrong key
     ["1. q\n*A) 3\nB) 4   Ответ: B", "answer_unclear"], ["1. q\n*A) 3\nB) 4 Ответ B", "answer_unclear"], ["1. q\nA) 3\nB) 4\nОтвет: B) 3", "answer_unclear"], ["1. q Жауап: B\n*A) 3\nB) 4", "answer_unclear"], ["1. q\n*A) 3\nB) 4\nОтвет: B", "answer_unclear"],
     ["1. q\nA) *args\n*B) **kwargs\nC) self", "answer_unclear"], ["1. q\nA) Астана*\n*B) Алматы\nC) Шымкент", "answer_unclear"], ["1. q\nA) +5\nB) 7", "answer_unclear"], ["1. q\n+A) 5\n*B) 7", "answer_unclear"],
     ["1. q\nА) Пушкин\n*Б) Лермонтов\n\nВ. Маяковский — поэт. Назовите его поэму.", "extra_line"], ["1. q\nА. Пушкин\n*Б. Лермонтов\n\nВ. Маяковский — поэт.", "extra_line"], ["1. q\nА) 1\n*Б) 2\nВ. Маяковский", "layout"],
+    ["Верны?\n1) q\n2) w\nA) 1\n*B) 2", "few_options | extra_line"], ["1. По порядку:\n\n1. q\n\n2. w\n\n3. e\nA) 1, 2, 3\n*B) 2, 1, 3", "few_options | few_options | few_options | extra_line"],
     ["1. Назовите столицу Казахстана.\n\nСколько будет 2+2?\nA) 3\n*B) 4", "few_options | extra_line"], ["1. q\n*A) 1\nB) 2\nУдачи!", "extra_line"], ["Верно?\n1) q\n*A) 1\nB) 2", "extra_line"], ["Верно:\n1) q\n2) w\n*A) 1\nB) 2", "few_options | few_options | extra_line"],
     ["1. q\nА) 1\nБ) 2\nВ) 3\nОтвет: B", "answer_unclear"], ["1. q\nA) 1\nB) 2", "correct_answers_missing"], ["1. q\n*A) 1\nC) 2", "layout"], ["1. q\n*A) 1\nB) 1", "options_duplicate"],
     [`1. q\n${[..."ABCDEFG"].map(letter => `*${letter}) ${letter}`).join("\n")}`, "over_limit"],
