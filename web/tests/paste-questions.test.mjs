@@ -2,31 +2,39 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parsePastedQuestions } from "../lib/paste-questions.ts";
 
-// One question with these option lines: its correct answers, or the reason it was not taken.
-const answers = (...lines) => {
-  const { questions: [question], skipped } = parsePastedQuestions(["1. Вопрос?", ...lines].join("\n"), 50);
-  return question && !skipped.length ? question.correct_answers ?? [question.correct_answer] : skipped.map(block => block.problem).join();
+// Every block in order: "wording > correct answers" when taken, otherwise the reason.
+const read = text => {
+  const { questions, skipped } = parsePastedQuestions(text, 50);
+  const result = questions.map(q => `${q.question} > ${(q.correct_answers ?? [q.correct_answer]).join("; ")}`);
+  skipped.forEach(({ block, problem }) => result.splice(block - 1, 0, problem));
+  return result.join(" | ");
 };
 
-test("marks and answer lines name the correct option; mathematics is not mangled", () => {
-  for (const [lines, expected] of [
-    [["*A) 2*3", "B) -3"], ["2*3"]], [["A) да", "+ B) нет"], ["нет"]], [["A) *да", "B) нет"], ["да"]], [["а.да", "ә.нет*"], ["нет"]],
-    [["A) +Астана", "B) Алматы"], ["Астана"]], [["A) +5", "*B) -5"], ["-5"]], [["+A) +5", "B) -5"], ["+5"]], [["A) *", "B) +", "Ответ: A"], ["*"]],
-    [["A) +5", "B) 7"], "plus_unclear"], [["A) +ab", "B) -ab"], "plus_unclear"], [["A) +sin x", "B) x"], "plus_unclear"],
-    // "В" is the third letter of А Б В Г but looks like the second one of A B C D.
-    [["А) 1", "Б) 2", "В) 3", "Г) 4", "Ответ: В"], ["3"]], [["A) 1", "B) 2", "C) 3", "Жауабы: В"], ["2"]], [["А) 1", "В) 2", "С) 3", "Д) 4", "Answer: b, D."], ["2", "4"]],
-    [["А) 1", "Б) 2", "В) 3", "Ответ: B"], "answer_unclear"], [["Ә) 1", "Б) 2", "Жауап: Ә"], "layout"], [["А) 1", "Ә) 2", "Б) 3", "Дұрыс жауап: ә"], ["2"]],
-    [["A) 1", "B) 2", "Ответ: B) 2"], ["2"]], [["A) 1", "B) 2", "Ответ: C"], "answer_unclear"], [["*A) 1", "B) 2", "Ответ: B"], "answer_unclear"],
-    [["A) 1", "B) 2"], "no_answer"], [["*A) 1"], "few_options"], [["*A) 1", "C) 2"], "layout"], [["А) 1 Б) 2", "*В) 3 Г) 4"], "layout"],
-    [["*A) длинный", "хвост", "B) 2"], "layout"], [["*A) 1", "B) длинный", "хвост"], "layout"], [["*A) 1", "B) 1"], "options_duplicate"], [["*A) 1", "B)"], "options_empty"],
-    [[..."ABCDEFG"].map(letter => `*${letter}) ${letter}`), "over_limit"], [[..."АБВГДЕ"].map((letter, i) => `${i ? "" : "*"}${letter}) ${i}`), ["0"]],
-  ]) assert.deepEqual(answers(...lines), expected, lines.join(" | "));
+test("supported layouts give the right key and untouched text", () => {
+  for (const [text, expected] of [
+    ["Тест\r\n\r\n1.\u00a0Где\tтеплее?\r\n*A)\u00a02*3\r\nB) -3\r\n2. Да?\r\n+а) да\r\nә) нет\r\n\r\nКто?\r\nА. Абай\r\nБ. Ким 1991 г. рожд.\r\nВ. Я\r\nОтвет: В", "few_options | Где теплее? > 2*3 | Да? > да | Кто? > Я"],
+    ["1. q\n\nA) +5\n*B) -5", "q > -5"], ["q\nА) А. С. Пушкин\nВ) f(a, b)\nС) 3\nД) 4\nЖауабы: a, С.", "q > А. С. Пушкин; 3"], ["q\nA) +5\nB) 5\nAnswer: A", "q > +5"],
+  ]) assert.equal(read(text), expected, text);
 });
 
-test("text from Word is split into questions and nothing is lost", () => {
-  const { questions, skipped } = parsePastedQuestions("Тест по истории\r\n\r\n1.\u00a0Верный\tпорядок?\r\n1) раз\r\n2) два\r\n*A)\u00a01, 2\r\nB) 2, 1\r\n2. Без вариантов\r\n3. Столица?\r\n\r\n*A) Астана\r\n\r\nB) Алматы\r\n\r\nЕщё вопрос?\r\nA) 1\r\nB) 2\r\nОтвет: A\r\nИ ещё?\r\nA) 1\r\nB) 2*", 50);
-  assert.deepEqual(questions.map(question => question.question), ["Верный порядок?\n1) раз\n2) два", "Столица?", "Ещё вопрос?", "И ещё?"]);
-  assert.deepEqual(skipped, [{ block: 1, text: "Тест по истории", problem: "few_options" }, { block: 3, text: "2. Без вариантов", problem: "few_options" }]);
-  const many = [1, 2, 3].map(n => `${n}. Вопрос\n*A) 1\nB) 2`);
-  assert.deepEqual(parsePastedQuestions(many.join("\n"), 2).skipped, [{ block: 3, text: many[2], problem: "over_limit" }]);
+test("whatever can be read in two ways is reported, never taken with a wrong key or text", () => {
+  const q3 = "1. q\n*A) 1\nB) 2\n2. w\nA) 1\n*B) 2\n3. e\nA) 1\nB) 2\nC) 3", key = "q > 1 | w > 2 | extra_line";
+  for (const [text, expected] of [
+    ...["\n\nОтветы: A, B, A", "\n\nЖауаптары: B, D", "\nОтветы: BA", "\n\nОтвет: B"].map(line => [q3 + line, key]), [`${q3}\nОтвет: A, B, A`, "q > 1 | w > 2 | answer_unclear"],
+    ["1. q\nA) 3\tC) 5\nB) 4\tD) 6\nОтвет: B", "layout"], ["1. q\nA. 3 г. C. 5\nB. 4 г. D. 6\nОтвет: B", "layout"], ["1. q\nA) Алматы C. Астана\nB) Тараз D. Семей\nОтвет: B", "layout"],
+    ["1. Где столица?\n*A) в Астане\nB) в самом большом городе юга,\nкоторый раньше был столицей\nСколько будет 2+2?\nA) 3\n*B) 4", "extra_line"], ["1. q\n*A) 1\nB) длинный\n\nхвост", "extra_line"],
+    ["1. Сколько будет 2+2?\n1) 3\n2) 4\n3) 5\n4) 6\n\n5. Столица?\nA) Алматы\n*B) Астана", "few_options | few_options | few_options | few_options | few_options | extra_line"],
+    ["1. q\n*A) 3\nB) 4   Ответ: B", "answer_unclear"], ["1. q Жауап: B\n*A) 3\nB) 4", "answer_unclear"], ["1. q\n*A) 3\nB) 4\nОтвет: B", "answer_unclear"],
+    ["1. q\nA) *args\n*B) **kwargs\nC) self", "mark_unclear"], ["1. q\nA) Астана*\n*B) Алматы\nC) Шымкент", "mark_unclear"], ["1. q\nA) +5\nB) 7", "mark_unclear"], ["1. q\n+A) 5\n*B) 7", "mark_unclear"],
+    ["1. q\nА) Пушкин\n*Б) Лермонтов\n\nВ. Маяковский — поэт. Назовите его поэму.", "extra_line"], ["1. q\nА. Пушкин\n*Б. Лермонтов\n\nВ. Маяковский — поэт.", "extra_line"], ["1. q\nА) 1\n*Б) 2\nВ. Маяковский", "layout"],
+    ["1. Назовите столицу Казахстана.\n\nСколько будет 2+2?\nA) 3\n*B) 4", "few_options | extra_line"], ["1. q\n*A) 1\nB) 2\nУдачи!", "extra_line"], ["Вариант 1\n1) q\n*A) 1\nB) 2", "extra_line"],
+    ["1. q\nА) 1\nБ) 2\nВ) 3\nОтвет: B", "answer_unclear"], ["1. q\nA) 1\nB) 2", "no_answer"], ["1. q\n*A) 1\nC) 2", "layout"], ["1. q\n*A) 1\nB) 1", "options_duplicate"],
+    [`1. q\n${[..."ABCDEFG"].map(letter => `*${letter}) ${letter}`).join("\n")}`, "over_limit"],
+  ]) {
+    assert.equal(read(text), expected, text);
+    // What is left for the teacher to fix stays unclear when it is read again.
+    const left = parsePastedQuestions(text, 50).skipped.map(block => block.text).join("\n\n");
+    assert.deepEqual(parsePastedQuestions(left, 50).questions, [], left);
+  }
+  assert.deepEqual(parsePastedQuestions(q3 + "\nОтвет: C", 2).skipped, [{ block: 3, text: "3. e\nA) 1\nB) 2\nC) 3\nОтвет: C", problem: "over_limit" }]);
 });
