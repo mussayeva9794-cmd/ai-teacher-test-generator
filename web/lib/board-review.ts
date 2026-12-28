@@ -1,48 +1,40 @@
-import type { HeatRow, QuestionStats } from "./analytics";
+import type { AnalyticsAttempt, HeatCell, HeatRow, VariantAnalytics } from "./analytics";
+import { readDictationRecord } from "./dictation";
 import { instantiateProblem } from "./problem";
 import { questionProblem } from "./question-validation";
-import { normalized } from "./scoring";
+import { questionScore } from "./scoring";
 import type { Question } from "./types";
 
-export type BoardItem = {
-  number: number; graded: number;
-  // The analytics average; null when it leaves some answers out, as it always
-  // does with short answers that are not an exact match, even after a review.
-  average: number | null;
-  question: Question;
-  // Every student had their own numbers; the board shows one worked example.
-  example: boolean;
-  // The average includes partly right answers, so it is not a share of students.
-  partial: boolean;
-};
+// average: null when some answers have no score of their own or were graded by another key (changed); example: students had their own numbers.
+export type BoardItem = { number: number; graded: number; average: number | null; changed: boolean; question: Question; example: boolean };
 
-const PARTIAL_TYPES = ["multiple_select", "matching", "ordering", "dictation"];
-
-/** All but the questions everyone solved, in the order given, those without a percentage last; no essays, whose key is the teacher's private notes. */
-export function boardItems(stats: QuestionStats[], questions: Question[], rows: HeatRow[]): BoardItem[] {
-  return stats.flatMap((stat) => {
-    const question = questions.find((item) => item.id === stat.id);
+/** All but the questions everyone solved, hardest first, those without a percentage last; no essays, whose key is the teacher's private notes. */
+export function boardItems({ questions: stats, rows }: VariantAnalytics, questions: Question[], attempts: AnalyticsAttempt[]): BoardItem[] {
+  const works = new Map(attempts.map((attempt) => [attempt.id, attempt]));
+  const ids = stats.map((stat) => stat.id);
+  return stats.flatMap(({ id, number, graded, average }, column) => {
+    const question = questions.find((item) => item.id === id);
     if (!question || question.type === "essay" || questionProblem(question)) return [];
-    const uncounted = rows.some((row) => row.cells[stat.number - 1] === null);
-    if (!uncounted && (stat.average === null || stat.average >= 1)) return [];
-    // The percentage would contradict the answer shown. This finds a changed key only when
-    // today's right answer is among the frequent wrong ones; other edits go unnoticed.
-    if (question.options && stat.wrongAnswers.some((wrong) => isWholeKey(question, wrong.answer))) return [];
+    const changed = rows.some(({ attemptId, cells }) => typeof cells[column] === "number" && !fitsKey(question, works.get(attemptId)!, cells[column]));
+    const unscored = rows.filter((row) => row.cells[column] === null);
+    if ((average ?? 1) >= 1 && !changed && unscored.every((row) => acceptedAll(row, works.get(row.attemptId)!, ids))) return [];
     return [{
-      number: stat.number, graded: stat.graded, average: uncounted ? null : stat.average, question: instantiateProblem(question, `board:${question.id}`),
-      example: question.type === "problem" && Boolean(question.variables?.length), partial: PARTIAL_TYPES.includes(question.type),
+      number, graded, changed, average: changed || unscored.length ? null : average,
+      question: instantiateProblem(question, `board:${id}`), example: question.type === "problem" && Boolean(question.variables?.length),
     }];
-  }).sort((a, b) => Number(a.average === null) - Number(b.average === null));
+  }).sort((a, b) => (a.average ?? 2) - (b.average ?? 2));
 }
 
-// Analytics joins ticked options with "; " in the order the student saw them. Both
-// sides are split the same way, so an option that holds "; " itself still matches.
-const parts = (text: string) => text.split("; ").map(normalized).sort().join("\n");
+/** Whether today's key gives this answer its score. Dictations are marked by the teacher and problems have numbers per student, so their keys are compared. */
+function fitsKey(question: Question, { answers, result, problems }: AnalyticsAttempt, score: number): boolean {
+  if (question.type === "problem") return problems?.[question.id]?.formula === question.formula;
+  if (question.type !== "dictation") return Math.abs(questionScore(question, answers?.[question.id]) - score) < 1e-9;
+  return readDictationRecord(result?.per_question?.find((row) => row.id === question.id)?.dictation)?.reference === question.correct_answer;
+}
 
-const isWholeKey = (question: Question, answer: string) => question.type === "multiple_select"
-  ? parts(answer) === parts((question.correct_answers || []).join("; ")) : isCorrectOption(question, answer);
-
-export function isCorrectOption(question: Question, option: string): boolean {
-  const key = question.type === "multiple_select" ? question.correct_answers || [] : [question.correct_answer];
-  return key.some((answer) => normalized(answer) === normalized(option));
+/** A review stores only the total: it accepts every unscored answer when it is as high as full marks for them would make it, give or take rounding. */
+function acceptedAll({ cells, total }: HeatRow, { result }: AnalyticsAttempt, ids: string[]): boolean {
+  const points = (share: (cell: HeatCell) => number) =>
+    (result?.per_question ?? []).reduce((sum, row) => sum + (row.points ?? 1) * share(cells[ids.indexOf(row.id)]), 0);
+  return total !== null && total >= points((cell) => typeof cell === "number" ? cell : 1) / points(() => 1) - 0.005;
 }
