@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { BloomLevel, Question, QuestionType } from "@/lib/types";
 import { BLOOM_LEVELS, isWrittenType, questionProblem } from "@/lib/question-validation";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
+import { MAX_QUESTIONS } from "@/lib/question-order";
 import { TRUE_FALSE_OPTIONS } from "@/lib/true-false";
 import { DEFAULT_NORMS, DICTATION_MODES, MAX_REFERENCE_LENGTH, type DictationMode, type GradeNorms } from "@/lib/dictation";
 import { writtenVariant } from "@/lib/written-work";
@@ -14,10 +15,13 @@ type Props = {
   t: Dictionary;
   question: Question;
   index: number;
+  count: number;
   canDelete: boolean;
   regenerating: boolean;
   disabled: boolean;
   edit: (mutator: (question: Question) => void) => void;
+  onMove: (step: -1 | 1) => void;
+  onDuplicate: () => void;
   onDelete: () => void;
   onRegenerate: () => void;
 };
@@ -41,14 +45,18 @@ export function blankQuestion(type: QuestionType, language: string, id: string):
   return base;
 }
 
-export function QuestionEditor({ t, question, index, canDelete, regenerating, disabled, edit, onDelete, onRegenerate }: Props) {
+export function QuestionEditor({ t, question, index, count, canDelete, regenerating, disabled, edit, onMove, onDuplicate, onDelete, onRegenerate }: Props) {
   const p = t.testPage;
   const problem = questionProblem(question);
   const editableOptions = question.type === "multiple_choice" || question.type === "multiple_select";
   const minOptions = question.type === "multiple_select" ? 3 : 2;
   const written = isWrittenType(question.type);
-  return <div className={problem ? "panel stack question-editor has-problem" : "panel stack question-editor"}>
-    <div className="row"><span className="eyebrow">{p.question(index + 1)}</span><div className="row editor-actions"><span className="pill">{question.skill_tag || t.create[TYPE_LABEL[question.type]]}</span>{!written && <button type="button" className="btn ghost" disabled={disabled || regenerating} onClick={onRegenerate}>{regenerating ? p.regenerating : p.regenerate}</button>}<button type="button" className="btn ghost danger" disabled={disabled || !canDelete} onClick={onDelete}>{p.deleteQuestion}</button></div></div>
+  return <div id={`question-${question.id}`} className={problem ? "panel stack question-editor has-problem" : "panel stack question-editor"}>
+    <div className="row"><span className="eyebrow">{p.question(index + 1)}</span><div className="row editor-actions"><span className="pill">{question.skill_tag || t.create[TYPE_LABEL[question.type]]}</span>
+      <span className="row" style={{ gap: 4 }}><button type="button" className="btn ghost" data-move="-1" aria-label={`${p.up}: ${p.question(index + 1)}`} disabled={disabled || index === 0} onClick={() => onMove(-1)}>{p.up}</button>
+      <button type="button" className="btn ghost" data-move="1" aria-label={`${p.down}: ${p.question(index + 1)}`} disabled={disabled || index === count - 1} onClick={() => onMove(1)}>{p.down}</button></span>
+      <button type="button" className="btn ghost" aria-label={`${p.duplicateQuestion}: ${p.question(index + 1)}`} disabled={disabled || count >= MAX_QUESTIONS} onClick={onDuplicate}>{p.duplicateQuestion}</button>
+      {!written && <button type="button" className="btn ghost" disabled={disabled || regenerating} onClick={onRegenerate}>{regenerating ? p.regenerating : p.regenerate}</button>}<button type="button" className="btn ghost danger" disabled={disabled || !canDelete} onClick={onDelete}>{p.deleteQuestion}</button></div></div>
     {problem && <p className="error small" role="status">{p.problems[problem]}</p>}
     {/* Locked while AI writes its replacement, so no edit is overwritten by it. */}
     <fieldset className="editor-fields" disabled={regenerating}>

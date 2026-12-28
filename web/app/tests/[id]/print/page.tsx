@@ -7,6 +7,7 @@ import { api } from "@/lib/client";
 import type { Question, TestRow, TestVariant } from "@/lib/types";
 import { isWrittenType } from "@/lib/question-validation";
 import { dictionaries, type Dictionary } from "@/lib/i18n/dictionaries";
+import { testLocale } from "@/lib/i18n/config";
 import { serverMessage } from "@/lib/i18n/server-message";
 import { variantLabel } from "@/lib/labels";
 import { scrambledOrder } from "@/lib/scramble";
@@ -15,9 +16,6 @@ import { withProblemNumbers } from "@/lib/problem";
 import { TeacherHeader } from "../../../teacher-nav";
 import { useT } from "../../../i18n-provider";
 import { MathText } from "../../../math-text";
-
-// The sheet itself is printed in the language of the test, not of the interface.
-const SHEET_LOCALE = { russian: "ru", kazakh: "kk", english: "en" } as const;
 
 /** Letter for choice `i`, falling back to a number past the end of the alphabet given. */
 const choiceLabel = (letters: string, i: number) => letters[i] ?? String(i + 1);
@@ -98,7 +96,7 @@ export default function PrintPage() {
       .catch(cause => setError(serverMessage(t, cause instanceof Error ? cause.message : "", t.testPage.loadFailed)));
   }, [id]);
 
-  const sheet = test ? dictionaries[SHEET_LOCALE[test.language as keyof typeof SHEET_LOCALE] || "ru"] : t;
+  const sheet = test ? dictionaries[testLocale(test.language)] : t;
   // One set of numbers per printed variant, so the sheet and its key agree.
   const printed = (name: string) => withProblemNumbers(test!.variants[name], `print:${name}`);
   const names = test ? Object.keys(test.variants).filter(name => chosen.includes(name)) : [];

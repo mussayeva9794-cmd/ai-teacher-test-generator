@@ -41,8 +41,18 @@ test("question stats find the hard question and its most common wrong answer", (
 
 test("questions removed from the test after sharing still appear by number", () => {
   const data = analyzeVariant("Variant A", attempts, [questions[1]]);
-  assert.equal(data.questions[0].text, "");
-  assert.equal(data.questions[1].text, "Capital?");
+  assert.deepEqual(data.questions.map(({ number, text }) => [number, text]), [[1, "Capital?"], [2, ""]]);
+});
+
+test("question numbers follow the test, not the order of the newest student", () => {
+  const list = ["q1", "new", "q2", "q3"].map(id => ({ ...questions[0], id }));
+  const works = [["q3", "old2", "q1", "q2", "old1"], ["q2", "old1", "q3", "q1", "old2"]]
+    .map(order => attempt("s", "S", {}, order.map(id => [id, { q2: 0, old1: 0.5 }[id] ?? 1])));
+  for (const rows of [works, works.toReversed()]) {
+    const data = analyzeVariant("Variant A", rows, list);
+    const columns = data.questions.map(({ id, number, average }, i) => [id, number, average, ...data.rows.map(row => row.cells[i])]);
+    assert.deepEqual(columns, [["q1", 1, 1, 1, 1], ["q2", 3, 0, 0, 0], ["q3", 4, 1, 1, 1], ["old1", 5, 0.5, 0.5, 0.5], ["old2", 6, 1, 1, 1]]);
+  }
 });
 
 test("the student review shows answers, the key and pending checks", () => {
