@@ -12,8 +12,9 @@ export type AnalyticsAttempt = {
   answers: Record<string, unknown>;
   // The stored overall score (0-100); a teacher's manual review sets it by hand.
   percentage?: number | null;
-  result?: { per_question?: { id: string; score: number | null; auto_score?: number; requires_manual_review?: boolean; points?: number; dictation?: unknown }[] } | null;
-  problems?: Record<string, { answer: string; formula?: string }>;
+  result?: { per_question?: { id: string; score: number | null; auto_score?: number; requires_manual_review?: boolean; points?: number }[] } | null;
+  // The questions as this link gave them, see questionVersions().
+  versions?: Record<string, string>;
 };
 
 export type QuestionStats = {

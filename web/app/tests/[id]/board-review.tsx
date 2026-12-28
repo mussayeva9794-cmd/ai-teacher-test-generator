@@ -15,7 +15,7 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
   const [index, setIndex] = useState(0);
   const [shown, setShown] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
-  const { number, graded, average, changed, question, example } = items[index];
+  const { number, graded, percent, changed, question, example } = items[index];
   const go = (next: number) => { if (items[next]) { setIndex(next); setShown(false); } };
 
   // Focus returns only once the layer is gone: leaving full screen would drop it.
@@ -55,7 +55,7 @@ export function BoardReview({ t, items, variant, opener, onClose }: { t: Diction
       </span>
     </div>
     <div className="board-body" aria-live="polite">
-      <p className="muted">{changed ? p.boardChanged : average === null ? p.heatPending : p.itemSolved(Math.round(average * 100), graded)}{example && ` · ${p.boardExample}`}</p>
+      <p className="muted">{changed ? p.boardChanged : percent === null ? p.boardUnscored : p.itemSolved(percent, graded)}{example && ` · ${p.boardExample}`}</p>
       <h2><MathText text={question.question} /></h2>
       <Choices question={question} shown={shown} mark={p.correct} />
       {shown && question.explanation && <div className="board-answer"><b className="board-mark">{p.explanation}</b><p><MathText text={question.explanation} /></p></div>}
