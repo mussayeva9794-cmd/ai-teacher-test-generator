@@ -194,7 +194,7 @@ export default function TestPage() {
     const added = questions.map(question => ({ ...blankQuestion(question.type, test!.language, manualId()), ...question }));
     if (!skipped.length) follow.current = { id: added[0].id, top: 280, focus: "textarea" };
     editVariant(v => { v.questions.push(...added); });
-    setPasted(skipped.map(block => block.text).join("\n\n"));
+    setPasted(skipped.map(block => block.text).join("\n").trim());
     setMessage(t.paste.added(added.length, variantLabel(variantName, t), skipped.length));
   }
   async function regenerateQuestion({ id: questionId, question: wording, type, skill_tag }: TestVariant["questions"][number]) {

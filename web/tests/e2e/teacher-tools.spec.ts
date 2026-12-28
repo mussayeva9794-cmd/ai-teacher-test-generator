@@ -234,7 +234,7 @@ test("ready questions pasted from Word are previewed, added to the open variant 
   await expect(field).toBeFocused();
   await field.fill(`1. Столица Казахстана?\r\nА) Алматы\r\nБ) Шымкент\r\nВ) Астана\r\nОтвет: В\r\n${bad}\n\n3) Чётные числа?\n*A) 2\nB) 3\n*C) 4`);
   await expect(panel.getByRole("status")).toHaveText("Распознано 2 вопроса. Не распознано: 1 фрагмент. Исправьте текст.");
-  await expect(panel.locator(".error li")).toHaveText("Фрагмент 2: «2. Сколько будет 2 + 2?»Не отмечен правильный ответ.");
+  await expect(panel.locator(".error li")).toHaveText("2. Сколько будет 2 + 2?Отметьте хотя бы один правильный ответ.");
   await expect(panel.locator("ol ul li")).toHaveText(["Алматы", "Шымкент", "Астана Правильный ответ", "2 Правильный ответ", "3", "4 Правильный ответ"]);
   await panel.getByRole("button", { name: "Добавить 2 вопроса" }).click();
   await expect(page.locator(".page-notice")).toContainText("Вариант B: добавлено 2 вопроса. Проверьте и сохраните тест. Нераспознанный текст остался");
