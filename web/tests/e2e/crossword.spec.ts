@@ -55,8 +55,10 @@ test("the teacher opens the crossword from the print page, removes a word and pr
   await page.addInitScript(() => { window.print = () => { document.title = "printed"; }; });
   await openTest(page, biology);
   const words = page.getByRole("group", { name: "Слова и подсказки" }).getByRole("checkbox");
-  // 14 different answers: not the number, the repeated question or the one that needs its options.
-  await expect(words).toHaveCount(14);
+  // 15 different answers: not the number or the repeated question. The one that needs its options comes last, without a tick.
+  await expect(words).toHaveCount(15);
+  await expect(words.last()).toHaveAccessibleName(/^ДРОЖЖИ/);
+  for (const [i, word] of (await words.all()).entries()) await expect(word).toBeChecked({ checked: i < 14 });
   const sheets = page.locator(".print-sheet");
   await expect(sheets).toHaveCount(2);
   const [student, key] = [sheets.first(), sheets.last()];
@@ -74,6 +76,14 @@ test("the teacher opens the crossword from the print page, removes a word and pr
   await expect(page.locator(".print-sheet li")).toHaveCount(26);
   await expect(key).not.toContainText("ФОТОСИНТЕЗ");
   await page.getByRole("checkbox", { name: /^ФОТОСИНТЕЗ/ }).check();
+  await expect(page.locator(".print-sheet li")).toHaveCount(28);
+
+  // The teacher finds the clue good enough.
+  await expect(key).not.toContainText("ДРОЖЖИ");
+  await words.last().check();
+  await expect(key).toContainText("ДРОЖЖИ");
+  await expect(student.getByText("Что из перечисленного относится к грибам? (6 букв)")).toBeVisible();
+  await words.last().uncheck();
   await expect(page.locator(".print-sheet li")).toHaveCount(28);
 
   await page.getByLabel("Добавить лист ответов для учителя").uncheck();
@@ -141,4 +151,15 @@ test("a big test still fits: every grid is inside its A4 page", async ({ page })
   await page.setViewportSize({ width: 360, height: 740 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   await shot(page, "big-360");
+});
+
+test("unsure words alone are offered in the list with the request to tick more", async ({ page }) => {
+  await openTest(page, { "Variant A": variant("A", [["Спутник Земли", "Луна"], ...["Алтын", "Калий", "Натрий", "Магний", "Аргон"].map((word, i): Item => [`Что из перечисленного подходит к описанию ${"абвгд"[i]}?`, word])]) });
+  await expect(page.getByRole("status")).toContainText("Удалось соединить слов: 1, а нужно не меньше 5. Отметьте больше слов");
+  const words = page.getByRole("group", { name: "Слова и подсказки" }).getByRole("checkbox");
+  await expect(words).toHaveCount(6);
+  await expect(page.locator(".print-sheet")).toHaveCount(0);
+  for (const word of await words.all()) await word.check();
+  await expect(page.getByRole("status")).toHaveText("");
+  await expect(page.locator(".print-sheet").first().locator("li")).toHaveCount(6);
 });

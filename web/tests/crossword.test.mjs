@@ -4,6 +4,7 @@ import { MAX_SIDE, buildCrossword, crosswordWords } from "../lib/crossword.ts";
 
 const q = (type, question, correct_answer, extra = {}) => ({ id: question, type, question, correct_answer, explanation: "", skill_tag: "", ...extra });
 const wordsOf = (...variants) => crosswordWords(Object.fromEntries(variants.map((questions, i) => [`V${i}`, { title: "", instructions: "", questions }])));
+const ticked = (...variants) => wordsOf(...variants).filter(({ unsure }) => !unsure).map(({ word }) => word);
 const answers = (...variants) => wordsOf(...variants).map(({ word }) => word);
 const items = (words) => words.map((word) => ({ word, clue: `clue ${word}` }));
 
@@ -108,7 +109,7 @@ test("one-word answers of short-answer and single-choice questions are used, in 
     q("short_answer", "Құрттан көбелекке дейінгі саты", "Қуыршақ"),
     q("short_answer", "The capital of France", "Paris"),
     q("short_answer", "Дерево с иголками", "Ёлка"),
-  ]), [
+  ]).map(({ word, clue, unsure }) => { assert.equal(unsure, false, clue); return { word, clue }; }), [
     { word: "ФОТОСИНТЕЗ", clue: "Процесс питания растений на свету?" }, { word: "АСТАНА", clue: "Қазақстанның астанасы қай қала?" },
     { word: "ТАМЫР", clue: "Өсімдіктің жер астындағы мүшесі" }, { word: "ҚУЫРШАҚ", clue: "Құрттан көбелекке дейінгі саты" },
     { word: "PARIS", clue: "The capital of France" }, { word: "ЁЛКА", clue: "Дерево с иголками" },
@@ -127,11 +128,42 @@ test("the same answer or the same question in another variant comes once", () =>
   ), ["ЛУНА", "СОЛНЦЕ", "МАРС"]);
 });
 
-test("a question that needs its options, a picture, a text or a formula is not a clue", () => {
+test("a question that seems to need its options, a picture or a text is listed, but not ticked", () => {
   for (const question of [
-    "Что из перечисленного является металлом?", "Какой из этих элементов — газ?", "Выберите глагол", "Найдите лишнее слово", "Что не является планетой?", "Какая планета изображена на рисунке?",
-    "Кто главный герой в этом тексте?", "Среди приведённых слов найдите наречие", "Төмендегі сөздердің қайсысы зат есім?", "Қайсысы металл емес?", "Суретте қандай жануар бейнеленген?", "Мәтіндегі басты кейіпкер кім?",
-    "Which of the following is a metal?", "Choose the verb", "What animal is shown here?", "Как называется $a^2$?", "", "Что тяжелее: железо или вата?",
-  ]) assert.deepEqual(answers([q("multiple_choice", question, "Железо")]), [], question);
-  for (const question of ["График линейной функции — это ...", "Кто создал периодическую таблицу?", "Столица, стоящая на реке Есиль", "Қай ғалым кестені құрастырды?", "Who wrote Hamlet?"]) assert.deepEqual(answers([q("short_answer", question, "Железо")]), ["ЖЕЛЕЗО"], question);
+    "Что из перечисленного является металлом?", "Какой из этих элементов — газ?", "Выберите глагол", "Найдите лишнее слово", "Что не является планетой?", "Какая планета изображена на рисунке?", "Какой город на фото?",
+    "Кто главный герой в этом тексте?", "Среди приведённых слов найдите наречие", "Кто из русских поэтов написал «Бородино»?", "Төмендегі сөздердің қайсысы зат есім?", "Қайсысы металл емес?", "Бұл металл емес, газ", "Суретте қандай жануар бейнеленген?", "Суреттегі құс", "Мәтіндегі басты кейіпкер кім?",
+    "Which of the following is a metal?", "Choose the verb", "What animal is shown here?", "Who is speaking in the text?",
+  ]) assert.deepEqual(wordsOf([q("multiple_choice", question, "Железо")]), [{ word: "ЖЕЛЕЗО", clue: question, unsure: true }], question);
+});
+
+test("words that only look like such signs do not take the tick away", () => {
+  for (const question of [
+    "Су буға немесе мұзға айналатын құбылыстың аты", "Что влияет на фотосинтез сильнее всего?", "Опыты по фотосинтезу ставил этот учёный", "Автор суреттеген кейіпкер кім?",
+    "График линейной функции — это ...", "Кто создал периодическую таблицу?", "Столица, стоящая на реке Есиль", "Қай ғалым кестені құрастырды?", "Who wrote Hamlet?", "The author of natural selection", "A word in the textbook title",
+  ]) assert.deepEqual(ticked([q("short_answer", question, "Железо")]), ["ЖЕЛЕЗО"], question);
+});
+
+test("a formula, an empty question or a question with its own answer is left out", () => {
+  for (const question of ["Как называется $a^2$?", "Чему равен √x?", "", "Что тяжелее: железо или вата?"]) assert.deepEqual(answers([q("short_answer", question, "Железо")]), [], question);
+  assert.deepEqual(answers([q("short_answer", "Елка или сосна?", "Ёлка"), q("short_answer", "Что такое ёлка?", "Елка")]), []);
+});
+
+test("ё and е are the same answer, and a clear question is preferred to an unsure one", () => {
+  assert.deepEqual(answers([q("short_answer", "Дерево с иголками", "Ёлка")], [q("short_answer", "Новогоднее дерево", "Елка")]), ["ЁЛКА"]);
+  assert.deepEqual(answers([q("short_answer", "Чем кормят телёнка?", "Молоко")], [q("short_answer", "Чем кормят теленка?", "Трава")]), ["МОЛОКО"]);
+  assert.deepEqual(wordsOf([q("multiple_choice", "Что из этого металл?", "Железо"), q("short_answer", "Спутник Земли?", "Луна")], [q("short_answer", "Металл с символом Fe", "Железо")]), [
+    { word: "ЛУНА", clue: "Спутник Земли?", unsure: false }, { word: "ЖЕЛЕЗО", clue: "Металл с символом Fe", unsure: false }]);
+});
+
+test("a Latin i in a Kazakh word becomes the Kazakh letter, and stays Latin in a Latin word", () => {
+  const [kazakh, latin] = answers([q("short_answer", "Оқу нәтижесі", "бiлiм"), q("short_answer", "Capital of France", "Paris")]);
+  assert.equal(kazakh, "Б\u0406Л\u0406М");
+  assert.equal(latin, "PARIS");
+});
+
+test("malformed stored data gives fewer words, not an error", () => {
+  const good = q("short_answer", "Спутник Земли?", "Луна");
+  assert.deepEqual(answers([null, {}, q("short_answer", "Вопрос?", null), q("short_answer", "Вопрос?", undefined), q("short_answer", null, "Солнце"), q("multiple_choice", undefined, "Марс"), q("short_answer", "Вопрос?", 42), good]), ["ЛУНА"]);
+  assert.deepEqual(crosswordWords({ A: {}, B: null, C: { questions: null }, D: { questions: [good] } }).map(({ word }) => word), ["ЛУНА"]);
+  for (const variants of [null, undefined, {}]) assert.deepEqual(crosswordWords(variants), []);
 });

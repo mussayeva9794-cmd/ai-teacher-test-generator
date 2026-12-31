@@ -45,7 +45,7 @@ export default function CrosswordPage() {
   const c = t.crossword;
   const [test, setTest] = useState<TestRow | null>(null);
   const [error, setError] = useState("");
-  const [removed, setRemoved] = useState<string[]>([]);
+  const [changed, setChanged] = useState<string[]>([]);
   const [withKey, setWithKey] = useState(true);
 
   useEffect(() => {
@@ -55,7 +55,9 @@ export default function CrosswordPage() {
   }, [id]);
 
   const words = useMemo(() => test ? crosswordWords(test.variants) : [], [test]);
-  const crossword = useMemo(() => buildCrossword(words.filter(({ word }) => !removed.includes(word))), [words, removed]);
+  // Unsure words start without a tick; `changed` holds the words the teacher has switched.
+  const ticked = useMemo(() => words.filter(({ word, unsure }) => Boolean(unsure) === changed.includes(word)), [words, changed]);
+  const crossword = useMemo(() => buildCrossword(ticked), [ticked]);
   const sheet = test ? dictionaries[testLocale(test.language)] : t;
   const enough = words.length >= MIN_WORDS;
   const ready = crossword.placed.length >= MIN_WORDS;
@@ -66,7 +68,7 @@ export default function CrosswordPage() {
         {!enough ? <p className="notice" role="status">{c.need(words.length, MIN_WORDS)}</p> : <>
           <div className="eyebrow" id="crossword-words">{c.words}</div>
           <p className="muted small">{c.wordsHint}</p>
-          <div className="crossword-words" role="group" aria-labelledby="crossword-words">{words.map(({ word, clue }) => <label className="option" key={word}><input type="checkbox" checked={!removed.includes(word)} onChange={e => setRemoved(current => e.target.checked ? current.filter(item => item !== word) : [...current, word])} /><span><b>{word}</b><span className="small">{clue}</span></span></label>)}</div>
+          <div className="crossword-words" role="group" aria-labelledby="crossword-words">{words.map(item => { const { word, clue } = item; return <label className="option" key={word}><input type="checkbox" checked={ticked.includes(item)} onChange={() => setChanged(current => current.includes(word) ? current.filter(other => other !== word) : [...current, word])} /><span><b>{word}</b><span className="small">{clue}</span></span></label>; })}</div>
           <div role="status">{!ready && <p className="notice small">{c.tooFew(crossword.placed.length, MIN_WORDS)}</p>}{ready && crossword.left.length > 0 && <p className="notice small">{c.left(crossword.left.join(", "))}</p>}</div>
           <label className="option"><input type="checkbox" checked={withKey} onChange={e => setWithKey(e.target.checked)} />{t.print.answerKey}</label>
         </>}

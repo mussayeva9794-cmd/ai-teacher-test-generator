@@ -1,7 +1,8 @@
 import { scrambledOrder } from "./scramble";
 import type { TestRow } from "./types";
 
-export type CrosswordWord = { word: string; clue: string };
+/** `unsure`: the question may be unclear without its options, so the teacher decides. */
+export type CrosswordWord = { word: string; clue: string; unsure?: boolean };
 export type PlacedWord = CrosswordWord & { row: number; col: number; down: boolean; number: number };
 export type Crossword = { rows: number; cols: number; placed: PlacedWord[]; left: string[] };
 
@@ -12,32 +13,35 @@ export const MAX_SIDE = 24;
 
 // One alphabet per word: a Latin "a" typed inside a Cyrillic word would make a false crossing.
 const WORD = /^(?:[А-ЯЁӘҒҚҢӨҰҮҺІ]{3,14}|[A-Z]{3,14})$/;
-// The student sees no options, picture, text or formula next to a clue.
-const NOT_A_CLUE = new RegExp([
-  "\\$|√|https?:",
-  "(из|среди) (перечисл|предлож|следующ|указан|приведен|данных|них)|(как(ой|ая|ое|ие)|что|кто) из |выберите|лишн(ее|ий|юю|яя)|не (явля|относ|вход)|в каком (слове|ряду|предложении|варианте)",
-  "(на|по) (рисунк|картинк|фото|схем|диаграмм|график|изображени)|(в|по|из) (данно[а-я]+ |этого |этом )?(тексте|тексту|текста|отрывк)",
-  "төмендегі|келтірілген|берілген (сөз|нұсқа)|берілгендер|аталғандар|ұсынылған|қайсы|таңда(ңыз|ңдар|п)|артық сөз|жатпайды|емес",
-  "сурет(те|тен)|сызбада|диаграммада|графикте|кестеде|мәтін(де|нен| бойынша)|үзінді(де|ден)",
-  "of (the following|these|those)|\\b(choose|select|listed|odd one)\\b|\\bnot an? |\\bshown\\b|(in|to|from) the (picture|image|figure|diagram|graph|text|passage|extract)",
-].join("|"), "i");
+// Signs that a question needs its options, a picture or a text. Looked up in a clue reduced to words with single spaces,
+// so a space here is the edge of a word: "емес" must not be found in "немесе".
+const UNSURE = new RegExp(` (?:${[
+  "(из|среди) (перечисл|предлож|следующ|указан|приведен|данных|них )|(как(ой|ая|ое|ие)|что|кто) из |выберите|лишн(ее|ий|юю|яя) |не (явля|относ|вход)|в каком (слове|ряду|предложении|варианте) ",
+  "(на|по) (рисунк|картинк|фото |фотограф|схем|диаграмм|график|изображени)|(в|по|из) (данно[а-я]+ |этого |этом )?(тексте|тексту|текста|отрывк)",
+  "төмендегі|келтірілген|берілген (сөз|нұсқа)|берілгендер|аталғандар|ұсынылған|қайсы|таңда(ңыз|ңдар|п) |артық сөз|жатпайды|емес ",
+  "сурет(те|тен|тегі) |сызбада|диаграммада|графикте|кестеде|мәтін(де|нен| бойынша)|үзінді(де|ден)",
+  "of (the following|these|those) |(choose|select|listed|odd one|shown|not an?|(in|to|from) the (picture|image|figure|diagram|graph|text|passage|extract)) ",
+].join("|")})`, "i");
 
-const tidy = (text: string) => text.normalize("NFC").replace(/\s+/g, " ").trim();
-const upper = (text: string) => tidy(text).toUpperCase();
+const tidy = (text: unknown) => String(text ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
+/** For comparing: many people write "е" for "ё". */
+const fold = (text: string) => text.toUpperCase().replace(/Ё/g, "Е");
 
-/** One-word answers of every variant, each answer and each question once, with the question as the clue. */
+/** One-word answers of every variant, each answer and each question once; those with an unsure clue come last. */
 export function crosswordWords(variants: TestRow["variants"]): CrosswordWord[] {
   const seen = new Set<string>();
-  return Object.values(variants).flatMap(({ questions }) => questions).flatMap(question => {
-    if (question.type !== "short_answer" && question.type !== "multiple_choice") return [];
-    const word = upper(question.correct_answer).replace(/\.$/, "");
+  return Object.values(variants ?? {}).flatMap(variant => variant?.questions ?? []).flatMap(question => {
+    if (question?.type !== "short_answer" && question?.type !== "multiple_choice") return [];
+    // A Latin "i" is often typed for the Kazakh "і".
+    const word = tidy(question.correct_answer).toUpperCase().replace(/\.$/, "").replace(/I/g, (letter, _, all) => /[А-Я]/.test(all) ? "І" : letter);
     const clue = tidy(question.question);
-    const asked = `? ${upper(clue)}`;
-    if (!WORD.test(word) || !clue || NOT_A_CLUE.test(clue.replace(/ё/gi, "е")) || seen.has(word) || seen.has(asked)) return [];
-    // A clue that names its own answer gives it away.
-    if (asked.split(/[^\p{L}]+/u).includes(word)) return [];
-    seen.add(word).add(asked);
-    return [{ word, clue }];
+    const asked = ` ${fold(clue).replace(/[^\p{L}]+/gu, " ").trim()} `;
+    // A formula cannot be printed as a clue, and a clue that names its own answer gives it away.
+    if (!WORD.test(word) || !clue || /[$√]/.test(clue) || asked.includes(` ${fold(word)} `)) return [];
+    return [{ word, clue, unsure: UNSURE.test(asked) }];
+  }).sort((a, b) => Number(a.unsure) - Number(b.unsure)).filter(({ word, clue }) => {
+    const keys = [fold(word), `? ${fold(clue)}`];
+    return !keys.some(key => seen.has(key)) && keys.every(key => seen.add(key));
   });
 }
 
