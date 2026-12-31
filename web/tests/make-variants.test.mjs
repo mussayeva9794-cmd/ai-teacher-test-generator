@@ -88,11 +88,14 @@ test("options about other options, yes/no and options named by a letter keep the
     "All of the above", "None of the above.", "Both A and B", "A and B", "Neither is correct", "Все перечисленные", "Всё вышеперечисленное", "Все ответы верны", "Оба варианта",
     "А и Б", "A, C", "1 и 3", "только А", "Ни один из них", "Нет правильного ответа", "Верного ответа нет", "И то, и другое", "Все варианты верны",
     "барлығы дұрыс", "Барлық жауаптар дұрыс", "Бәрі дұрыс", "A және B", "А мен Б", "Екеуі де дұрыс", "Ешқайсысы", "Дұрыс жауап жоқ", "Жоғарыда аталғандардың бәрі",
+    "Дұрыс жауабы жоқ", "Дұрыс нұсқа жоқ", "Төртеуі де дұрыс", "Все три", "Все они", "Все вместе", "Правильны все", "All three", "All these", "A & B",
   ]) assert.ok(keepsOptionOrder(choice("q", "?", ["w", "x", option])), option);
   for (const options of [["Да", "Нет"], ["Верно", "Неверно"], ["Дұрыс", "Бұрыс"]]) assert.ok(keepsOptionOrder(choice("q", "?", options)));
-  for (const explanation of ["Правильный ответ: B, потому что", "Дұрысы — B нұсқасы", "Option C is wrong"]) assert.ok(keepsOptionOrder(choice("q", "?", undefined, { explanation })), explanation);
+  for (const explanation of ["Правильный ответ: B, потому что", "Дұрысы — B нұсқасы", "Option C is wrong", "Ответ — B", "Дұрыс жауап — Б", "Правильный ответ под буквой Б", "The correct one is B"]) assert.ok(keepsOptionOrder(choice("q", "?", undefined, { explanation })), explanation);
   for (const options of [["1,5", "2,5", "3.5"], ["Астана", "Алматы", "Абай"], ["Все животные", "Рыбы", "Птицы"], ["$a+b$", "$ab$", "3/4"], ["а", "о", "и"], ["витамин A", "витамин B", "железо"]])
     assert.ok(!keepsOptionOrder(choice("q", "Выберите ответ. А теперь подумайте", options)), options.join());
+  for (const explanation of ["Vitamin B is the correct vitamin here", "Витамин B полезен", "Пишется буква Е", "Верно, ведь Астана — столица"]) assert.ok(!keepsOptionOrder(choice("q", "?", undefined, { explanation })), explanation);
+  assert.ok(!keepsOptionOrder(choice("q", "?", ["Все реки", "Всегда", "All rivers"])));
   const questions = Array.from({ length: 6 }, (_, i) => choice(`q${i}`, `Task ${"abcdef"[i]}`, ["w", "x", "y", "All of the above"]));
   for (const letter of LETTERS) for (const q of of(makeVariants(variant(questions)), letter).questions) assert.equal(q.options.at(-1), "All of the above");
 });
@@ -131,6 +134,11 @@ test("a replaced question keeps the difficulty it had when the test had one vari
   const made = makeVariants(source);
   for (const [name, { questions }] of Object.entries(made)) for (const { id } of questions)
     assert.equal(questionDifficulty(made, name, id), questionDifficulty({ "Variant A": source }, "Variant A", bare(id)));
+  // Also after every question of one or two of the made variants was replaced.
+  for (const replaced of [["Variant B"], ["Variant B", "Variant C"], ["Variant D"]]) {
+    const later = { ...made, ...Object.fromEntries(replaced.map(name => [name, variant([choice("easy-r1"), choice("hard-r2")])])) };
+    assert.deepEqual(["Variant A", "Variant B", "Variant C"].map(name => questionDifficulty(later, name, "hard-m1")), ["hard", "hard", "hard"]);
+  }
 });
 
 test("problems alone make variants too: each prints its own numbers", () => {

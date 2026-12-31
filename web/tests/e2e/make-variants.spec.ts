@@ -60,7 +60,7 @@ test("one variant becomes four, a failed save keeps them, and they print and sha
   const asked: string[] = [];
   page.once("dialog", dialog => { asked.push(dialog.message()); void dialog.dismiss(); });
   await make(page).click();
-  expect(asked[0]).toContain("После сохранения в тесте станет 4 варианта, и снова сделать один будет нельзя.");
+  expect(asked[0]).toContain("После сохранения в тесте станет 4 варианта, и вернуться к одному варианту будет нельзя.");
   await expect(tab(page, "B")).toHaveCount(0);
 
   page.on("dialog", dialog => { asked.push(dialog.message()); void dialog.accept(); });

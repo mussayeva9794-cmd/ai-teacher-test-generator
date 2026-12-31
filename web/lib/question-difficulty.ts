@@ -8,11 +8,14 @@ export type Difficulty = "easy" | "medium" | "hard";
 const VARIANT_DIFFICULTY: Record<string, Difficulty> = { "Variant A": "easy", "Variant B": "medium", "Variant C": "hard" };
 const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
 
+/** Whether B, C and D were made from A (see make-variants): the ids of their questions end in -vb, -vc and -vd. One left is enough, the rest may be replaced. */
+export const madeByShuffling = (variants: TestRow["variants"]) => ["Variant B", "Variant C", "Variant D"].some(name =>
+  variants[name]?.questions?.some(({ id }) => /-v[bcd]$/.test(id)));
+
 const prefixOf = (questionId: string) => DIFFICULTIES.find((difficulty) => questionId.split("-")[0] === difficulty);
 // The only variant of a test, as in a work on mistakes, has no difficulty of its own: the ids tell it.
-// Nor have the variants made from it by shuffling: the ids of their questions end in -vb, -vc and -vd (see make-variants).
-const oneLevel = (variants: TestRow["variants"]) => Object.keys(variants).length === 1 ||
-  Boolean(variants["Variant B"]?.questions?.some(({ id }) => id.endsWith("-vb")));
+// Nor have the variants made from it by shuffling.
+const oneLevel = (variants: TestRow["variants"]) => Object.keys(variants).length === 1 || madeByShuffling(variants);
 
 export function questionDifficulty(variants: TestRow["variants"], variantName: string, questionId: string): Difficulty {
   if (!oneLevel(variants) && Object.hasOwn(VARIANT_DIFFICULTY, variantName)) return VARIANT_DIFFICULTY[variantName];

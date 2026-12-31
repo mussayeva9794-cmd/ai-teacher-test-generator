@@ -7,22 +7,23 @@ import type { Question, TestVariant } from "./types";
 // Answers are stored as texts, never as places, so a shuffled question keeps its right answer.
 
 /** Lower case, single spaces around every word and separating comma; a decimal such as 1,5 stays one word. */
-const words = (text: string) => ` ${text.toLowerCase().replace(/ё/g, "е").replace(/,(?!\d)/g, " , ").replace(/\.(?!\d)/g, " ").replace(/[^\p{L}\p{N},.]+/gu, " ").trim()} `;
+const words = (text: string) => ` ${text.toLowerCase().replace(/ё/g, "е").replace(/&/g, " and ").replace(/,(?!\d)/g, " , ").replace(/\.(?!\d)/g, " ").replace(/[^\p{L}\p{N},.]+/gu, " ").trim()} `;
 
 // An option about the other options ("all of the above", "A and B") only makes sense in its place.
 const LETTER = "(?:[a-fа-дәғ]|\\d)";
 const ABOUT_OPTIONS = new RegExp([
-  " вс[ея] (?:из )?(?:[а-я]+ )?(?:перечисл|вышеперечисл|указан|вышеуказан|назван|предложен|приведен|вариант|ответ|утвержд|выше|верн|правильн|подход)|перечисленн|вышеуказанн| верны? вс[её] | предыдущ",
+  " вс[ея] (?:из )?(?:[а-я]+ )?(?:перечисл|вышеперечисл|указан|вышеуказан|назван|предложен|приведен|вариант|ответ|утвержд|выше|верн|правильн|подход)|перечисленн|вышеуказанн| предыдущ",
+  " вс[ея] (?:два|две|три|четыре|пять|они|эти|вместе) | (?:верны?|правильны?|подход[а-я]+) вс[ея] ",
   " (?:оба|обе|обоих|обеих) | ни (?:один|одна|одно|одного|одной|то|тот|та) |(?:ничего|ничто|никакой|никакая) из | и то (?:, )?и | перв[а-я]+ (?:и|два|две) ",
   " нет (?:верн|правильн|подходящ|ответ)|(?:верн|правильн)[а-я]+ (?:ответ|вариант)[а-я]* нет | друг(?:ой|ие) (?:ответ|вариант)| все остальн",
-  " барлығы | барлық (?:жауап|нұсқа)| бәрі | екеуі | үшеуі | екі (?:жауап|нұсқа)| ешқайсы| ешбір| аталған| жоғарыда| алдыңғы | дұрыс жауап(?:ы)? жоқ | басқа жауап",
-  " (?:all|none|both|neither|either|any) of | all (?:above|answers|options|are|correct)| none | both | neither | the above | no (?:correct|right) answer",
+  " барлығы | барлық (?:жауап|нұсқа)| бәрі | (?:екеуі|үшеуі|төртеуі|бесеуі) | екі (?:жауап|нұсқа)| ешқайсы| ешбір| аталған| жоғарыда| алдыңғы | дұрыс (?:жауа[пб]|нұсқа)[а-яәғқңөұүһі]* жоқ | басқа жауап",
+  " (?:all|none|both|neither|either|any) of | all (?:above|answers|options|are|correct|these|two|three|four|five)| none | both | neither | the above | no (?:correct|right) answer",
   ` ${LETTER} (?:,|и|или|және|немесе|мен|пен|бен|and|or|nor) ${LETTER} | (?:только|тек|only) ${LETTER} `,
 ].join("|"));
 // "Yes" and "no" typed as ordinary options are a true/false question too.
 const YES_NO = /^ (?:да|нет|верно|неверно|иә|жоқ|дұрыс|бұрыс|дұрыс емес|yes|no|true|false) $/;
-// The question, an option or the explanation names an option by its letter: "ответ B", "B нұсқасы".
-const NAMES_LETTER = /(?:[Вв]ариант|[Оо]твет|[Пп]ункт|[Oo]ption|[Aa]nswer|[Cc]hoice|[Нн]ұсқа|[Жж]ауа[пб])\p{L}*\s*:?\s*[«"(]?[A-FА-Е](?!\p{L})|(?:^|[^\p{L}])[A-FА-Е] (?:нұсқа|жауа[пб])/u;
+// The question, an option or the explanation names an option by its letter: "ответ B", "B нұсқасы", "the correct one is B".
+const NAMES_LETTER = /(?:[Вв]ерн|[Пп]равильн|[Дд]ұрыс|[Пп]од букв|[Вв]ариант|[Оо]твет|[Пп]ункт|[Oo]ption|[Aa]nswer|[Cc]hoice|[Нн]ұсқа|[Жж]ауа[пб])\p{L}*\s*[:—–-]?\s*[«"(]?[A-FА-Е](?!\p{L})|(?:[Cc]orrect|[Rr]ight|[Oo]ne|[Aa]nswer|[Oo]ption|[Cc]hoice) is:? [«"(]?[A-F](?!\p{L})|(?:^|[^\p{L}])[A-FА-Е] (?:нұсқа|жауа[пб])/u;
 
 // A question that leans on the one before it, or on a text given above, stays right after it.
 const LEANS = / предыдущ| алдыңғы | previous | (?:текст(?:а|е|у|ом)?|отрыв(?:ок|к[а-я]+)|мәтін(?!дік)|үзінді|texts? |passage|extract)/;

@@ -2,12 +2,16 @@ import { analyzeVariant, type AnalyticsAttempt } from "./analytics";
 import { schoolGrade, type SchoolGrade } from "./dictation";
 import type { Dictionary } from "./i18n/dictionaries";
 import { distinctTopic, variantLabel } from "./labels";
+import { taskKey } from "./mistakes-test";
+import { madeByShuffling } from "./question-difficulty";
 import type { TestRow } from "./types";
 
 // The figures a teacher writes in a report. Every row is a submitted work, one per student
 // (drafts are stored elsewhere); without a percentage it still waits for the teacher.
 export type ReportAttempt = AnalyticsAttempt & { submitted_at: string };
-export type WorstQuestion = { variant?: string; number: number; text: string; percent: number; graded: number };
+type Place = { variant?: string; number: number };
+// also: where the same question stands in the other variants made by shuffling; its figures are for all of them.
+export type WorstQuestion = Place & { also: Place[]; text: string; percent: number; graded: number };
 export type ClassReport = NonNullable<ReturnType<typeof classReport>>;
 
 // The whole percents of each grade, read from schoolGrade() itself.
@@ -19,17 +23,32 @@ const BANDS = ([5, 4, 3, 2] as const).map((grade) => {
 /** The questions with the lowest results, with the same numbers as in the class analytics. */
 function worstQuestions(test: TestRow, attempts: ReportAttempt[]): WorstQuestion[] {
   const names = Object.keys(test.variants);
-  return names.flatMap((variant) => {
-    const { questions, rows } = analyzeVariant(variant, attempts, test.variants[variant].questions);
+  const made = madeByShuffling(test.variants);
+  const tasks = new Map<string, { places: Place[]; text: string; taken: number; scores: number[] }>();
+  for (const variant of names) {
+    const { questions } = test.variants[variant];
+    const byId = new Map(questions.map((question) => [question.id, question]));
+    const data = analyzeVariant(variant, attempts, questions);
     // A work of one question (a dictation, an essay) has nothing to compare.
-    if (questions.length < 2) return [];
-    return questions.flatMap(({ number, text, type, average, graded }, index) => {
-      const taken = rows.filter((row) => row.cells[index] !== "absent").length;
-      const percent = Math.round((average ?? 1) * 100);
-      // Without a type the question is no longer in the test. Without a score in most works
-      // (the teacher marked only the total) the few that have one do not speak for the class.
-      return type && percent < 100 && graded * 2 >= taken ? [{ variant: names.length > 1 ? variant : undefined, number, text, percent, graded }] : [];
+    if (data.questions.length < 2) continue;
+    data.questions.forEach(({ id, number, text }, index) => {
+      const question = byId.get(id);
+      const cells = data.rows.map((row) => row.cells[index]).filter((cell) => cell !== "absent");
+      // The question is no longer in the test, or nobody has had it.
+      if (!question || !cells.length) return;
+      const key = made ? taskKey(question) : JSON.stringify([variant, id]);
+      const task = tasks.get(key) ?? { places: [], text, taken: 0, scores: [] };
+      tasks.set(key, task);
+      task.places.push({ variant: names.length > 1 ? variant : undefined, number });
+      task.taken += cells.length;
+      task.scores.push(...cells.filter((cell): cell is number => typeof cell === "number"));
     });
+  }
+  return [...tasks.values()].flatMap(({ places: [place, ...also], text, taken, scores }) => {
+    const graded = scores.length;
+    const percent = graded ? Math.round(scores.reduce((sum, score) => sum + score, 0) / graded * 100) : 100;
+    // Without a score in most works (the teacher marked only the total) the few that have one do not speak for the class.
+    return percent < 100 && graded * 2 >= taken ? [{ ...place, also, text, percent, graded }] : [];
   }).sort((a, b) => a.percent - b.percent || b.graded - a.graded).slice(0, 3);
 }
 
@@ -59,8 +78,8 @@ export function classReport(test: TestRow, attempts: ReportAttempt[]) {
   };
 }
 
-export const questionTitle = ({ number, variant }: WorstQuestion, t: Dictionary) =>
-  `${t.testPage.question(number)}${variant ? ` (${variantLabel(variant, t)})` : ""}`;
+export const questionTitle = ({ number, variant, also }: WorstQuestion, t: Dictionary) => [{ number, variant }, ...also]
+  .map((place) => `${t.testPage.question(place.number)}${place.variant ? ` (${variantLabel(place.variant, t)})` : ""}`).join(", ");
 
 /** Plain text for Word or a message, without student names. */
 export function reportText(report: ClassReport, test: TestRow, t: Dictionary, date: (value: string) => string): string {
