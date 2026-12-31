@@ -394,6 +394,14 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .take-list .option input { flex: none; width: 18px; height: 18px; margin: 3px 0; scroll-margin: 180px 0 160px; /* clear of both sticky bars */ }
 .take-add { position: sticky; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: var(--glass-solid); box-shadow: var(--glass-shadow); }
 
+/* Topics to repeat and the students who need them */
+.topic-groups { overflow-wrap: anywhere; }
+.topic-groups p { margin: 0; }
+.topic-groups summary { padding: 10px 0; cursor: pointer; font-weight: 700; }
+.topic-groups .item-stat { display: grid; gap: 4px; }
+/* A name moves to the next line whole. */
+.topic-groups p span { display: inline-block; white-space: pre-wrap; }
+
 /* Results summary for the teacher's report */
 .class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
 .class-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
