@@ -546,6 +546,7 @@ export const en: Dictionary = {
     topicsRest: "Topics where nobody earned less than half of the points:",
     topicsWaiting: "Topics whose answers have no scores of their own:",
     topicsUnlabelled: "Questions without a topic are not counted here.",
+    topicsFullMarks: "In submissions the teacher scored 100%, every answer counts as correct.",
     topicsCopy: "Copy the list",
     topicsNoName: "No name",
     mistakesTitle: "Work on mistakes",

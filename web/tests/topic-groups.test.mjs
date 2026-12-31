@@ -69,6 +69,51 @@ test("a total set by the teacher keeps the automatic marks, and full marks clear
   assert.deepEqual(data.rest.map(({ percent, unscored }) => [percent, unscored]), [[100, 1]]);
 });
 
+/** The work after the teacher typed only the total. */
+const byTotal = (plain, percentage) => ({ ...plain, percentage, result: { manually_reviewed_by: "t", per_question_scoring: "unscored", per_question: plain.result.per_question.map(row => ({ ...row, score: null, auto_score: row.score })) } });
+
+test("full marks from the teacher that overrule automatic ones are mentioned, also in the copied text", () => {
+  const note = /У работ, которым учитель поставил 100%, все ответы считаются верными\.$/;
+  const data = groups(A, [byTotal(work("Анна", two, [0, 0, 1, 1]), 100)]);
+  assert.deepEqual([data.fullMarks, data.groups, brief(data.rest)], [true, [], [["Дроби", 100, []], ["Углы", 100, []]]]);
+  assert.match(topicText(data, "", dictionaries.ru), note);
+  for (const [scores, percentage] of [[[1, 1, 1, 1], 100], [[0, 0, 1, 1], 90]]) {
+    const other = groups(A, [byTotal(work("Анна", two, scores), percentage)]);
+    assert.equal(other.fullMarks, false, "nothing was overruled");
+    assert.doesNotMatch(topicText(other, "", dictionaries.ru), note);
+  }
+});
+
+test("a topic worth no points is not called ungraded, whether or not its answers are scored", () => {
+  for (const score of [0, null]) {
+    const free = work("Анна", two, [0, 0, score, score]);
+    free.result.per_question.forEach((row, i) => { row.points = i < 2 ? 1 : 0; });
+    const other = work("Борис", [...two, "Числа"], [1, 1, 1, 1, 1]);
+    other.result.per_question.forEach((row, i) => { row.points = [1, 1, 0, 0, 1][i]; });
+    const data = groups(A, [free, other]);
+    assert.deepEqual([brief(data.groups), brief(data.rest)], [[["Дроби", 50, ["Анна"]]], [["Числа", 100, []]]]);
+    assert.doesNotMatch(topicText(data, "", dictionaries.ru), /Углы|не оценены отдельно/);
+  }
+  const nothing = work("Анна", two, [0, 0, 0, 0]);
+  nothing.result.per_question.forEach(row => { row.points = 0; });
+  assert.equal(groups(A, [nothing]), null);
+});
+
+test("a dictation in a work with a total set by the teacher is not judged by its automatic mark", () => {
+  const tags = ["Диктант", "Эссе"];
+  const plain = work("Анна", tags, [0, null]);
+  plain.result.per_question[0].dictation = { mistakes: [] };
+  const reviewed = byTotal(plain, 90);
+  delete reviewed.result.per_question[1].auto_score;
+  const questions = [{ ...question("q1", "Диктант"), type: "dictation" }, { ...question("q2", "Эссе"), type: "essay" }];
+  const data = groups({ "Variant A": { ...variant(), questions } }, [reviewed]);
+  assert.deepEqual(data.groups, []);
+  assert.deepEqual(data.rest.find(topic => topic.name === "Диктант").unscored, 1);
+  assert.equal(data.rest.find(topic => topic.name === "Диктант").percent, null);
+  // Before the teacher's total the dictation still counts.
+  assert.deepEqual(brief(groups({ "Variant A": { ...variant(), questions } }, [plain]).groups), [["Диктант", 0, ["Анна"]]]);
+});
+
 test("points of a summative table weigh the questions, and a task without points adds nothing", () => {
   const weighted = work("Анна", two, [1, 0, 1, 0]);
   weighted.result.per_question.forEach((row, i) => { row.points = [1, 3, 2, 0][i]; });

@@ -75,6 +75,12 @@ test("without groups there is one line, and with one topic or none no block", as
   await openAnalytics(page, [work("Айгерим", [1, 1, 1, 1])]);
   await expect(block(page)).toHaveText("Темы, где меньше половины баллов не набрал никто: Проценты (100%), Сложение дробей (100%), Углы (100%).");
   await expect(block(page).getByRole("button")).toHaveCount(0);
+  // Full marks set by the teacher overrule the automatic marks of the heat map, and the block says so.
+  await page.unrouteAll();
+  const graded = work("Айгерим", [0, 0, 1, 1]);
+  await openAnalytics(page, [{ ...graded, percentage: 100, result: { ...graded.result, manually_reviewed_by: "teacher-1" } }]);
+  await expect(block(page)).toContainText("Сложение дробей (100%)");
+  await expect(block(page)).toContainText("У работ, которым учитель поставил 100%, все ответы считаются верными.");
   for (const tag of ["Дроби", ""]) {
     await page.unrouteAll();
     const same = topics.map(() => tag);
