@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { classReport, reportText } from "../lib/class-report.ts";
 import { dictionaries } from "../lib/i18n/dictionaries/index.ts";
+import { makeVariants } from "../lib/make-variants.ts";
 
 const questions = ["q1", "q2", "q3"].map(id => ({ id, type: "short_answer", question: `Текст ${id}`, correct_answer: "да", explanation: "", skill_tag: "" }));
 const row = (variants = { "Variant A": { questions } }) => ({ title: "Дроби", topic: "Алгебра", grade_level: "5 класс", language: "russian", variants });
@@ -32,6 +33,28 @@ test("the worst questions have the numbers of the class analytics", () => {
   // One blank answer among answers the teacher marked only in the total, and a work of one question.
   assert.deepEqual(classReport(row(), [work(90, [1, 1, 0]), work(90, [1, 1, null]), work(90, [1, 1, null])]).worst, []);
   assert.deepEqual(classReport(row({ "Variant A": { questions: [questions[0]] } }), [work(50, [0.5])]).worst, []);
+});
+
+test("one question of variants made by shuffling takes one place, counted over all answers", () => {
+  const list = ["q1", "q2", "q3", "q4", "q5"].map(id => ({ ...questions[0], id, question: `Слово ${id}` }));
+  const variants = makeVariants({ title: "Т", instructions: "", questions: list });
+  // Scores by the question of variant A; the answers come in the order of the work's own variant.
+  const done = (letter, scores) => {
+    const name = `Variant ${letter}`;
+    return { ...work(50, [], name), result: { per_question: variants[name].questions.map(({ id }) => ({ id, score: scores[id.slice(0, 2)] ?? 1, requires_manual_review: false })) } };
+  };
+  // q1: three zeros in A, full marks in B and in C are 40% of five answers, not the 67% between three variants.
+  const attempts = [done("A", { q1: 0, q3: 0.5 }), done("A", { q1: 0 }), done("A", { q1: 0 }), done("B", { q2: 0.5 }), done("C", { q2: 0 })];
+  const { worst } = classReport(row(variants), attempts);
+  assert.deepEqual(worst.map(item => [item.text, item.percent, item.graded]), [["Слово q1", 40, 5], ["Слово q2", 70, 5], ["Слово q3", 90, 5]]);
+  const place = letter => variants[`Variant ${letter}`].questions.findIndex(({ id }) => id.startsWith("q1")) + 1;
+  // Nobody took variant D, so it is not named.
+  assert.ok(reportText(classReport(row(variants), attempts), row(variants), dictionaries.ru, day => day)
+    .includes(`Вопрос 1 (Вариант A), Вопрос ${place("B")} (Вариант B), Вопрос ${place("C")} (Вариант C). Решили в среднем на 40% (проверено: 5): Слово q1`));
+  // Reworded in one variant, it is another question there.
+  const edited = structuredClone(variants);
+  edited["Variant A"].questions[0].question = "Другой текст";
+  assert.deepEqual(classReport(row(edited), attempts).worst.map(item => [item.text, item.percent, item.graded, item.also.length]), [["Другой текст", 0, 3, 0], ["Слово q2", 70, 5, 2], ["Слово q3", 90, 5, 2]]);
 });
 
 test("the copied text has every number, the right plurals and dates, and no names or formulas", () => {
