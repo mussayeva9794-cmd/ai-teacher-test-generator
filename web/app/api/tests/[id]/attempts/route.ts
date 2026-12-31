@@ -10,6 +10,7 @@ import { isMissingClassSchema } from "@/lib/schema-compat";
 import { isValidVariant, parseSettings } from "@/lib/assessment";
 import { selectShareVariant } from "@/lib/share-variant";
 import { questionVersions } from "@/lib/board-review";
+import { PAGE_SIZE } from "@/lib/submission-counts";
 import { studentProblems } from "@/lib/problem-instances";
 import type { TestVariant } from "@/lib/types";
 
@@ -32,6 +33,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { data: test } = await db.from("web_tests").select("id,variants")
     .eq("id", id).eq("owner_id", actor.id).maybeSingle();
   if (!test) return jsonError("Test not found.", 404);
+  // The counter on the classroom board asks this every few seconds: who submitted by one link, without names or answers.
+  const linkId = request.nextUrl.searchParams.get("link");
+  if (linkId !== null) {
+    const students = new Set<string>();
+    for (let after = ""; ;) {
+      let query = db.from("web_attempts").select("id,student_id").eq("test_id", id).eq("link_id", linkId);
+      if (after) query = query.gt("id", after);
+      const { data, error } = await query.order("id", { ascending: true }).limit(PAGE_SIZE);
+      if (error) return jsonError("Could not load results.", 503);
+      for (const row of data) students.add(row.student_id);
+      if (data.length < PAGE_SIZE) return Response.json({ students: [...students] });
+      after = data[data.length - 1].id;
+    }
+  }
   const { data: pageAttempts, error, count } = await db.from("web_attempts")
     .select("id,link_id,student_id,variant_name,percentage,answers,result,submitted_at", { count: "exact" })
     .eq("test_id", id).order("submitted_at", { ascending: false }).order("id", { ascending: false })

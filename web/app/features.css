@@ -62,6 +62,21 @@
 .qr-code { width: min(52vh, 100%, 460px); aspect-ratio: 1; }
 .qr-code svg { width: 100%; height: 100%; display: block; }
 .qr-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(.8rem, 2vw, 1.05rem); word-break: break-all; margin: 0; }
+.qr-card h2 { overflow-wrap: anywhere; }
+.qr-count { display: grid; gap: 4px; line-height: 1.15; }
+.qr-count b { font-family: Manrope, sans-serif; font-size: clamp(1.9rem, 4.4vw, 5rem); letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.qr-count span { color: var(--good); font-size: clamp(1.3rem, 2.4vw, 2.8rem); font-weight: 700; }
+.qr-count small { font-size: clamp(.9rem, 1.3vw, 1.3rem); }
+/* On a projector the code takes the height of the screen and the text stands beside it. */
+@media (min-width: 900px) and (orientation: landscape) {
+  .qr-card { width: min(1700px, 100%); grid-template: 1fr repeat(4, auto) 1fr / auto minmax(0, 1fr); column-gap: 36px; }
+  .qr-card > * { grid-column: 2; }
+  .qr-card > .eyebrow { align-self: end; }
+  .qr-card > .row { align-self: start; }
+  .qr-card > .qr-code, .qr-card > .error { grid-area: 1 / 1 / -1 / 2; align-self: center; }
+  .qr-card > .qr-code, .qr-overlay:fullscreen .qr-code { width: min(76vh, 45vw); }
+  .qr-card h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+}
 
 /* Board review: one question for the whole class, readable from the back row */
 body:has(.board, .student-preview) { overflow: hidden; }
