@@ -24,24 +24,27 @@ function Sheet({ sheet, className, truncated }: { sheet: ParentSheet; className:
         <tr><th className="paper-title" colSpan={4}>
           {name ? <b>{name}</b> : <span className="sheet-line">{p.name}:<i /></span>}
           <small className="sheet-line">
-            <span>{[className, p.printed(date(new Date())), sheet.numbered && p.number(sheet.number)].filter(Boolean).join(" · ")}</span>
+            <span>{[className, p.printed(date(new Date())).replaceAll(" ", "\u00a0"), sheet.numbered && p.number(sheet.number)].filter(Boolean).join(" · ")}</span>
             <span className="sheet-teacher">{p.teacher}:</span><i />
           </small>
         </th></tr>
         <tr><th scope="col">{p.date}</th><th scope="col">{p.test}</th><th scope="col">{p.score}</th><th scope="col">{p.classAverage}</th></tr>
       </thead>
-      <tbody>{tests.map(test => <tr key={test.id}>
-        <td>{date(test.date)}</td>
-        <th scope="row">{test.title}</th>
-        <td>{score(test)}</td>
-        <td>{test.classAverage === null ? "—" : `${test.classAverage}%`}</td>
-      </tr>)}</tbody>
+      <tbody>
+        {tests.map(test => <tr key={test.id}>
+          <td>{date(test.date)}</td>
+          <th scope="row">{test.title}</th>
+          <td>{score(test)}</td>
+          <td>{test.classAverage === null ? "—" : `${test.classAverage}%`}</td>
+        </tr>)}
+        {/* A row too: below the table it could land on a page of its own, without the name. */}
+        <tr className="sheet-end-row"><td colSpan={4}>
+          <p><b>{average === null ? p.noScores : p.average(average)}</b>{trend && <>. {trend}.</>}</p>
+          {tests.some(test => test.classAverage === null) && <p>{p.fewResults}</p>}
+          {truncated && <p>{c.progressTruncated}</p>}
+          <p className="sheet-line">{p.comment}:<i />{p.signature}:<i className="sheet-sign" /></p>
+        </td></tr>
+      </tbody>
     </table>
-    <div className="sheet-end">
-      <p><b>{average === null ? p.noScores : p.average(average)}</b>{trend && <>. {trend}.</>}</p>
-      {tests.some(test => test.classAverage === null) && <p>{p.fewResults}</p>}
-      {truncated && <p>{c.progressTruncated}</p>}
-      <p className="sheet-line">{p.comment}:<i />{p.signature}:<i className="sheet-sign" /></p>
-    </div>
   </article>;
 }

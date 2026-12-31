@@ -36,6 +36,8 @@ async function openClasses(page: Page, progress: object, { width = 1280, locale 
   await page.getByRole("button", { name: button }).click();
 }
 const sheetsButton = (page: Page) => page.getByRole("button", { name: "Листки для родителей" });
+// The last row of the table holds the average and the signature.
+const testRows = "tbody tr:not(.sheet-end-row)";
 const sheets = (page: Page) => page.locator(".parent-sheet");
 /** The text of each printed page. */
 async function pdfPages(page: Page) {
@@ -52,12 +54,12 @@ test("each student gets a sheet with their own results only", async ({ page }) =
   await expect(page.locator("h1")).toBeHidden();
   await expect(sheets(page)).toHaveCount(4);
   const inkar = sheets(page).nth(0), viktor = sheets(page).nth(1);
-  await expect(inkar.locator(".paper-title")).toHaveText(/^Әбенова Іңкәр7\/А · Дата печати: \d\d\.\d\d\.\d{4}Предмет, учитель:$/);
+  await expect(inkar.locator(".paper-title")).toHaveText(/^Әбенова Іңкәр7\/А · Дата\sпечати:\s\d\d\.\d\d\.\d{4}Предмет, учитель:$/);
   // The evening of 1 September UTC is already the 2nd in Almaty; two results are too few for a class average.
-  await expect(inkar.locator("tbody tr")).toHaveText(["02.09.2026Дроби45%51%", "03.09.2026Проценты80%—"]);
+  await expect(inkar.locator(testRows)).toHaveText(["02.09.2026Дроби45%51%", "03.09.2026Проценты80%—"]);
   await expect(inkar).toContainText("Средний результат: 63%. Последний проверенный результат выше первого: было 45%, стало 80%.");
   await expect(inkar).toContainText("Среднее по классу указано только там, где проверено не меньше трёх работ.");
-  await expect(viktor.locator("tbody tr")).toHaveText(["02.09.2026Дробина проверке51%", "03.09.2026Процентынет работы—"]);
+  await expect(viktor.locator(testRows)).toHaveText(["02.09.2026Дробина проверке51%", "03.09.2026Процентынет работы—"]);
   await expect(viktor).toContainText("Проверенных работ пока нет");
   await expect(sheets(page).nth(2)).toContainText("Последний проверенный результат ниже первого: было 91%, стало 38%.");
   const names = ["Әбенова", "Ким", "Садыкова"];
@@ -98,15 +100,16 @@ test("the whole table and the sheets never print together", async ({ page }) => 
 test("several short sheets share a page, and the name is in the repeating table header", async ({ page }) => {
   await openClasses(page, big(8, 3));
   await sheetsButton(page).click();
-  expect(await pdfPages(page)).toHaveLength(3); // three to a page
+  expect(await pdfPages(page)).toHaveLength(2); // four to a page
   await expect(sheets(page).first()).toHaveCSS("break-inside", "auto"); // paper rules stay on paper
   await page.emulateMedia({ media: "print" });
   await expect(sheets(page).first()).toHaveCSS("break-inside", "avoid");
   await expect(sheets(page).locator("thead").first()).toHaveCSS("display", "table-header-group");
 });
 
-for (const [kind, title, from] of [["one-line", "Тест", 32], ["two-line", "Сложение и вычитание дробей с разными знаменателями: повторение темы и подготовка к СОР", 18]] as const) {
-  test(`no printed page is without the student's name, wherever the table ends: ${kind} titles`, async ({ page }) => {
+const longTitle = "Квадраттық теңдеулер және оларды шешу тәсілдері: бекіту жұмысы";
+for (const [title, from, to, onPages] of [["Тест", 33, 40, [1, 2]], ["Тест", 70, 78, [2, 3]], [longTitle, 18, 26, [1, 2]], [longTitle, 42, 47, [2, 3]]] as const) {
+  test(`no printed page is without the student's name: ${from}-${to} tests, title of ${title.length} letters`, async ({ page }) => {
     let tests = 0;
     const data = () => {
       const progress = big(1, tests);
@@ -117,17 +120,17 @@ for (const [kind, title, from] of [["one-line", "Тест", 32], ["two-line", "�
     await openClasses(page, data());
     await page.route("**/api/classes/c1/progress", route => route.fulfill({ json: data() }));
     const lengths = new Set<number>();
-    for (; tests < from + 9; tests += 1) {
+    for (; tests <= to; tests += 1) {
       await page.getByRole("button", { name: "Скрыть успеваемость" }).click();
       await page.getByRole("button", { name: "Успеваемость", exact: true }).click();
       await sheetsButton(page).click();
-      await expect(sheets(page).locator("tbody tr")).toHaveCount(tests);
+      await expect(sheets(page).locator(testRows)).toHaveCount(tests);
       const pages = await pdfPages(page);
       lengths.add(pages.length);
       for (const [i, text] of pages.entries()) expect(text, `${tests} tests, page ${i + 1}`).toContain("Ученик 1");
       expect(pages.at(-1)).toContain("Комментарий учителя");
     }
-    expect([...lengths]).toEqual([1, 2]); // the range goes over the end of the page
+    expect([...lengths]).toEqual(onPages); // the range goes over the end of the page
   });
 }
 
@@ -160,6 +163,6 @@ for (const [locale, button, title, missed] of [["ru", "Успеваемость"
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.getByRole("button", { name: title }).click();
     await page.emulateMedia({ media: "print" });
-    await expect(sheets(page).nth(1).locator("tbody tr").nth(1)).toContainText(missed);
+    await expect(sheets(page).nth(1).locator(testRows).nth(1)).toContainText(missed);
   });
 }
