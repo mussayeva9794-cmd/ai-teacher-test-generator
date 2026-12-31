@@ -23,6 +23,7 @@ const { PATCH } = await import("../app/api/tests/[id]/route.ts");
 const { POST: replaceQuestion } = await import("../app/api/tests/[id]/regenerate/route.ts");
 const { answerReview, grade, personalizedVariant, studentVariant } = await import("../lib/assessment.ts");
 const { MAX_PASTE_LENGTH, parsePastedQuestions } = await import("../lib/paste-questions.ts");
+const { dictionaries } = await import("../lib/i18n/dictionaries/index.ts");
 const { testLanguage } = await import("../lib/i18n/config.ts");
 const { sourceTests } = await import("../lib/take-questions.ts");
 const { wordFile } = await import("../lib/word-file.ts");
@@ -145,4 +146,11 @@ test("at most 50 questions are taken and long titles and grades are cut", async 
 
 test("a new test starts in the language of the interface", () => {
   assert.deepEqual(["ru", "kk", "en"].map(testLanguage), ["russian", "kazakh", "english"]);
+});
+
+test("the Russian question before creating a test agrees with its numbers", () => {
+  const { confirmSkipped } = dictionaries.ru.own;
+  for (const [n, fragments, fit] of [[1, "1 фрагмент", "1 не поместится"], [2, "2 фрагмента", "2 не поместятся"], [5, "5 фрагментов", "5 не поместятся"], [21, "21 фрагмент", "21 не поместится"]]) {
+    assert.equal(confirmSkipped(n, n), `Не распознано: ${fragments}. В тест войдут только первые 50 вопросов, ещё ${fit}. Создать тест?`);
+  }
 });
