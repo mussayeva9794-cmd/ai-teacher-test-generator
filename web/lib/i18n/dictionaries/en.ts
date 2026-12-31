@@ -518,7 +518,7 @@ export const en: Dictionary = {
     boardDone: "No more questions",
     boardLeave: "Back to the test",
     boardAgain: "Start again",
-    boardSkipped: (numbers: string, many: boolean) => `${many ? "Questions" : "Question"} ${numbers} will not be on the board: dictations, essays and unfinished questions are left out.`,
+    boardSkipped: (numbers: string, many: boolean) => `${many ? "Questions" : "Question"} ${numbers} will not be on the board: dictations, essays and questions with empty fields or mistakes are left out.`,
     mistakesTitle: "Work on mistakes",
     mistakesCreate: "Create a test to work on mistakes",
     mistakesLead: (pooled: boolean) => `${pooled ? "Questions that not everyone solved, from all variants, go into one shared variant" : "Takes the questions that not everyone solved"}, hardest first.`,

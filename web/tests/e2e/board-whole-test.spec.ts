@@ -136,6 +136,49 @@ test("the board shows unsaved edits of the open variant; Back and Escape keep th
   expect(seen).toEqual({ writes: [], errors: [] });
 });
 
+test("after a mouse click Space shows the answer, after a key press it presses the same button", async ({ page }) => {
+  await openTest(page, { "Variant A": wrap([choice, many, short]) });
+  await opener(page).click();
+  const board = onBoard(page), next = board.getByRole("button", { name: "Далее" });
+  await next.click();
+  await expect(board).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(board.getByText("2 из 3")).toBeVisible();
+  await expect(board.locator(".board-right")).toHaveCount(2);
+  await board.getByRole("button", { name: "Назад" }).click();
+  await page.keyboard.press("Space");
+  await expect(board.getByText("1 из 3")).toBeVisible();
+  await expect(board.locator(".board-right")).toHaveCount(1);
+  await next.focus();
+  await page.keyboard.press("Enter");
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(board.getByText("3 из 3")).toBeVisible();
+});
+
+test("neither a reload nor Forward opens the board over another variant", async ({ page }) => {
+  await openTest(page, { "Variant A": wrap([essay]), "Variant B": wrap([short]) });
+  const variant = (letter: string) => page.getByRole("button", { name: `Вариант ${letter}` });
+  await variant("B").click();
+  await opener(page).click();
+  await expect(onBoard(page)).toBeVisible();
+  await page.reload();
+  await variant("B").click();
+  await expect(opener(page)).toBeEnabled();
+  await expect(onBoard(page)).toHaveCount(0);
+
+  // The entry left by the reload does not get in the way of the next opening.
+  await opener(page).click();
+  await expect(onBoard(page)).toBeVisible();
+  await page.goBack();
+  await expect(onBoard(page)).toHaveCount(0);
+  await variant("A").click();
+  await page.goForward();
+  await variant("B").click();
+  await expect(opener(page)).toBeEnabled();
+  await expect(onBoard(page)).toHaveCount(0);
+});
+
 test("without suitable questions there is nothing to run", async ({ page }) => {
   const seen = await openTest(page, { "Variant A": wrap([essay]), "Variant B": wrap([{ ...short, correct_answer: "" }]) });
   await expect(page.getByRole("button", { name: "Посмотреть как ученик" })).toBeVisible();

@@ -76,7 +76,8 @@ export function BoardReview({ t, variant, opener, onClose, ...given }: Props) {
         <div className="board-done"><button type="button" className="btn primary" onClick={onClose}>{p.boardLeave}</button><button type="button" className="btn" onClick={() => { setIndex(0); setOpened([]); }}>{p.boardAgain}</button></div>
       </>}
     </div>
-    <div className="board-bar board-nav">
+    {/* After a click, unlike a key press, Space must show the answer and not press the same button again. */}
+    <div className="board-bar board-nav" onClick={event => { if (whole && event.detail > 0) dialog.current?.focus(); }}>
       <button type="button" className="btn" disabled={index === 0} onClick={() => go(index - 1)}>{t.common.back}</button>
       {item && <button type="button" className="btn primary" onClick={toggle}>{shown ? t.student.reviewHide : t.student.reviewShow}</button>}
       <button type="button" className="btn" disabled={index === last} onClick={() => go(index + 1)}>{t.common.next}</button>
