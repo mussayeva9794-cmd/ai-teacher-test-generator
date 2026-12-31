@@ -813,6 +813,22 @@ export const en: Dictionary = {
     enterAnswer: "Enter an answer.",
     taskFailed: "Could not get the problem. Try again.",
   },
+  paste: {
+    open: "Paste ready questions",
+    lead: "Paste questions from Word, each with a number or after a blank line. Put each answer option on its own line. Mark the correct one with * or + before the letter, or with a line “Answer: B” below the options. Add questions with a list inside by hand.",
+    example: "1. What is the capital of Kazakhstan?\nA) Almaty\n*B) Astana\nC) Shymkent\n\n2. Which numbers are even?\nA) 2\nB) 3\nC) 4\nAnswer: A, C",
+    field: "Text with questions",
+    found: (n: number, skipped: number) => `${n} ${s(n, "question", "questions")} recognised.${skipped ? ` ${skipped} ${s(skipped, "fragment", "fragments")} not recognised: please fix the text.` : ""}`,
+    add: (n: number) => n ? `Add ${n} ${s(n, "question", "questions")}` : "Add questions",
+    added: (n: number, variant: string, left: number) => `${variant}: ${n} ${s(n, "question", "questions")} added. Check and save the test.${left ? " The text that was not recognised is still in the paste field." : ""}`,
+    reasons: {
+      few_options: "At least two answer options are needed, each on its own line with a letter and no blank lines between them: A), B), C). If this is a heading, you can leave it out.",
+      layout: "The option letters are out of order or styled differently, or several options share one line. An initial in a name can also look like an option letter: write the full name instead.",
+      extra_line: "There is an extra line before the question or after its options: a heading, an explanation, the rest of an option, a list, a question without options or a blank line between options. Remove it; separate questions without numbers with a blank line.",
+      answer_unclear: "It is unclear which answer is correct. Put * before the letter, for example *B), or write “Answer: B” or “Answer: A, C” on its own line right below the options. The signs * and + inside an option and a shared key such as “Answers: …” are not read.",
+      over_limit: "Over the limit: at most 6 answer options in a question and 50 questions in a variant.",
+    },
+  },
   written: {
     openFromCreate: "Dictation or essay without AI",
     eyebrow: "Written work",
