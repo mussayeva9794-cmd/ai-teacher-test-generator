@@ -79,7 +79,7 @@
 }
 
 /* Board review: one question for the whole class, readable from the back row */
-body:has(.board, .student-preview) { overflow: hidden; }
+body:has(.board, .student-preview, .slips) { overflow: hidden; }
 .student-preview { display: block; padding: 0 0 48px; background: var(--paper); overflow-wrap: anywhere; outline: none; }
 /* Room to scroll the last formula field above the on-screen formula keyboard. */
 body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
@@ -328,6 +328,29 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 /* Results summary for the teacher's report */
 .class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
 .class-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
+
+/* Result slips: on paper only the slips are left, black on white, with a thin line to cut along. */
+.slips { display: block; padding: 0 0 48px; background: var(--paper); overflow-wrap: anywhere; outline: none; }
+.slips-body { width: min(820px, 100% - 32px); margin: 20px auto; }
+.slips-body > .no-print { margin-bottom: 20px; }
+.slips .notice { margin: 0; }
+.slip { padding: 18px 20px; border-bottom: 1px dashed #777; background: #fff; color: #111; font-size: .95rem; line-height: 1.45; }
+.slip:last-child { border-bottom: 0; }
+.slip h2, .slip h3 { margin: 0; font-size: 1.15rem; letter-spacing: 0; }
+.slip h3 { margin-top: 8px; font-size: 1em; }
+.slip p { margin: 3px 0 0; }
+.slip ul { margin: 0; padding-left: 1.2em; }
+.slip li { margin-top: 5px; }
+.slip li p { overflow-x: auto; overflow-y: hidden; }
+@media print {
+  body:has(.slips) { overflow: visible; }
+  body:has(.slips) > :not(.slips) { display: none !important; }
+  .slips { position: static; padding: 0; background: none; overflow: visible; }
+  .slips-body { width: auto; margin: 0; }
+  .slip { padding: 4mm 0; font-size: 10pt; line-height: 1.35; break-inside: avoid; }
+  .slip li { break-inside: avoid; }
+  .slip li p { overflow: visible; }
+}
 
 /* Result of the last action on the test page: inside the sticky save bar, or sticky by itself on the other tabs. */
 .page-notice { position: sticky; top: 10px; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 16px; padding: 8px; border-radius: 20px; background: var(--glass-solid); box-shadow: var(--glass-shadow); overflow-wrap: anywhere; }

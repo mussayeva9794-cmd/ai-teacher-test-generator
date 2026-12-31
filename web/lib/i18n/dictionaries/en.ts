@@ -674,6 +674,22 @@ export const en: Dictionary = {
     worstNote: "This also counts answers already graded in submissions still awaiting the teacher.",
     copied: "Summary copied.",
   },
+  resultSlips: {
+    title: "Result slips for students",
+    lead: "For each student: the result, the questions with mistakes and the topics to revise. Print the slips and cut them apart.",
+    withAnswers: "Print the correct answers",
+    answersNote: "The slips contain the correct answers: hand them out once everyone has finished the test.",
+    pending: (n: number) => `Submissions still awaiting your review: ${n}. Their slips say so.`,
+    // The lines below are read by students and parents, in the language of the test.
+    points: (earned: number, max: number) => `Points: ${earned} out of ${max}`,
+    notFinal: "Not final: the teacher has not checked every answer yet",
+    allRight: "No mistakes. Excellent work!",
+    mistakes: "Questions to go over",
+    more: "Other questions to go over",
+    waiting: "Not checked by the teacher yet",
+    inTotal: "Counted by the teacher in the overall result",
+    topics: "Topics to revise",
+  },
   shareMessage: {
     open: "Message for students",
     field: "Message text",
