@@ -9,6 +9,7 @@ import { spreadsheetSafeText } from "@/lib/csv-export";
 import { isMissingClassSchema } from "@/lib/schema-compat";
 import { isValidVariant, parseSettings } from "@/lib/assessment";
 import { selectShareVariant } from "@/lib/share-variant";
+import { questionVersions } from "@/lib/board-review";
 import { studentProblems } from "@/lib/problem-instances";
 import type { TestVariant } from "@/lib/types";
 
@@ -87,10 +88,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const variants = (test.variants ?? {}) as Record<string, TestVariant>;
   const hasProblems = Object.values(variants).some((variant) => variant?.questions?.some((question) => question.type === "problem"));
   const numberLinks = new Map<string, { token: string; settings: unknown; variant_snapshot: unknown }>();
-  if (hasProblems && attempts.length) {
+  // For the class analytics: tells which questions were edited after the link was made.
+  const versions = new Map<string, Record<string, string>>();
+  if ((hasProblems || exportAll) && attempts.length) {
     const { data: numbered, error: numberedError } = await db.from("web_share_links").select("id,token,settings,variant_snapshot").eq("test_id", id);
-    if (numberedError) return jsonError("Could not load results.", 503);
-    for (const link of numbered || []) numberLinks.set(link.id as string, link);
+    if (numberedError && hasProblems) return jsonError("Could not load results.", 503);
+    for (const link of numbered || []) {
+      numberLinks.set(link.id as string, link);
+      if (exportAll && isValidVariant(link.variant_snapshot)) versions.set(link.id as string, questionVersions(link.variant_snapshot.questions));
+    }
   }
   const problemsOf = (row: { link_id: string; student_id: string; variant_name: string }) => {
     const link = numberLinks.get(row.link_id);
@@ -108,6 +114,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         away_seconds: signals.away_seconds, question_seconds: signals.question_seconds,
       } : null,
       problems: problemsOf(row),
+      versions: versions.get(row.link_id),
       student_name: identity.name,
       student_email: identity.email,
       // Keep the display name intact; exports use this spreadsheet-safe form.

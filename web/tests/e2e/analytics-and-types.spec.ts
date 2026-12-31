@@ -69,6 +69,11 @@ const questions = [
   { id: "q2", type: "short_answer", question: "Столица Казахстана?", correct_answer: "Астана", explanation: "", skill_tag: "" },
 ];
 const variant = { title: "Повторение", instructions: "", questions };
+const lists = { ...variant, questions: [
+  { ...questions[0], id: "s", type: "multiple_select", options: Array.from({ length: 24 }, (_, i) => `${i + 1}`), correct_answers: ["18", "22"] },
+  { ...questions[1], id: "m", type: "matching", pairs: [{ left: "кот", right: "мяу" }, { left: "пёс", right: "гав" }] },
+  { ...questions[1], id: "o", type: "ordering", items: ["один", "два", "три"] },
+] };
 const attempt = (id: string, name: string, answers: Record<string, unknown>, scores: [string, number, boolean?][], percentage: number | null) => ({
   id, link_id: "l1", student_id: id, student_name: name, student_email: `${id}@school.kz`, variant_name: "Variant A", percentage, answers, submitted_at: "2026-10-26T09:00:00Z",
   result: { requires_manual_review: percentage === null, per_question: scores.map(([qid, score, review]) => ({ id: qid, skill_tag: "", score, requires_manual_review: Boolean(review) })) },
@@ -78,6 +83,7 @@ const attempts = [
   attempt("a1", "Айгерим", { q1: "4", q2: "Астана" }, [["q1", 1], ["q2", 1]], 100),
   attempt("a2", "Болат", { q1: "3", q2: "Алматы" }, [["q1", 0], ["q2", 0]], 0),
   attempt("a3", "Дана", { q1: "3", q2: "город Астана" }, [["q1", 0], ["q2", 0, true]], null),
+  { ...attempt("b1", "Ерлан", {}, [["s", 0], ["m", 0], ["o", 0]], 0), variant_name: "Variant B" },
 ];
 
 async function openResults(page: Page) {
@@ -86,7 +92,7 @@ async function openResults(page: Page) {
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
   await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: {
     id: TEST_ID, owner_id: teacher.id, title: "Повторение", topic: "Повторение", language: "russian", grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z",
-    variants: { "Variant A": variant, "Variant B": variant, "Variant C": variant, "Variant D": variant },
+    variants: { "Variant A": variant, "Variant B": lists, "Variant C": variant, "Variant D": variant },
   } } }));
   await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [] } }));
   await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
@@ -119,6 +125,67 @@ test("class analytics shows the heat map and the hardest question first", async 
   await expect(first.getByText("Вопрос 1")).toBeVisible();
   await expect(first.getByText("Трудный — стоит повторить тему")).toBeVisible();
   await expect(first.getByText("«3» × 2")).toBeVisible();
+});
+
+test("the teacher goes through the hardest questions on the board without student names", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await openResults(page);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  const opener = page.getByRole("button", { name: "Разобрать на доске" });
+  await opener.click();
+  const board = page.getByRole("dialog", { name: "Разобрать на доске" });
+  await expect(board).toBeFocused();
+  await expect(board.getByRole("heading", { name: "2 + 2?" })).toBeVisible();
+  await expect(board.getByText("Решили в среднем на 33% (проверено: 3)")).toBeVisible();
+  await expect(board.getByRole("button", { name: "Назад" })).toBeDisabled();
+  await expect(board.getByText("Правильный ответ")).toHaveCount(0);
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.getByRole("listitem").filter({ hasText: "Правильный ответ" })).toContainText("4");
+  await board.getByRole("button", { name: "Далее" }).click();
+  await expect(board.getByRole("button", { name: "Далее" })).toBeDisabled();
+  // One answer still waits for the teacher, so no percentage is claimed.
+  await expect(board.getByText("Процент не показан: не все ответы")).toBeVisible();
+  await expect(board.getByText(/%|Астана/)).toHaveCount(0);
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.getByText("Астана", { exact: true })).toBeVisible();
+  await expect(board).not.toContainText(/Айгерим|Болат|Дана|Алматы|город|school\.kz/);
+  await page.keyboard.press("ArrowLeft");
+  await expect(board.getByText("1 / 2")).toBeVisible();
+  await expect(board.getByText("Правильный ответ")).toHaveCount(0);
+  for (let i = 0; i < 6; i += 1) { await page.keyboard.press("Tab"); await expect(board.locator("button:focus")).toHaveCount(1); }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Escape");
+  await expect(board).toHaveCount(0);
+  await expect(opener).toBeFocused();
+});
+
+test("the board shows every right answer and follows a presentation clicker", async ({ page }) => {
+  await openResults(page);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Вариант B" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog");
+  const right = board.locator(".board-right");
+  const show = board.getByRole("button", { name: "Показать ответ" });
+  await show.click();
+  await expect(right).toHaveText([/^18/, /^22/]);
+  for (const option of await right.all()) await expect(option).toBeInViewport({ ratio: 1 });
+  // The first PageDown only scrolls down the long question.
+  await page.keyboard.press("PageDown");
+  await expect.poll(() => board.evaluate(screen => screen.scrollTop + screen.clientHeight - screen.scrollHeight)).toBeGreaterThan(-1);
+  await expect(board.getByText("1 / 3")).toBeVisible();
+  await page.keyboard.press("PageDown");
+  await expect(board.getByText("2 / 3")).toBeVisible();
+  await show.click();
+  await expect(right).toHaveText(["кот — мяу", "пёс — гав"]);
+  await page.keyboard.press("PageDown");
+  await expect(board.getByText("3 / 3")).toBeVisible();
+  await expect(right).toHaveCount(0);
+  await show.click();
+  await expect(right).toHaveText(["один", "два", "три"]);
+  await page.keyboard.press("PageUp");
+  await expect(board.getByText("2 / 3")).toBeVisible();
 });
 
 test("AI suggestions are shown for checking and only saved by the teacher", async ({ page }) => {

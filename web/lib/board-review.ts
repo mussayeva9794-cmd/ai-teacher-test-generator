@@ -1,0 +1,51 @@
+import type { AnalyticsAttempt, HeatCell, HeatRow, VariantAnalytics } from "./analytics";
+import { instantiateProblem, seededRandom } from "./problem";
+import { questionProblem } from "./question-validation";
+import { questionScore } from "./scoring";
+import type { Question } from "./types";
+
+// percent: null when some answers have no score of their own or were given to another version of the question (changed).
+export type BoardItem = { number: number; graded: number; percent: number | null; changed: boolean; question: Question; example: boolean };
+
+// Everything students see or are graded by. JSON keeps this order at every level, whatever order the database returns.
+const VERSION_FIELDS = ["type", "question", "options", "pairs", "left", "right", "items", "correct_answer", "correct_answers", "formula", "variables",
+  "name", "min", "max", "step", "unit", "tolerance", "answer_kind", "dictation_mode", "grade_norms", "five", "four", "three", "spelling", "punctuation", "total"];
+
+/** A short fingerprint of each question by its id: it differs once the question or its key is edited. */
+export const questionVersions = (questions: Question[]): Record<string, string> => Object.fromEntries(questions.map((question) =>
+  [question.id, Math.floor(seededRandom(JSON.stringify(question, VERSION_FIELDS))() * 2 ** 32).toString(36)]));
+
+/** All but the questions everyone solved, hardest first, those without a percentage last; no essays, whose key is the teacher's private notes. */
+export function boardItems({ questions: stats, rows }: VariantAnalytics, questions: Question[], attempts: AnalyticsAttempt[]): BoardItem[] {
+  const works = new Map(attempts.map((attempt) => [attempt.id, attempt]));
+  const ids = stats.map((stat) => stat.id);
+  const versions = questionVersions(questions);
+  return stats.flatMap(({ id, number, graded, average }, column) => {
+    const question = questions.find((item) => item.id === id);
+    if (!question || question.type === "essay" || questionProblem(question)) return [];
+    const taken = rows.filter((row) => row.cells[column] !== "absent");
+    const unscored = taken.filter((row) => row.cells[column] === null);
+    const fits = taken.every((row) => fitsKey(question, works.get(row.attemptId)!, row.cells[column]));
+    if ((average ?? 1) >= 1 && fits && unscored.every((row) => accepted(row, works.get(row.attemptId)!, ids, id))) return [];
+    const changed = !fits || taken.some((row) => (works.get(row.attemptId)!.versions?.[id] ?? versions[id]) !== versions[id]);
+    return [{
+      number, graded, changed, question: instantiateProblem(question, `board:${id}`), example: question.type === "problem" && Boolean(question.variables?.length),
+      // 100% would say that nobody was wrong.
+      percent: changed || unscored.length ? null : Math.min(Math.round(average! * 100), 99),
+    }];
+  }).sort((a, b) => (a.percent ?? 100) - (b.percent ?? 100));
+}
+
+/** Whether today's key gives the answer its score. Not known for problems, whose numbers differ, and dictations, where the teacher forgives mistakes. */
+const fitsKey = (question: Question, { answers }: AnalyticsAttempt, cell: HeatCell) => typeof cell !== "number" ||
+  question.type === "problem" || question.type === "dictation" || Math.abs(questionScore(question, answers?.[question.id]) - cell) < 1e-9;
+
+/** A review stores only the total: it accepts an unscored answer when it is as high as full marks for all of those would make it, give or take rounding. */
+function accepted({ cells, total }: HeatRow, { result }: AnalyticsAttempt, ids: string[], id: string): boolean {
+  const points = (share: (cell: HeatCell, of: string) => number) =>
+    (result?.per_question ?? []).reduce((sum, row) => sum + (row.points ?? 1) * share(cells[ids.indexOf(row.id)], row.id), 0);
+  const possible = points(() => 1);
+  // An answer worth nothing, or less than the rounding, leaves no trace in the total.
+  const own = points((_, of) => of === id ? 1 : 0) / possible;
+  return total !== null && own > 0 && total >= points((cell) => typeof cell === "number" ? cell : 1) / possible - Math.min(0.005, own / 2);
+}
