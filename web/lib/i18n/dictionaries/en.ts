@@ -677,6 +677,8 @@ export const en: Dictionary = {
     variants: "Variants",
     answerKey: "Add an answer sheet for the teacher",
     print: "Print / PDF",
+    word: "Download for Word",
+    wordFailed: "Could not create the Word file. Check your connection and try again.",
     back: "Back to the test",
     name: "Full name",
     className: "Class",
