@@ -665,6 +665,8 @@ export const kk: Dictionary = {
     variants: "Нұсқалар",
     answerKey: "Мұғалімге арналған жауап парағын қосу",
     print: "Басып шығару / PDF",
+    word: "Word үшін жүктеу",
+    wordFailed: "Word файлын жасау мүмкін болмады. Интернетті тексеріп, қайталап көріңіз.",
     back: "Тестке оралу",
     name: "Тегі, аты",
     className: "Сынып",
