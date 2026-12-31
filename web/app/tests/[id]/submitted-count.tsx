@@ -25,26 +25,33 @@ export function SubmittedCount({ testId, link }: { testId: string; link: Counted
     const stop = () => { window.clearTimeout(timer); request?.abort(); request = null; };
     const poll = async () => {
       const current = request = new AbortController(), { signal } = current;
-      const limit = window.setTimeout(() => current.abort(), 20_000);
+      let limit = window.setTimeout(() => current.abort(), 20_000);
       try {
         const { students } = await api<{ students: string[] }>(`/api/tests/${testId}/attempts?submitters=true${link.class_id ? "" : `&link=${link.id}`}`, { signal });
         const submitted = students.sort().join();
+        const show = () => setCount(liveCount(students, members, [...listed, ...found], link.settings?.allowed_students));
         // The class list is read again only with new submissions: students join it, or are tied to it, during the lesson.
-        if (link.class_id && submitted !== listedFor) {
+        const changed = Boolean(link.class_id) && submitted !== listedFor;
+        if (changed) {
           const { classes } = await api<{ classes: ClassRow[] }>("/api/classes", { signal });
           members = classes.find(row => row.id === link.class_id)?.web_class_members ?? [];
           listed = classes.flatMap(row => row.web_class_members);
-          // Someone on no list may have come by an open link: their email, asked for once, tells whether they are in the class.
-          const known = new Set([...listed, ...found].map(account => account.student_id));
-          if (members.some(member => !member.student_id) && students.some(student => !known.has(student))) {
-            const { attempts } = await api<{ attempts: SubmittedAttempt[] }>(`/api/tests/${testId}/attempts?all=true`, { signal });
-            found = attempts.map(attempt => ({ student_id: attempt.student_id, email: emailOf(attempt) }));
-          }
         }
         if (request !== current) return;
         listedFor = submitted;
         failed = 0;
-        setCount(liveCount(students, members, [...listed, ...found], link.settings?.allowed_students));
+        setFailures(0);
+        show();
+        // Someone on no list may have come by an open link: their email tells whether they are in the class. The known
+        // number is already shown, so a slow or failed lookup is dropped until somebody else submits.
+        const known = new Set([...listed, ...found].map(account => account.student_id));
+        if (changed && members?.some(member => !member.student_id) && students.some(student => !known.has(student))) {
+          window.clearTimeout(limit);
+          limit = window.setTimeout(() => current.abort(), 8_000);
+          const all = await api<{ attempts: SubmittedAttempt[] }>(`/api/tests/${testId}/attempts?all=true`, { signal }).catch(() => null);
+          if (request !== current) { listedFor = null; return; } // hidden meanwhile: asked again when seen
+          if (all) { found = all.attempts.map(attempt => ({ student_id: attempt.student_id, email: emailOf(attempt) })); show(); }
+        }
       } catch {
         if (request !== current) return; // closed or hidden meanwhile
         failed += 1;

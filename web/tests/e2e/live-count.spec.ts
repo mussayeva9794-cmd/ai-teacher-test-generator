@@ -12,7 +12,7 @@ const longTitle = "Суммативное оценивание за раздел
 
 type State = {
   /** Students who submitted by the link on the screen, and by the test's other links. */
-  students: string[]; others?: string[]; unbound?: string[]; fullLoads?: number; members: number; title?: string; locale?: string; link?: object;
+  students: string[]; others?: string[]; unbound?: string[]; fullLoads?: number; lookup?: "fails" | "hangs"; members: number; title?: string; locale?: string; link?: object;
   status?: number; offline?: boolean; hold?: Promise<void>; polls: string[]; classCalls: number;
 };
 const make = (changes: Partial<State>): State => ({ students: [], members: 25, polls: [], classCalls: 0, ...changes });
@@ -41,6 +41,8 @@ async function openBoard(page: Page, state: State) {
     const link = query.get("link"), all = [...state.students, ...state.others ?? []];
     if (query.get("all")) {
       state.fullLoads = (state.fullLoads ?? 0) + 1;
+      if (state.lookup === "hangs") return;
+      if (state.lookup) return route.fulfill({ status: 503, json: { error: "down" } });
       return route.fulfill({ json: { attempts: all.map(id => ({ id: `a-${id}`, link_id: LINK, student_id: id, student_name: `Фамилия-${id}`, student_email: `${id}@school.kz` })) } });
     }
     if (query.get("submitters") !== "true") return route.fulfill({ json: { attempts: [], summary: { count: 0, graded_count: 0, pending_review: 0, average: 0 }, page: 0, page_size: 50, total_pages: 0, has_more: false } });
@@ -194,6 +196,42 @@ test("a student not tied to the class yet is recognised by email, looked up once
   await nextPoll(page, state);
   await expect(counter(page).locator("b")).toHaveText("Сдали: 4 из 4");
   expect(state.fullLoads).toBe(1);
+});
+
+for (const lookup of ["fails", "hangs"] as const) {
+  test(`the count goes on when the lookup of emails ${lookup}`, async ({ page }) => {
+    const state = make({ students: first(2), others: ["s24", "stranger"], unbound: ["s24", "s25"], lookup });
+    await openBoard(page, state);
+    await expect(counter(page)).toHaveText("Сдали: 2 из 25");
+    await expect.poll(() => state.fullLoads).toBe(1);
+    // The same students: neither the lookup nor the class list is asked for again.
+    const classCalls = state.classCalls;
+    for (let i = 0; i < 3; i++) await nextPoll(page, state);
+    expect([state.fullLoads, state.classCalls]).toEqual([1, classCalls]);
+    state.students = first(21);
+    await nextPoll(page, state);
+    await expect(counter(page)).toHaveText("Сдали: 21 из 25"); // the whole text: no note either
+    await expect.poll(() => state.fullLoads).toBe(2);
+    for (let i = 0; i < 3; i++) await nextPoll(page, state);
+    await expect(counter(page)).toHaveText("Сдали: 21 из 25");
+    expect(state.fullLoads).toBe(2);
+    // It works again at the next submission and adds the student who came by the open link.
+    state.lookup = undefined;
+    state.students = first(22);
+    await nextPoll(page, state);
+    await expect(counter(page)).toHaveText("Сдали: 23 из 25");
+    expect(state.fullLoads).toBe(3);
+  });
+}
+
+test("a lookup of emails cut short by hiding the screen is made when it is seen again", async ({ page }) => {
+  const state = make({ students: first(2), others: ["s24"], unbound: ["s24", "s25"], lookup: "hangs" });
+  await openBoard(page, state);
+  await expect.poll(() => state.fullLoads).toBe(1);
+  await setHidden(page, true);
+  state.lookup = undefined;
+  await setHidden(page, false);
+  await expect(counter(page)).toHaveText("Сдали: 3 из 25");
 });
 
 test("a phone on its side scrolls to the whole code under a long title", async ({ page }) => {
