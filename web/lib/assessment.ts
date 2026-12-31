@@ -168,7 +168,7 @@ export function answerReview(variant: TestVariant, answers: Record<string, unkno
       score,
       // The teacher already set the total by hand; this answer was part of it.
       checked: score === null && reviewed,
-      ...(question.options || question.pairs || question.items ? {} : { typed: true as const }),
+      ...(question.options?.length || question.pairs?.length || question.items?.length ? {} : { typed: true as const }),
       ...(dictation ? { dictation } : {}),
     };
   });

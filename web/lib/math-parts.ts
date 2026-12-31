@@ -11,9 +11,13 @@ function isMoney(before: string, body: string, after: string): boolean {
   const rest = /^\s?\d+(?:[.,\s]\d+)*[kKMкК]?(?![\d\p{L}])(.*[\s\-–—/(,;:+])$/u.exec(body)?.[1];
   if (rest && (/^\s?\d/.test(after) || /^[\p{L}\\].*\$/u.test(after)) && (WORDS.test(rest) || /^[\s\-–—/(,;:+=<>_]+$/.test(rest))) return true;
   // "5$ or 10$", "5 $, 10 $", "5$ and $x$": words or separators from one price to the next.
-  if (/\d$/.test(before) && /^\s*[\-–—/(,;:+<>=].*\d\s?$/.test(body)) return true;
+  if (/\d$/.test(before) && /^\s*[\-–—/(,;:+<>=].*\d\s?$/.test(body) && !/^\(.*\)/.test(body) && (WORDS.test(body) || !/\p{L}/u.test(body))) return true;
+  // "$10 × 3 = $30", "P = $5, Q = $10": a price, then a sign right before the next one; $2x = $ and $2 x = $ are not prices.
+  if (/^\d/.test(after) && /^\s?\d+(?:[.,\s]\d+)*[kKMкК]?(?![\d\p{L}]|\s?[A-Za-z](?!\p{L})).*[=+\-×÷·→,;:|&≈…]\s*(?:[A-Za-z]\s*=\s*)?$/u.test(body)) return true;
   if (!/(?:\d\s?|_)$/.test(before)) return false;
-  return /^\s*[,;]\s*(?:\p{L}{2,}\s+)*\d[\d\s.,]*$/u.test(body) || /^[,;]?\s+(?!(?:sin|cos|tan|cot|tg|ctg|log|lg|ln|min|max)\s)(?:\p{L}{2,}|\p{Script=Cyrillic})\s(?:.*\d\s?)?$/u.test(body);
+  if (/^\s*[,;]\s*(?:\p{L}{2,}\s+)*\d[\d\s.,]*$/u.test(body)) return true;
+  // Without a second price ("5$ and $x$") the next sign must open something: "2$ см $" is a formula.
+  return /^[,;]?\s+(?!(?:sin|cos|tan|cot|tg|ctg|log|lg|ln|min|max)\s)(?:\p{L}{2,}|\p{Script=Cyrillic})\s(?:.*\d\s?)?$/u.test(body) && (/\d\s?$/.test(body) || /^[\p{L}\d\\_]/u.test(after));
 }
 
 /** The text split so that every second part is the LaTeX of a $...$ formula. */
@@ -47,9 +51,11 @@ const COMMANDS: Record<string, string> = {
   ...Object.fromEntries("sin cos tan cot arcsin arccos arctan ln log lg min max".split(" ").map(name => [name, name])),
 };
 const POWERS = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻ⁿ°";
-const NAME = /(?:sin|cos|tan|cot|ln|log|lg|min|max)$/;
+const NAME = /(?:sin|cos|tan|cot|tg|ln|log|lg|min|max)$/;
 // A function name with its index or power, whose argument comes next.
-const NAME_END = /(?:sin|cos|tan|cot|ln|log|lg)(?:\^\S+|_\S+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻₀₁₂₃₄₅₆₇₈₉]*)\s*$/;
+const NAME_END = /(?:sin|cos|tan|cot|tg|ln|log|lg)(?:[_^](?:\([^()]*\)|.)|[⁰¹²³⁴⁵⁶⁷⁸⁹⁻₀₁₂₃₄₅₆₇₈₉]*)\s*$/u;
+// The same with an argument after it: "sin x 1/2" could be read in two ways.
+const NAME_USED = /(?:sin|cos|tan|cot|tg|ln|log|lg)(?:[_^]\([^()]*\))?[^+\-=<>≤≥≠≈·×÷±,;()]*[^\s+\-=<>≤≥≠≈·×÷±,;()]\s*$/;
 const CONTENT = new Set(["text", "mathrm", "mathbf", "mathit", "operatorname"]);
 /** One number or one letter with its index or power needs no brackets. */
 const single = (text: string) => { if (!text) throw new Error("syntax"); return /^(?:[\d.,]+|\p{L})[⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ₀₁₂₃₄₅₆₇₈₉]*$/u.test(text) ? text : `(${text})`; };
@@ -103,6 +109,7 @@ function latexText(latex: string): string {
       // Two powers in a row would read as one, and a_n² as a power of the index.
       if (power && last === sign || last && /[_^](?:.|\(.*\))$/u.test(out) && (power || /^[!'°%]/.test(piece.text))) throw new Error("unclear");
       if (piece.text.trim()) last = power ? sign : "";
+      if (piece.built && piece.text.includes("/") && !NAME_END.test(out) && NAME_USED.test(out)) throw new Error("unclear");
       const divided = piece.built && (/[/÷:]\s*$/.test(out) || piece.text.includes("/") && NAME_END.test(out));
       // 1 1/2 is not 11/2, and x^a b is not x^ab.
       if (piece.built ? /[\p{L}\d)⁰¹²³⁴⁵⁶⁷⁸⁹ⁿ₀₁₂₃₄₅₆₇₈₉]$/u.test(out) : /^[\p{L}\d]/u.test(piece.text) && (/[_^][\p{L}\d]$/u.test(out) || NAME.test(out) || NAME.test(piece.text) && /\p{L}$/u.test(out))) out += " ";
