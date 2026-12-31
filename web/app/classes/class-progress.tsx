@@ -3,11 +3,13 @@
 import { useEffect, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import { api } from "@/lib/client";
+import { numberedSheets } from "@/lib/parent-sheets";
 import type { ProgressData } from "@/lib/progress";
 import { printedName, progressCsv, progressFileName, progressPages, shownScore, trendLabel } from "@/lib/progress-export";
 import { formatDate } from "@/lib/i18n/format";
 import { serverMessage } from "@/lib/i18n/server-message";
 import { useI18n, useT } from "../i18n-provider";
+import { ParentSheets } from "./parent-sheets";
 
 const tone = (value: number) => value >= 85 ? "right" : value >= 50 ? "partly" : "wrong";
 
@@ -18,12 +20,13 @@ export function ClassProgress({ classId, className }: { classId: string; classNa
   const [data, setData] = useState<ProgressData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState<"table" | "sheets" | null>(null);
+  const numbered = data ? numberedSheets(data) : [];
 
   // Phones go on reading the page after print() returns, so the paper version stays until the teacher is back on the page.
   useEffect(() => {
     if (!printing) return;
-    const done = () => setPrinting(false);
+    const done = () => setPrinting(null);
     window.addEventListener("pointerdown", done);
     window.addEventListener("keydown", done);
     return () => { window.removeEventListener("pointerdown", done); window.removeEventListener("keydown", done); };
@@ -48,8 +51,8 @@ export function ClassProgress({ classId, className }: { classId: string; classNa
     } catch { setError(c.progressExportFailed); }
   }
 
-  function print() {
-    flushSync(() => setPrinting(true));
+  function print(what: "table" | "sheets") {
+    flushSync(() => setPrinting(what));
     window.print();
   }
 
@@ -61,8 +64,14 @@ export function ClassProgress({ classId, className }: { classId: string; classNa
       {data.truncated && <p className="notice small" role="status">{c.progressTruncated}</p>}
       {data.rows.length > 0 && <div className="row progress-actions">
         <button type="button" className="btn" onClick={download}>{c.progressExport}</button>
-        <button type="button" className="btn" onClick={print}>{c.progressPrint}</button>
+        <button type="button" className="btn" onClick={() => print("table")}>{c.progressPrint}</button>
+        <button type="button" className="btn" onClick={() => print("sheets")}>{c.parentSheets.title}</button>
       </div>}
+      {numbered.length > 0 && <details className="small sheet-numbers">
+        <summary>{c.parentSheets.numbers}</summary>
+        <p className="muted">{c.parentSheets.numbersNote}</p>
+        <ul>{numbered.map(({ number, email }) => <li key={email}>{c.parentSheets.number(number)}: {email}</li>)}</ul>
+      </details>}
       <div className="heat-scroll" tabIndex={0} aria-label={c.progress}>
         <table className="heatmap progress-table">
           <thead><tr><th scope="col">{c.progressStudent}</th>{data.columns.map((test, i) => <th scope="col" key={test.id} title={test.title}>{i + 1}</th>)}<th scope="col">{c.progressAverage}</th><th scope="col">{c.progressTrend}</th></tr></thead>
@@ -76,7 +85,7 @@ export function ClassProgress({ classId, className }: { classId: string; classNa
       </div>
       <ol className="progress-tests small muted">{data.columns.map(test => <li key={test.id}>{test.title}</li>)}</ol>
     </> : <p className="muted small">{c.progressNone}</p>)}
-    {printing && data && createPortal(<ProgressPaper data={data} className={className} />, document.body)}
+    {printing && data && createPortal(printing === "table" ? <ProgressPaper data={data} className={className} /> : <ParentSheets data={data} className={className} />, document.body)}
   </div>;
 }
 
