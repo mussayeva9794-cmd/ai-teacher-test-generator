@@ -322,7 +322,7 @@ export const en: Dictionary = {
     saveFailed: "Could not save changes.",
     loadFailed: "Could not load the test.",
     testTitle: "Test title",
-    reviewHint: "Check the AI's wording and answers before sending to students.",
+    reviewHint: "Check the wording and answers before sending to students.",
     previewOpen: "Preview as student",
     previewNote: "This is how students see the test. Feel free to try the answers: nothing is saved or sent. When opened by link, questions may come one at a time, and the order of questions and answer options and the numbers in problems may differ.",
     question: (n: number) => `Question ${n}`,
@@ -891,6 +891,7 @@ export const en: Dictionary = {
     example: "1. What is the capital of Kazakhstan?\nA) Almaty\n*B) Astana\nC) Shymkent\n\n2. Which numbers are even?\nA) 2\nB) 3\nC) 4\nAnswer: A, C",
     field: "Text with questions",
     found: (n: number, skipped: number) => `${n} ${s(n, "question", "questions")} recognised.${skipped ? ` ${skipped} ${s(skipped, "fragment", "fragments")} not recognised: please fix the text.` : ""}`,
+    extra: (n: number) => `${n} more ${s(n, "question does", "questions do")} not fit: a variant holds at most 50 questions.`,
     add: (n: number) => n ? `Add ${n} ${s(n, "question", "questions")}` : "Add questions",
     added: (n: number, variant: string, left: number) => `${variant}: ${n} ${s(n, "question", "questions")} added. Check and save the test.${left ? " The text that was not recognised is still in the paste field." : ""}`,
     reasons: {
@@ -923,7 +924,7 @@ export const en: Dictionary = {
     titlePlaceholder: "For example: Common fractions",
     create: "Create the test",
     createFailed: "Could not create the test. The pasted text is still on the page, please try again.",
-    confirmSkipped: (n: number) => `${n} ${s(n, "fragment", "fragments")} not recognised. Only the recognised questions will be in the test. Create the test?`,
+    confirmSkipped: (n: number, extra: number) => `${n ? `${n} ${s(n, "fragment", "fragments")} not recognised. ` : ""}${extra ? `Only the first 50 questions will be in the test; ${extra} more will not fit.` : "Only the recognised questions will be in the test."} Create the test?`,
     confirmLeave: "The pasted questions are not saved. Leave the page?",
     howTitle: "Three steps",
     howSteps: [

@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     return jsonError(own ? "Paste at least one question with options and an answer (up to 100,000 characters)." : "Enter the text of the work (up to 6000 characters).");
   }
   const { data, error } = await userClient(actor.accessToken).from("web_tests").insert({
-    owner_id: actor.id, title, topic: own ? title : writtenKindLabel(kind, language), language,
+    owner_id: actor.id, title, topic: own ? "" : writtenKindLabel(kind, language), language,
     grade_level: typeof body.gradeLevel === "string" ? body.gradeLevel.slice(0, 80) : "",
     variants: { "Variant A": variant }, status: "draft",
   }).select("id").single();

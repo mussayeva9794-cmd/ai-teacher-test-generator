@@ -54,7 +54,7 @@ function Questions({ t, test, name }: { t: Dictionary; test: TestRow; name: stri
   const count = variant.questions.length;
   const complete = variant.questions.filter(q => answers[q.id] !== undefined && answers[q.id] !== "").length;
   return <div className="stack">
-    <section className="page-head"><div className="eyebrow">{variantLabel(name, t)} / {test.topic}</div><h1 style={{ fontSize: "clamp(1.8rem,5vw,3rem)" }}>{test.title}</h1><p className="muted">{variant.instructions}</p></section>
+    <section className="page-head"><div className="eyebrow">{[variantLabel(name, t), test.topic].filter(Boolean).join(" / ")}</div><h1 style={{ fontSize: "clamp(1.8rem,5vw,3rem)" }}>{test.title}</h1><p className="muted">{variant.instructions}</p></section>
     <div className="row small muted"><span>{st.progress(complete, count)}</span></div>
     <div className="progress" role="progressbar" aria-valuenow={complete} aria-valuemax={count}><span style={{ width: `${count ? complete / count * 100 : 0}%` }} /></div>
     {variant.questions.map((q, index) => <section className="panel student-card stack" key={q.id}>

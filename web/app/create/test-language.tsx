@@ -8,7 +8,7 @@ import { useI18n } from "../i18n-provider";
 export function useTestLanguage() {
   const { locale } = useI18n();
   const [chosen, setChosen] = useState("");
-  return [chosen || testLanguage(locale), setChosen] as const;
+  return [chosen || testLanguage(locale), setChosen, chosen] as const;
 }
 
 export function TestLanguage({ value, onChange }: { value: string; onChange: (language: string) => void }) {

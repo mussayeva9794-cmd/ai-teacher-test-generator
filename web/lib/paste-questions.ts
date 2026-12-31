@@ -7,7 +7,7 @@ import { questionProblem, type QuestionProblem } from "./question-validation";
 
 type PasteProblem = QuestionProblem | "few_options" | "layout" | "extra_line" | "answer_unclear" | "over_limit";
 type PastedQuestion = Pick<Question, "type" | "question" | "options" | "correct_answer" | "correct_answers">;
-export type PasteResult = { questions: PastedQuestion[]; skipped: { block: number; text: string; problem: PasteProblem }[] };
+export type PasteResult = { questions: PastedQuestion[]; skipped: { block: number; text: string; problem: PasteProblem }[]; extra: number };
 type Option = { mark: string; label: string; dot: string; text: string };
 type Block = { raw: string[]; text: string[]; number: number; dot: string; options: Option[]; answer: string | null; broken?: "extra_line" | "answer_unclear" };
 
@@ -31,7 +31,7 @@ function splitBlocks(source: string): Block[] {
   const blocks: Block[] = [];
   let gap = false, style = ""; // "1." or "1)", as in the first number
   for (const raw of source.split(/\r\n|[\r\n\v\u2028]/)) {
-    const line = raw.replace(/[\u200B\u00AD]/g, "").trim();
+    const line = raw.replace(/[\u200B\u00AD]/g, "").replace(/[^\S\u2029]{4,}/g, "   ").trim(); // long gaps make the patterns below slow
     const block = blocks.at(-1);
     if (!line) { gap = true; continue; }
     const kept = gap ? ["", raw] : [raw]; // with its blank line, so that leftovers are read the same way again
@@ -113,13 +113,16 @@ function readBlock({ text, options, answer, broken }: Block): PastedQuestion | P
   return questionProblem({ ...question, id: "pasted" }) ?? question;
 }
 
-/** Reads pasted text; at most `room` questions are taken, the rest are reported. */
+/** Reads pasted text; at most `room` questions are taken, the rest are reported and counted in `extra`. */
 export function parsePastedQuestions(source: string, room: number): PasteResult {
-  const result: PasteResult = { questions: [], skipped: [] };
+  const result: PasteResult = { questions: [], skipped: [], extra: 0 };
   splitBlocks(source).forEach((block, i) => {
     const read = readBlock(block);
     if (typeof read !== "string" && result.questions.length < room) result.questions.push(read);
-    else result.skipped.push({ block: i + 1, text: block.raw.join("\n"), problem: typeof read === "string" ? read : "over_limit" });
+    else {
+      if (typeof read !== "string") result.extra += 1;
+      result.skipped.push({ block: i + 1, text: block.raw.join("\n"), problem: typeof read === "string" ? read : "over_limit" });
+    }
   });
   return result;
 }

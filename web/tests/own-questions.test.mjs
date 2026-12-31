@@ -6,6 +6,9 @@ import { paragraphs, readZip } from "./docx-reader.mjs";
 const modules = new Map([
   ["@/lib/auth", "export const actorFromRequest = async () => globalThis.ownMocks.actor; export const jsonError = (message, status = 400) => Response.json({ error: message }, { status });"],
   ["@/lib/supabase", "export const userClient = (token) => globalThis.ownMocks.client(token);"],
+  ["@/lib/supabase-admin", "export const adminClient = () => { throw new Error('not needed'); };"],
+  ["@/lib/groq", "export class GroqGenerationError extends Error {} export const groqErrorResponse = () => null; export const generateQuestion = async (input) => { globalThis.ownMocks.prompts.push(input); return { id: 'x', question: 'new' }; };"],
+  ["@/lib/generation-quota", "export const reserveGenerationWindow = async () => ({ status: 'allowed' }); export const releaseGenerationWindow = async () => {}; export const quotaErrorResponse = () => null;"],
 ]);
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -17,8 +20,9 @@ registerHooks({
 
 const { POST } = await import("../app/api/tests/route.ts");
 const { PATCH } = await import("../app/api/tests/[id]/route.ts");
+const { POST: replaceQuestion } = await import("../app/api/tests/[id]/regenerate/route.ts");
 const { answerReview, grade, personalizedVariant, studentVariant } = await import("../lib/assessment.ts");
-const { MAX_PASTE_LENGTH } = await import("../lib/paste-questions.ts");
+const { MAX_PASTE_LENGTH, parsePastedQuestions } = await import("../lib/paste-questions.ts");
 const { testLanguage } = await import("../lib/i18n/config.ts");
 const { sourceTests } = await import("../lib/take-questions.ts");
 const { wordFile } = await import("../lib/word-file.ts");
@@ -29,12 +33,13 @@ const base = { kind: "own", language: "russian", title: " Повторение "
 function setup({ role = "teacher", failure = null } = {}) {
   const inserts = [], patches = [];
   globalThis.ownMocks = {
+    prompts: [],
     actor: role && { id: "teacher-1", role, accessToken: "token" },
     client: token => { assert.equal(token, "token", "the row is written with the teacher's own rights"); return { from: table => {
       assert.equal(table, "web_tests");
       return {
         insert: row => { inserts.push(row); return { select: () => ({ single: async () => ({ data: failure ? null : { id: "new-test" }, error: failure }) }) }; },
-        select: () => ({ eq() { return this; }, maybeSingle: async () => ({ data: { variants: inserts[0].variants }, error: null }) }),
+        select: () => ({ eq() { return this; }, maybeSingle: async () => ({ data: inserts[0], error: null }) }),
         update: patch => { patches.push(patch); return { eq() { return this; }, select() { return this; }, maybeSingle: async () => ({ data: { id: "new-test", status: "draft" }, error: null }) }; },
       };
     } }; },
@@ -54,7 +59,7 @@ test("pasted questions become a one-variant draft in the shape the editor stores
   assert.deepEqual([response.status, await response.json()], [200, { id: "new-test" }]);
   const common = { explanation: "", skill_tag: "" };
   assert.deepEqual(inserts, [{
-    owner_id: "teacher-1", title: "Повторение", topic: "Повторение", language: "russian", grade_level: "5 класс", status: "draft",
+    owner_id: "teacher-1", title: "Повторение", topic: "", language: "russian", grade_level: "5 класс", status: "draft",
     variants: { "Variant A": { title: "Повторение", instructions: "", questions: [
       { ...common, id: "manual-1", type: "multiple_choice", question: "Столица Казахстана?", options: ["Алматы", "Астана", "Шымкент"], correct_answer: "Астана" },
       { ...common, id: "manual-2", type: "multiple_select", question: "Чётные числа?", options: ["2", "3", "4"], correct_answer: "", correct_answers: ["2", "4"] },
@@ -83,7 +88,34 @@ test("the Word file and the list of tests to take questions from include it", as
   const file = wordFile(row.title, [{ name: "Variant A", variant: row.variants["Variant A"], answers: null }], "ru");
   const printed = paragraphs(readZip(await file.arrayBuffer())["word/document.xml"]).join("\n");
   for (const part of ["Столица Казахстана?", "Шымкент", "Чётные числа?"]) assert.ok(printed.includes(part), part);
-  assert.equal(sourceTests([{ ...row, id: "new-test" }], { id: "other", language: "russian" }).length, 1);
+  // A test may be called like a written work; only the real written works are left out.
+  const titles = ["Диктант", "Эссе", "Essay", "Dictation", "Списывание", "Сөздік диктант"];
+  const own = await Promise.all(titles.map(async title => ({ ...await created({ ...base, title }), id: title })));
+  const dictation = { ...await created({ kind: "dictation", language: "russian", title: "Осень", text: "Кот спит." }), id: "dictation" };
+  assert.deepEqual(sourceTests([...own, dictation], { id: "other", language: "russian" }).map(({ id }) => id).sort(), titles.sort());
+});
+
+test("a question replaced by AI is about the title when there is no topic", async () => {
+  const { inserts } = setup();
+  await send(base);
+  const replace = () => replaceQuestion({ json: async () => ({ variant_name: "Variant A", question_id: "manual-1" }) }, { params: Promise.resolve({ id: "new-test" }) });
+  assert.equal((await replace()).status, 200);
+  inserts[0].topic = "Дроби";
+  assert.equal((await replace()).status, 200);
+  assert.deepEqual(globalThis.ownMocks.prompts.map(({ topic }) => topic), ["Повторение", "Дроби"]);
+});
+
+test("long gaps in a pasted line are read quickly and change nothing", () => {
+  const gap = " ".repeat(99_000);
+  for (const [text, questions, problem] of [
+    [`1. q?\nA) 1\nB) 2\nОтвет: A${gap}B`, 0, "answer_unclear"], [`1)${gap}a\u2029b`, 0, "few_options"], [`1. q\nA)${gap}a\u2029b`, 0, "few_options"],
+    [`1. q\nA) 3${gap}C) 5\nB) 4\nОтвет: B`, 0, "layout"], [`1.${gap}q${gap}w\n*A)${gap}3\nB) 4${gap}`, 1, undefined],
+  ]) {
+    const start = performance.now(), read = parsePastedQuestions(text, 50);
+    assert.ok(performance.now() - start < 2000, "too slow");
+    assert.deepEqual([read.questions.length, read.skipped[0]?.problem], [questions, problem]);
+  }
+  assert.equal(parsePastedQuestions(`1. q${gap}w\n*A) 3\nB) 4`, 50).questions[0].question, "q w");
 });
 
 test("the server reads the text itself and refuses what it cannot use", async () => {
@@ -106,6 +138,8 @@ test("at most 50 questions are taken and long titles and grades are cut", async 
   const row = await created({ ...base, title: "т".repeat(300), gradeLevel: "5".repeat(300), text: `Контрольная работа\n\n${many}` });
   const { questions } = row.variants["Variant A"];
   assert.deepEqual([questions.length, new Set(questions.map(({ id }) => id)).size, questions[49].question], [50, 50, "Вопрос 50?"]);
+  const { skipped, extra } = parsePastedQuestions(`Контрольная работа\n\n${many}`, 50);
+  assert.deepEqual([skipped.length, extra], [11, 10], "the ten questions over the limit are told apart from the heading");
   assert.deepEqual([row.title.length, row.grade_level.length], [180, 80]);
 });
 
