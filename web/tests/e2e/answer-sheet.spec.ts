@@ -36,6 +36,9 @@ test("the answer sheet is off by default and adds a page for each variant and it
   await page.getByLabel("Вариант B").check();
   const pages = page.locator(".print-sheet");
   await expect(page.getByLabel(OPTION)).not.toBeChecked();
+  const note = page.getByText("Печатайте на одной стороне листа");
+  await expect(note).toHaveCount(0);
+  await expect(pages.first().getByText("Запишите рядом с цифрой подходящую букву.")).toBeVisible();
   await expect(pages).toHaveCount(3);
   await expect(page.locator(".print-sheet").first().locator(".print-lines i")).toHaveCount(3 + 2 + 18);
   const before = await page.locator(".print-key").innerText();
@@ -49,6 +52,8 @@ test("the answer sheet is off by default and adds a page for each variant and it
   await expect(questions.locator(".print-fields, .print-lines i, .print-order i, .print-match i")).toHaveCount(0);
   await expect(questions.getByText("Ответы пишите на бланке.")).toBeVisible();
   await expect(questions.locator(".print-order li").first()).toHaveText(/^А\) /);
+  await expect(questions.getByText("На бланке рядом с каждой цифрой напишите подходящую букву.")).toBeVisible();
+  await expect(questions.getByText("Запишите рядом с цифрой подходящую букву.")).toHaveCount(0);
 
   const blank = page.locator(".answer-sheet:not(.answer-key)").first();
   await expect(blank.locator(".print-fields span")).toHaveText(["Фамилия, имя: ", "Класс: ", "Дата: "]);
@@ -60,6 +65,12 @@ test("the answer sheet is off by default and adds a page for each variant and it
   expect(await labels(4)).toEqual(["А", "Б", "В"]);
   expect(await labels(5)).toEqual(["м"]);
   await expect(blank.locator("li").nth(7)).toContainText("Ответ — на отдельном листе");
+
+  // The advice on printing is for the screen only.
+  await expect(note).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  await expect(note).toBeHidden();
+  await page.emulateMedia({ media: "screen" });
 
   // Nothing of the key is on a student's page.
   await expect(blank.locator("svg, em")).toHaveCount(0);
@@ -94,6 +105,27 @@ test("the key marks the same answers as the list, in the same places as the blan
   await page.getByLabel("Добавить лист ответов для учителя").uncheck();
   await expect(page.locator(".answer-key, .print-key")).toHaveCount(0);
   await expect(page.locator(".answer-sheet")).toHaveCount(2);
+});
+
+test("eight options stay on one row, each letter next to its own box, and a long word is not cut", async ({ page }) => {
+  const options = ["1", "2", "3", "4", "5", "6", "7", "8"];
+  await openPrint(page, { "Variant A": { title: "", instructions: "", questions: [
+    { ...base, id: "q1", type: "multiple_choice", question: "Восемь", options, correct_answer: "8" },
+    { ...base, id: "q2", type: "multiple_choice", question: "Два", options: ["1", "2"], correct_answer: "2" },
+    { ...base, id: "q3", type: "short_answer", question: "Слово", correct_answer: "a".repeat(70) },
+  ] } });
+  await page.getByLabel(OPTION).check();
+  await page.emulateMedia({ media: "print" });
+  await page.setViewportSize({ width: 688, height: 1016 });
+  const boxes = await page.locator(".answer-sheet").first().locator("li").first().locator("span").evaluateAll(spans => spans.map(span => {
+    const text = document.createRange(); text.selectNodeContents(span.firstChild!);
+    const letter = text.getBoundingClientRect(); const box = span.querySelector("i")!.getBoundingClientRect();
+    return { top: box.top, left: letter.left, gap: box.left - letter.right, right: box.right };
+  }));
+  expect(new Set(boxes.map(box => Math.round(box.top))).size).toBe(1);
+  boxes.slice(1).forEach((box, i) => expect(box.left - boxes[i].right).toBeGreaterThan(box.gap * 2));
+  const answer = page.locator(".answer-key em");
+  expect(await answer.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
 });
 
 test("the sheet is in the language of the test and fits a phone", async ({ page }) => {

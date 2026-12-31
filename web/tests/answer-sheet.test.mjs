@@ -72,6 +72,13 @@ test("the marks on the key name the same options as the list of answers", () => 
   }
 });
 
+test("matching has its own hint for the sheet in every language", () => {
+  for (const { print } of Object.values(dictionaries)) {
+    assert.notEqual(print.matchSheetHint, print.matchHint);
+    assert.ok(print.oneSidedNote);
+  }
+});
+
 test("up to 50 questions stay on one page; long answers move whole rows to the next", () => {
   const rows = (n, extra) => Array.from({ length: n }, () => answerRow(q("short_answer", extra), ru));
   assert.deepEqual(sheetPages(rows(1)), [[0]]);

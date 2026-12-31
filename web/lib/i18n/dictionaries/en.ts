@@ -734,6 +734,8 @@ export const en: Dictionary = {
     sheetKeyHint: "Correct answers are marked with a cross. Long answers are given in full in the list of answers.",
     reuseHint: "Write your answers on the answer sheet. Do not write on this page.",
     selectAllSheetHint: "Choose all correct answers.",
+    matchSheetHint: "On the answer sheet, write the matching letter next to each number.",
+    oneSidedNote: "Print on one side of the paper so that the answer sheet stays separate. The question pages will have no lines for answers.",
     orderSheetHint: "Work out the correct order. On the answer sheet, write each letter’s place in that order next to it.",
     answerApart: "Answer on a separate sheet",
     workingHint: "Show your working for problems on a separate sheet.",
