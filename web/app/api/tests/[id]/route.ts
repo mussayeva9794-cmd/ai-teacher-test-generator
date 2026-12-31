@@ -15,7 +15,7 @@ export async function GET(request: NextRequest, { params }: Context) {
   return Response.json({ test: data });
 }
 
-// A generated test has four variants, a written work only "Variant A".
+// A generated test has four variants, a written work or a work on mistakes only "Variant A".
 const hasVariantNames = (names: string[]) => (names.length === 4 || names.length === 1) &&
   names.every(name => ["Variant A", "Variant B", "Variant C", "Variant D"].includes(name)) && (names.length === 4 || names[0] === "Variant A");
 
