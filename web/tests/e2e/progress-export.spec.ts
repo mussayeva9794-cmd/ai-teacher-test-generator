@@ -78,6 +78,7 @@ test("on paper only the table is left, and the page comes back afterwards", asyn
   await expect(paper.locator("tbody tr")).toHaveText([/^Әбенова Іңкәр458063%\+35$/, /^Ким Виктор…——$/]);
   await expect(paper.getByRole("listitem")).toHaveText(["Дроби; часть 1", "Проценты"]);
   await expect(paper).toContainText("… — на проверке");
+  await expect(paper).toContainText("Пустая клетка — ученик не писал тест");
   await expect(paper).not.toContainText("@school.kz");
   await page.emulateMedia({ media: "screen" });
   await expect(paper).toBeHidden();
@@ -95,6 +96,7 @@ test("many tests are printed as several tables that fit across A4", async ({ pag
   await expect(tables.locator("thead tr:last-child th")).toHaveCount(3 + 30 + 2);
   await expect(tables.getByRole("columnheader", { name: "Среднее" })).toHaveCount(1);
   await expect(page.locator(".progress-paper li")).toHaveCount(30);
+  await expect(page.locator(".progress-paper")).not.toContainText("Пустая клетка"); // everyone took every test
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(688);
   expect(await page.locator(".progress-paper section").nth(1).evaluate(element => getComputedStyle(element).breakBefore)).toBe("page");
   expect(await page.locator(".progress-paper thead").first().evaluate(element => getComputedStyle(element).display)).toBe("table-header-group");

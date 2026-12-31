@@ -102,6 +102,7 @@ function ProgressPaper({ data: { columns, rows, truncated }, className }: { data
       </table>
       <ol start={tests[0] + 1}>{tests.map(i => <li key={i}>{columns[i].title}</li>)}</ol>
       {rows.some(row => tests.some(i => row.cells[i] === "pending")) && <p>… — {c.progressPending}</p>}
+      {rows.some(row => tests.some(i => row.cells[i] === null)) && <p>{c.progressEmptyCell}</p>}
       {truncated && <p>{c.progressTruncated}</p>}
     </section>;
   })}</div>;
