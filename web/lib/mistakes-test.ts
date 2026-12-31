@@ -11,7 +11,7 @@ import type { Question, TestRow, TestVariant } from "./types";
 export type QuestionRef = { variant: string; id: string };
 
 // What makes two questions the same task, whatever order their options are stored in.
-const taskKey = (q: Question) => JSON.stringify([
+export const taskKey = (q: Question) => JSON.stringify([
   q.type, q.question, [...q.options ?? []].sort(), q.correct_answer, [...q.correct_answers ?? []].sort(),
   (q.pairs ?? []).map(({ left, right }) => [left, right]).sort(), q.items, q.formula,
   (q.variables ?? []).map(({ name, min, max, step }) => [name, min, max, step]), q.unit, q.tolerance, q.answer_kind, q.dictation_mode,
