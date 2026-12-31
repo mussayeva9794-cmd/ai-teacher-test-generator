@@ -159,6 +159,8 @@ test("formulas become Word formulas", () => {
   assert.match(shape("\\begin{cases}x=1\\\\y=2\\end{cases}"), /^<d><dPr><begChr val="{"\/><endChr val=""\/><\/dPr><e><m>.*<mr><e>x=1<\/e><\/mr><mr><e>y=2<\/e><\/mr><\/m><\/e><\/d>$/);
   assert.equal(shape("{}_1^2H"), "<sSubSup><e>\u200B</e><sub>1</sub><sup>2</sup></sSubSup>H");
   for (const space of ["\\quad ", "\\qquad ", "\\enspace ", "\\\\"]) assert.match(shape(`x=1${space}x=2`), /^x=1\u2003+x=2$/, space);
+  // LibreOffice ignores a space in an ordinary math run; only plain text keeps it.
+  for (const space of ["\\quad ", "\\enspace ", "\\\\"]) assert.match(convert(`x${space}y`), /<m:r><m:rPr><m:nor\/><\/m:rPr><w:rPr>[^\u2003]*<\/w:rPr><m:t xml:space="preserve">\u2003<\/m:t><\/m:r>/, space);
   assert.equal(shape("a\\kern-1em b"), "ab");
   assert.equal(shape("\\phantom{9}5"), "5");
   assert.equal(shape("\\cancel{x}a<b"), "xa&lt;b");

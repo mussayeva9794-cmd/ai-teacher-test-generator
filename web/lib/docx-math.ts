@@ -33,7 +33,7 @@ function omml(node: Element): string {
   const child = (name: string, i: number) => put(name, children[i] ? omml(children[i]) : "");
   switch (tag) {
     case "mi": case "mn": case "mo": case "mtext": return token(node);
-    case "mspace": return parseFloat(node.getAttribute("width") ?? "1") >= 0.4 ? run("\u2003") : "";
+    case "mspace": return parseFloat(node.getAttribute("width") ?? "1") >= 0.4 ? run("\u2003", "<m:nor/>") : "";
     case "annotation": case "mphantom": return "";
     case "mfrac": return `<m:f>${node.getAttribute("linethickness") === "0px" ? `<m:fPr><m:type m:val="noBar"/></m:fPr>` : ""}${child("num", 0)}${child("den", 1)}</m:f>`;
     case "msup": return `<m:sSup>${child("e", 0)}${child("sup", 1)}</m:sSup>`;
