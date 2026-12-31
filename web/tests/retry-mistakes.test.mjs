@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { answerReview, grade, studentVariant } from "../lib/assessment.ts";
-import { checkRetry, nextMark, retryQuestion } from "../lib/retry-mistakes.ts";
+import { asksForUnit, checkRetry, nextMark, retryQuestion } from "../lib/retry-mistakes.ts";
 
 const matching = { "1/2": "0,5", "1/4": "0,25" };
 // [question, the wrong answer that was submitted, the right one, another wrong one, type read back from the texts alone]
@@ -85,6 +85,16 @@ test("really different typed answers stay different", () => {
     assert.equal(checkRetry(typed, a, b), "differs", `${a} / ${b}`);
     assert.equal(checkRetry(typed, b, a), "differs", `${b} / ${a}`);
   }
+});
+
+test("the unit is asked for only when a reopened key is a number with something after it", () => {
+  const hint = (correct, given = "7") => asksForUnit(retryQuestion(reviewed({ correct, given })), undefined, correct);
+  for (const key of ["96.5 м", "5 кг", "5кг", "25%", "25 %", "-3,5 °C", "5 000 тенге", "20 м/с"]) assert.equal(hint(key), true, key);
+  for (const key of ["96", "10 000", "0,5", "2 1/3", "2 и 3", "1 : 100", "1941–1945", "Астана", "класс 5", "25.", "2 часа 30 минут"]) assert.equal(hint(key), false, key);
+  // The question itself is on the page, or it is not typed as text.
+  assert.equal(asksForUnit(typed, typed, "5 кг"), false);
+  assert.equal(asksForUnit({ ...typed, type: "matching" }, undefined, "5 кг"), false);
+  assert.equal(asksForUnit(null, undefined, "5 кг"), false);
 });
 
 test("only a short key is typed in", () => {

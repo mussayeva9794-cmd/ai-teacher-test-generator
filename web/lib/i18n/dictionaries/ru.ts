@@ -671,6 +671,7 @@ export const ru = {
     reviewShow: "Показать ответ",
     reviewHide: "Скрыть ответ",
     retryTitle: "Ответьте ещё раз",
+    retryUnit: "Число пишите вместе с единицей измерения, если она есть.",
     retryCheck: "Проверить",
     retryEmpty: "Сначала дайте полный ответ.",
     retryRight: "Верно!",

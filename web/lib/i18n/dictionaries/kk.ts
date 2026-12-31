@@ -665,6 +665,7 @@ export const kk: Dictionary = {
     reviewShow: "Жауабын көрсету",
     reviewHide: "Жауабын жасыру",
     retryTitle: "Қайта жауап беріңіз",
+    retryUnit: "Өлшем бірлігі болса, санды онымен бірге жазыңыз.",
     retryCheck: "Тексеру",
     retryEmpty: "Алдымен толық жауап беріңіз.",
     retryRight: "Дұрыс!",

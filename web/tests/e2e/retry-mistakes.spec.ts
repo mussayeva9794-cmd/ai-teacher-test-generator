@@ -137,6 +137,7 @@ test("a strict test keeps the earlier questions for practice", async ({ page }) 
 });
 
 test("a review opened later is practised from its texts", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
   await open(page, { submitted: true });
   await page.getByRole("button", { name: "Мои ошибки (4)" }).click();
   const cards = page.locator(".review-item");
@@ -146,6 +147,11 @@ test("a review opened later is practised from its texts", async ({ page }) => {
   await cards.nth(0).getByRole("textbox").fill("астана");
   await cards.nth(0).getByRole("button", { name: "Проверить" }).click();
   await expect(cards.nth(0).getByRole("status")).toHaveText("Верно!");
+  // Only the number is reminded of its unit, without naming it.
+  const hint = "Число пишите вместе с единицей измерения, если она есть.";
+  await expect(page.getByText(hint)).toHaveCount(1);
+  await expect(cards.nth(2).getByRole("textbox")).toHaveAccessibleDescription(hint);
+  await expect(cards.nth(0).getByRole("textbox")).toHaveAccessibleDescription("");
   // A list of several answers cannot be asked without its options.
   await expect(cards.nth(1).getByRole("button", { name: "Проверить" })).toHaveCount(0);
   await expect(cards.nth(1).getByRole("button", { name: "Показать ответ" })).toBeVisible();

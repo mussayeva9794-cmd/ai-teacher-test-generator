@@ -667,6 +667,7 @@ export const en: Dictionary = {
     reviewShow: "Show the answer",
     reviewHide: "Hide the answer",
     retryTitle: "Answer again",
+    retryUnit: "Write the number together with its unit, if it has one.",
     retryCheck: "Check",
     retryEmpty: "Give a full answer first.",
     retryRight: "Correct!",

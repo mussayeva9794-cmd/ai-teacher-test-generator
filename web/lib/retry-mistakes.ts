@@ -59,6 +59,10 @@ export function retryQuestion(item: ReviewItem, known?: RetryQuestion): RetryQue
   return correct.length <= 30 && correct.trim().split(/\s+/).length <= 3 && !/; | → |[$\\^*()]/.test(correct) ? { ...base, type: "short_answer" } : null;
 }
 
+/** Whether to remind of the unit: a guessed question (not `known`) is typed as text, and its key is a number with words or a sign after it. */
+export const asksForUnit = (question: RetryQuestion | null | undefined, known: RetryQuestion | undefined, correct: string) =>
+  question?.type === "short_answer" && question !== known && /^[-−–]?\d[\d\s]*(?:[.,]\d+)?\s*[\p{L}%‰°€₸]\D*$/u.test(correct.trim());
+
 /** Compares a new answer with the revealed one. */
 export function checkRetry(question: RetryQuestion, correct: string, value: unknown): RetryVerdict {
   const full = { ...question, correct_answer: "", explanation: "" };

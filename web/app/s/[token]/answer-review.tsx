@@ -6,7 +6,7 @@ import type { DictationRecord } from "@/lib/dictation";
 import { compareTexts } from "@/lib/dictation";
 import { allCorrect, hasSolution, isMistake } from "@/lib/review-mistakes";
 import { isKazakhTest } from "@/lib/kazakh-keys";
-import { checkRetry, nextMark, retryQuestion, type RetryMark, type RetryQuestion, type RetryVerdict } from "@/lib/retry-mistakes";
+import { asksForUnit, checkRetry, nextMark, retryQuestion, type RetryMark, type RetryQuestion, type RetryVerdict } from "@/lib/retry-mistakes";
 import { DictationMarkup } from "../../dictation-markup";
 import { MathText } from "../../math-text";
 import { useT } from "../../i18n-provider";
@@ -68,7 +68,7 @@ export function AnswerReview({ items, questions, kazakh }: { items: ReviewItem[]
         {item.dictation && <p><b>{t.written.grade(item.dictation.grade)}</b> · {t.written.errorsSummary(item.dictation.spelling, item.dictation.punctuation)}</p>}
         {item.dictation && !item.given && !practising && <i className="muted">{st.reviewNoAnswer}</i>}
         {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given || <i className="muted">{st.reviewNoAnswer}</i>}</p>}
-        {!practising ? solution : hasSolution(item) && <Retry key={round.n} correct={item.correct} question={retries.get(item.id) ?? null}
+        {!practising ? solution : hasSolution(item) && <Retry key={round.n} correct={item.correct} question={retries.get(item.id) ?? null} unitHint={asksForUnit(retries.get(item.id), questions.get(item.id), item.correct)}
           number={i + 1} kazakh={keys} describedBy={numberId} mark={marks[item.id]} onMark={event => setMarks(all => ({ ...all, [item.id]: nextMark(all[item.id], event) }))}>{solution}</Retry>}
       </article>;
     })}
@@ -81,12 +81,12 @@ export function AnswerReview({ items, questions, kazakh }: { items: ReviewItem[]
 }
 
 type RetryProps = {
-  question: RetryQuestion | null; correct: string; number: number; kazakh: boolean; describedBy: string;
+  question: RetryQuestion | null; unitHint: boolean; correct: string; number: number; kazakh: boolean; describedBy: string;
   mark?: RetryMark; onMark: (event: RetryMark) => void; children: ReactNode;
 };
 
 /** A new try at one mistake. The solution stays closed until the student solves it or asks for it; without a question to check there is only that button. */
-function Retry({ question, correct, number, kazakh, describedBy, mark, onMark, children }: RetryProps) {
+function Retry({ question, unitHint, correct, number, kazakh, describedBy, mark, onMark, children }: RetryProps) {
   const st = useT().student;
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -103,7 +103,8 @@ function Retry({ question, correct, number, kazakh, describedBy, mark, onMark, c
   const feedback = verdict && { empty: st.retryEmpty, right: mark === "shown" ? st.retrySeen : st.retryRight, wrong: st.retryWrong, differs: st.retryDiffers }[verdict];
   return <form className="stack retry" aria-describedby={describedBy} onSubmit={check}>
     {question && <fieldset className="written-fieldset"><legend className="muted">{st.retryTitle}</legend>
-      <AnswerInput question={question} answer={answer} number={number} kazakh={kazakh} onAnswer={value => { setAnswer(value); setVerdict(null); }} /></fieldset>}
+      {unitHint && <p className="muted small" id={`${id}-unit`}>{st.retryUnit}</p>}
+      <AnswerInput question={question} answer={answer} number={number} kazakh={kazakh} hintId={unitHint ? `${id}-unit` : undefined} onAnswer={value => { setAnswer(value); setVerdict(null); }} /></fieldset>}
     {question && <div role="status">{feedback && <p className={verdict === "right" ? "success" : "notice"}>{feedback}</p>}</div>}
     <div className="retry-actions">
       {question && <button className="btn primary review-reveal" aria-describedby={describedBy}>{st.retryCheck}</button>}
