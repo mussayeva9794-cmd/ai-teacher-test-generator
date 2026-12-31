@@ -6,6 +6,7 @@ import Link from "next/link";
 import { api } from "@/lib/client";
 import type { ClassRow, QuestionType, TestRow, TestVariant, ShareSettings } from "@/lib/types";
 import { isValidVariant, isWrittenType } from "@/lib/question-validation";
+import { boardQuestions } from "@/lib/board-review";
 import type { QuestionRef } from "@/lib/mistakes-test";
 import { copyPrefix } from "@/lib/question-difficulty";
 import type { PasteResult } from "@/lib/paste-questions";
@@ -15,6 +16,7 @@ import { blankQuestion, QuestionEditor } from "./question-editor";
 import { PasteQuestions } from "./paste-questions";
 import { TakeQuestions } from "./take-questions";
 import { BoardQr } from "./board-qr";
+import { BoardReview } from "./board-review";
 import { StudentPreview } from "./student-preview";
 import { ClassAnalytics } from "./class-analytics";
 import { ClassReport } from "./class-report";
@@ -108,24 +110,28 @@ export default function TestPage() {
   const [busy, setBusy] = useState(false);
   const [regenerating, setRegenerating] = useState("");
   const [qrLink, setQrLink] = useState<LinkRow | null>(null);
-  const [previewing, setPreviewing] = useState(false);
+  const [previewing, setPreviewing] = useState(""); // what is open over the page: "student" or "board"
   const previewButton = useRef<HTMLButtonElement>(null);
+  const boardButton = useRef<HTMLButtonElement>(null);
   const previewLeft = useRef(true);
-  // The preview is a history entry of its own, so Back closes it and the edits stay. The entry says whether it is open.
+  // The preview, or the board, is a history entry of its own, so Back closes it and the edits stay. The entry says which is open.
   function syncPreview() {
+    // Only its button opens the board: after a reload or Forward another variant may be on the screen.
+    if (window.history.state?.studentPreview === "board") window.history.replaceState({ ...window.history.state, studentPreview: undefined }, "");
     const open = Boolean(window.history.state?.studentPreview);
     previewLeft.current = !open;
-    setPreviewing(open);
+    setPreviewing(open ? "student" : "");
   }
   useEffect(() => {
     syncPreview(); // a page reloaded with the preview open is still on its entry
     window.addEventListener("popstate", syncPreview);
     return () => window.removeEventListener("popstate", syncPreview);
   }, []);
-  function openPreview() {
+  function openPreview(kind: "student" | "board") {
     // The rest of the state belongs to the Next router, which needs it on the way back.
-    if (previewLeft.current) window.history.pushState({ ...window.history.state, studentPreview: true }, "");
-    syncPreview();
+    if (previewLeft.current) window.history.pushState({ ...window.history.state, studentPreview: kind }, "");
+    previewLeft.current = false;
+    setPreviewing(kind);
   }
   function closePreview() {
     // Going back takes a moment: a second Escape must not leave the test too.
@@ -452,6 +458,8 @@ export default function TestPage() {
     const anchor = document.createElement("a"); anchor.href = url; anchor.download = `results-${id}.csv`; anchor.click(); URL.revokeObjectURL(url); setExporting(false);
   }
   const currentVariant = test?.variants?.[variantName];
+  const board = boardQuestions(currentVariant?.questions ?? []);
+  const offersBoard = currentVariant?.questions.some(question => !isWrittenType(question.type)); // written works alone have nothing for the board
   const allQuestions = test ? Object.values(test.variants).flatMap(variant => variant.questions) : [];
   // Written works are marked 2–5 as in school; the percentage stays beside it.
   const scoreLabel = (percentage: number | null) => percentage === null ? p.awaitingReview : writtenTest ? t.written.resultGrade(schoolGrade(percentage), percentage) : `${percentage}%`;
@@ -465,7 +473,7 @@ export default function TestPage() {
       {tab !== "review" && notice}
       {tab !== "results" && <div className="tabs" style={{ marginBottom: 18 }}>{Object.keys(test.variants).map(name => <button key={name} className={variantName === name ? "active" : ""} onClick={() => { setVariantName(name); announce(""); }}>{variantLabel(name, t)}</button>)}</div>}
       <p className="sr-only" role="status"><span key={announcement.count}>{announcement.text}</span></p>
-      {tab === "review" && currentVariant && <div className="stack"><div className="panel"><label className="field">{p.testTitle}<input ref={titleInput} value={test.title} aria-invalid={titleMissing} onChange={e => { setTest({ ...test, title: e.target.value }); setMessage(""); if (error === titleError) setError(""); }} /></label><div className="row review-actions"><p className="muted small">{p.reviewHint}</p><button type="button" className="btn" ref={previewButton} disabled={!currentVariant.questions.length} onClick={openPreview}>{p.previewOpen}</button></div></div><SourcesPanel variant={currentVariant} t={t} />{currentVariant.assessment ? <RubricEditor t={t} variant={currentVariant} edit={mutator => editVariant(v => { if (v.assessment) mutator(v.assessment); })} /> : Object.values(test.variants).some(v => v.assessment) && <p className="notice small">{p.rubricMissing}</p>}{currentVariant.questions.map((question, index) => <QuestionEditor key={question.id} t={t} question={question} index={index} count={currentVariant.questions.length} canDelete={currentVariant.questions.length > 1} regenerating={regenerating === question.id} disabled={busy || Boolean(regenerating)} edit={mutator => editVariant(v => mutator(v.questions[index]))} onMove={step => shiftQuestion(question.id, index, step)} onDuplicate={() => copyQuestion(question.id, index)} onDelete={() => { if (window.confirm(p.confirmDeleteQuestion)) editVariant(v => { v.questions.splice(index, 1); if (v.assessment) v.assessment.rows = v.assessment.rows.filter(row => row.task !== index + 1).map(row => row.task > index + 1 ? { ...row, task: row.task - 1 } : row); }); }} onRegenerate={() => void regenerateQuestion(question)} />)}<div className="panel row add-question"><label className="field">{p.newQuestionType}<select value={newType} onChange={e => setNewType(e.target.value as QuestionType)}><option value="multiple_choice">{t.create.typeMultipleChoice}</option><option value="true_false">{t.create.typeTrueFalse}</option><option value="short_answer">{t.create.typeShortAnswer}</option><option value="matching">{t.create.typeMatching}</option><option value="multiple_select">{t.create.typeMultipleSelect}</option><option value="ordering">{t.create.typeOrdering}</option><option value="problem">{t.create.typeProblem}</option><option value="dictation">{t.create.typeDictation}</option><option value="essay">{t.create.typeEssay}</option></select></label><button type="button" className="btn" disabled={busy || currentVariant.questions.length >= MAX_QUESTIONS} onClick={() => editVariant(v => { v.questions.push(blankQuestion(newType, test.language, manualId())); })}>{p.addQuestion}</button></div>
+      {tab === "review" && currentVariant && <div className="stack"><div className="panel"><label className="field">{p.testTitle}<input ref={titleInput} value={test.title} aria-invalid={titleMissing} onChange={e => { setTest({ ...test, title: e.target.value }); setMessage(""); if (error === titleError) setError(""); }} /></label><div className="row review-actions"><p className="muted small">{p.reviewHint}</p><button type="button" className="btn" ref={previewButton} disabled={!currentVariant.questions.length} onClick={() => openPreview("student")}>{p.previewOpen}</button>{offersBoard && <button type="button" className="btn" ref={boardButton} disabled={!board.items.length} onClick={() => openPreview("board")}>{p.boardRun}</button>}</div>{offersBoard && board.skipped.length > 0 && <p className="muted small board-note">{p.boardSkipped(board.skipped.join(", "), board.skipped.length > 1)}</p>}</div><SourcesPanel variant={currentVariant} t={t} />{currentVariant.assessment ? <RubricEditor t={t} variant={currentVariant} edit={mutator => editVariant(v => { if (v.assessment) mutator(v.assessment); })} /> : Object.values(test.variants).some(v => v.assessment) && <p className="notice small">{p.rubricMissing}</p>}{currentVariant.questions.map((question, index) => <QuestionEditor key={question.id} t={t} question={question} index={index} count={currentVariant.questions.length} canDelete={currentVariant.questions.length > 1} regenerating={regenerating === question.id} disabled={busy || Boolean(regenerating)} edit={mutator => editVariant(v => mutator(v.questions[index]))} onMove={step => shiftQuestion(question.id, index, step)} onDuplicate={() => copyQuestion(question.id, index)} onDelete={() => { if (window.confirm(p.confirmDeleteQuestion)) editVariant(v => { v.questions.splice(index, 1); if (v.assessment) v.assessment.rows = v.assessment.rows.filter(row => row.task !== index + 1).map(row => row.task > index + 1 ? { ...row, task: row.task - 1 } : row); }); }} onRegenerate={() => void regenerateQuestion(question)} />)}<div className="panel row add-question"><label className="field">{p.newQuestionType}<select value={newType} onChange={e => setNewType(e.target.value as QuestionType)}><option value="multiple_choice">{t.create.typeMultipleChoice}</option><option value="true_false">{t.create.typeTrueFalse}</option><option value="short_answer">{t.create.typeShortAnswer}</option><option value="matching">{t.create.typeMatching}</option><option value="multiple_select">{t.create.typeMultipleSelect}</option><option value="ordering">{t.create.typeOrdering}</option><option value="problem">{t.create.typeProblem}</option><option value="dictation">{t.create.typeDictation}</option><option value="essay">{t.create.typeEssay}</option></select></label><button type="button" className="btn" disabled={busy || currentVariant.questions.length >= MAX_QUESTIONS} onClick={() => editVariant(v => { v.questions.push(blankQuestion(newType, test.language, manualId())); })}>{p.addQuestion}</button></div>
         {currentVariant.questions.some(question => !isWrittenType(question.type) && question.type !== "problem") && <PasteQuestions t={t} text={pasted} onText={setPasted} room={MAX_QUESTIONS - currentVariant.questions.length} disabled={busy} onAdd={addPasted} />}
         {currentVariant.questions.some(question => !isWrittenType(question.type)) && <TakeQuestions test={test} variantName={variantName} taken={taken} onTaken={setTaken} disabled={busy} onAdd={addTaken} />}</div>}
       {tab === "results" && totalPages < 0 ? <div className="panel stack">{resultsError ? <><div className="error" role="alert">{resultsError}</div><button className="btn" style={{ justifySelf: "start" }} onClick={refresh}>{p.refresh}</button></> : <p role="status" style={{ margin: 0 }}>{t.common.loading}</p>}</div> : <>
@@ -487,7 +495,8 @@ export default function TestPage() {
           </AttemptQuestion>;
         })}{a.result?.requires_manual_review && <div className="row" style={{ marginTop: 16 }}><label className="field">{p.finalScore}<input type="number" min="0" max="100" value={reviewScores[a.id] ?? ""} onChange={e => setReviewScores(current => ({ ...current, [a.id]: e.target.value }))} /></label>{suggestions[a.id] && <button className="btn" onClick={() => setReviewScores(current => ({ ...current, [a.id]: String(suggestions[a.id].percentage) }))}>{p.useSuggestion(suggestions[a.id].percentage)}</button>}<button className="btn primary" disabled={busy || reviewScores[a.id] === undefined || reviewScores[a.id] === ""} onClick={() => void saveManualReview(a.id)}>{p.saveReview}</button></div>}</div></details>)}</div><div className="row" style={{ justifyContent: "space-between", marginTop: 16 }}><span className="muted small">{p.pageOf(totalPages ? resultsPage + 1 : 0, totalPages, summary.count)}</span><div className="row"><button className="btn" disabled={resultsPage === 0} onClick={() => setResultsPage(page => Math.max(0, page - 1))}>{t.common.back}</button><button className="btn" disabled={resultsPage + 1 >= totalPages} onClick={() => setResultsPage(page => page + 1)}>{t.common.next}</button></div></div></div> : <p className="muted">{resultsError ? p.noFreshData : p.noAttempts}</p>}</div></div>}
       </>}
-      {previewing && currentVariant && <StudentPreview t={t} test={test} startWith={variantName} opener={previewButton} onClose={closePreview} />}
+      {previewing === "student" && currentVariant && <StudentPreview t={t} test={test} startWith={variantName} opener={previewButton} onClose={closePreview} />}
+      {previewing === "board" && board.items.length > 0 && <BoardReview t={t} whole items={board.items} variant={Object.keys(test.variants).length > 1 ? variantLabel(variantName, t) : ""} opener={boardButton} onClose={closePreview} />}
       {qrLink && <BoardQr testId={id} link={qrLink} title={saved.title} onClose={() => setQrLink(null)} />}
     </>}
   </div>;
