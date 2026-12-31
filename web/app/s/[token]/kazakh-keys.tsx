@@ -8,20 +8,26 @@ import { useT } from "../../i18n-provider";
 export function KazakhKeys({ field }: { field: RefObject<HTMLTextAreaElement | null> }) {
   const st = useT().student;
   const [capital, setCapital] = useState(false);
+  const [active, setActive] = useState(0);
   const used = useRef(false);
+  const composing = useRef(false);
 
   useEffect(() => {
     const target = field.current;
     const onFocus = () => { used.current = true; };
     if (target && target === document.activeElement) onFocus();
-    target?.addEventListener("focus", onFocus);
-    return () => target?.removeEventListener("focus", onFocus);
+    const onCompose = (event: Event) => { composing.current = event.type === "compositionstart"; };
+    const events = [["focus", onFocus], ["compositionstart", onCompose], ["compositionend", onCompose]] as const;
+    events.forEach(([name, listener]) => target?.addEventListener(name, listener));
+    return () => events.forEach(([name, listener]) => target?.removeEventListener(name, listener));
   }, [field]);
 
   function type(letter: string) {
     const target = field.current;
     if (!target || target.readOnly || target.matches(":disabled")) return;
     const range = letterRange(target, used.current);
+    // Phone keyboards hold the word being typed open and would write over the letter; leaving the field commits the word.
+    if (range && composing.current) target.blur();
     if (document.activeElement !== target) {
       target.focus();
       if (range) target.setSelectionRange(...range);
@@ -37,18 +43,20 @@ export function KazakhKeys({ field }: { field: RefObject<HTMLTextAreaElement | n
     setCapital(false);
   }
 
-  // One Tab stop for the whole row; the arrow keys move inside it.
+  const buttons = (row: HTMLElement) => [...row.querySelectorAll("button")];
+  // One Tab stop for the whole row: the key used last. The arrow keys move inside it.
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!step) return;
     event.preventDefault();
-    const keys = [...event.currentTarget.querySelectorAll("button")];
+    const keys = buttons(event.currentTarget);
     keys[keys.indexOf(event.target as HTMLButtonElement) + step]?.focus();
   }
 
   // Without the default of mousedown the field keeps focus, and a phone keeps its keyboard open.
-  return <div className="kazakh-keys" role="toolbar" aria-label={st.kazakhKeys} onMouseDown={event => event.preventDefault()} onKeyDown={onKeyDown}>
-    {kazakhLetters(capital).map((letter, i) => <button type="button" key={i} tabIndex={i ? -1 : 0} aria-label={st.kazakhLetter(letter)} onClick={() => type(letter)}>{letter}</button>)}
-    <button type="button" tabIndex={-1} aria-label={st.capitalLetter} title={st.capitalLetter} aria-pressed={capital} onClick={() => setCapital(!capital)}>{CAPITAL_KEY}</button>
+  return <div className="kazakh-keys" role="toolbar" aria-label={st.kazakhKeys} onMouseDown={event => event.preventDefault()} onKeyDown={onKeyDown}
+    onFocus={event => setActive(buttons(event.currentTarget).findIndex(key => key.contains(event.target)))}>
+    {kazakhLetters(capital).map((letter, i) => <button type="button" key={i} tabIndex={i === active ? 0 : -1} aria-label={st.kazakhLetter(letter)} onClick={() => type(letter)}>{letter}</button>)}
+    <button type="button" tabIndex={active === 9 ? 0 : -1} aria-label={`${CAPITAL_KEY}: ${st.capitalLetter}`} title={st.capitalLetter} aria-pressed={capital} onClick={() => setCapital(!capital)}>{CAPITAL_KEY}</button>
   </div>;
 }

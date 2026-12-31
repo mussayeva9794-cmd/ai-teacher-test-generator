@@ -83,7 +83,18 @@ test("the row is one Tab stop with arrow keys inside", async ({ page }) => {
   await page.keyboard.press("Enter");
   await expect(field).toBeFocused();
   await expect(field).toHaveValue("ғ");
+  // Back in the row at the key used last; from any key one Shift+Tab returns to the field and one Tab leaves.
   await page.keyboard.press("Tab");
+  await expect(key(page, "ғ")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+Tab");
+  await expect(field).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(key(page, "ң")).toBeFocused();
+  for (let i = 0; i < 7; i += 1) await page.keyboard.press("ArrowRight");
+  await expect(row(page).getByRole("button", { name: "Аа: Заглавная буква", exact: true })).toBeFocused();
+  await expect(row(page).locator('[tabindex="0"]')).toHaveCount(1);
   await page.keyboard.press("Tab");
   await expect(row(page).locator(":focus")).toHaveCount(0);
 });
@@ -119,6 +130,33 @@ test("in strict mode the letters are saved and nothing is recorded", async ({ pa
   for (const letter of ["ә", "ғ", "қ", "ң", "ө", "ұ", "ү", "һ", "і"]) await key(page, letter).click();
   await expect(page.getByLabel("Ваш ответ")).toHaveValue("әғқңөұүһі");
   await expect.poll(() => drafts.at(-1)).toBe(JSON.stringify({ question_id: "q1", answer: "әғқңөұүһі" }));
+  expect(events).toEqual([]);
+});
+
+for (const strict of [false, true]) test(`a word still open in a phone keyboard is kept (${strict ? "strict" : "usual"} mode)`, async ({ page }) => {
+  const { drafts, events } = await openTest(page, { strict, answers: { q1: "Мен үй" } });
+  const field = page.getByLabel("Ваш ответ");
+  const ime = await page.context().newCDPSession(page);
+  const compose = (text: string) => ime.send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length });
+  // The cursor is inside the text, so a cursor lost on the way would show.
+  await field.evaluate((element: HTMLTextAreaElement) => {
+    element.focus(); element.setSelectionRange(4, 4);
+    const log: string[] = (window as unknown as { log: string[] }).log = [];
+    for (const name of ["compositionstart", "compositionend", "blur", "focus", "input"]) {
+      element.addEventListener(name, event => log.push(name === "input" ? (event as InputEvent).inputType : name));
+    }
+  });
+  await compose("са"); await compose("сал");
+  await key(page, "ә").click();
+  await expect(field).toHaveValue("Мен саләүй");
+  await expect(field).toBeFocused();
+  const log = await page.evaluate(() => (window as unknown as { log: string[] }).log);
+  expect(log.filter(name => name !== "insertCompositionText")).toEqual(["compositionstart", "compositionend", "blur", "focus", "insertText"]);
+  await compose("м"); await compose("ме");
+  await expect(field).toHaveValue("Мен саләмеүй");
+  await ime.send("Input.insertText", { text: "мет " });
+  await expect(field).toHaveValue("Мен саләмет үй");
+  await expect.poll(() => drafts.at(-1)).toBe(JSON.stringify(strict ? { question_id: "q1", answer: "Мен саләмет үй" } : { answers: { q1: "Мен саләмет үй" } }));
   expect(events).toEqual([]);
 });
 
