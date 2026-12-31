@@ -37,7 +37,7 @@ export function boardItems({ questions: stats, rows }: VariantAnalytics, questio
 }
 
 /** Whether today's key gives the answer its score. Not known for problems, whose numbers differ, and dictations, where the teacher forgives mistakes. */
-const fitsKey = (question: Question, { answers }: AnalyticsAttempt, cell: HeatCell) => typeof cell !== "number" ||
+export const fitsKey = (question: Question, { answers }: Pick<AnalyticsAttempt, "answers">, cell: HeatCell) => typeof cell !== "number" ||
   question.type === "problem" || question.type === "dictation" || Math.abs(questionScore(question, answers?.[question.id]) - cell) < 1e-9;
 
 /** A review stores only the total: it accepts an unscored answer when it is as high as full marks for all of those would make it, give or take rounding. */

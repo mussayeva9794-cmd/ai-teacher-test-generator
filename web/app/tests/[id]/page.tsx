@@ -19,11 +19,12 @@ import { ClassAnalytics } from "./class-analytics";
 import { ClassReport } from "./class-report";
 import { NotSubmitted } from "./not-submitted";
 import { RubricEditor } from "./rubric-editor";
+import { AttemptQuestion } from "./attempt-question";
 import { DictationCheck, EssayScorer } from "./written-review";
 import { ShareMessage } from "./share-message";
 import { schoolGrade } from "@/lib/dictation";
-import { answerText } from "@/lib/answer-format";
-import { MathText } from "../../math-text";
+import { journalRows, type JournalRow } from "@/lib/journal";
+import { linkState, localInputValue } from "@/lib/link-state";
 import { csvCell } from "@/lib/csv-export";
 import { hasExplicitShareScope, normalizeEmailAllowlist } from "@/lib/share-access";
 import { testMeta, variantLabel } from "@/lib/labels";
@@ -34,16 +35,20 @@ import { serverMessage } from "@/lib/i18n/server-message";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 
 type LinkRow = { id: string; token: string; url: string; variant_name: string; class_id: string | null; is_active: boolean; settings: ShareSettings; created_at: string };
-type Attempt = { id: string; link_id: string; student_id: string; student_name: string; student_email?: string | null; problems?: Record<string, { question: string; answer: string }>; csv_student_name?: string; csv_student_email?: string; variant_name: string; percentage: number | null; answers: Record<string, unknown>; result: { requires_manual_review?: boolean; manually_reviewed_by?: string; per_question_scoring?: string; per_question: { id: string; skill_tag: string; score: number | null; requires_manual_review?: boolean; dictation?: unknown }[] }; submitted_at: string; integrity?: Integrity | null };
+type Attempt = { id: string; link_id: string; student_id: string; student_name: string; student_email?: string | null; problems?: Record<string, { question: string; answer: string }>; csv_student_name?: string; csv_student_email?: string; variant_name: string; percentage: number | null; answers: Record<string, unknown>; result: { requires_manual_review?: boolean; manually_reviewed_by?: string; per_question_scoring?: string; per_question: { id: string; skill_tag: string; score: number | null; auto_score?: number; requires_manual_review?: boolean; dictation?: unknown }[] }; submitted_at: string; integrity?: Integrity | null; versions?: Record<string, string> };
 type Integrity = { leaves: number; pastes: number; copies: number; auto_submitted: boolean; away_seconds: number; question_seconds: Record<string, number> };
 type AttemptSummary = { count: number; graded_count: number; pending_review: number; average: number };
 type Suggestion = { attempt_id: string; percentage: number; questions: { id: string; score: number; comment: string }[] };
 type AttemptsResponse = { attempts: Attempt[]; summary: AttemptSummary; page: number; page_size: number; total_pages: number; has_more: boolean };
 
-function questionScoreLabel(t: Dictionary, attempt: Attempt, question: Attempt["result"]["per_question"][number]) {
-  if (attempt.result?.per_question_scoring === "unscored" || attempt.result?.manually_reviewed_by || question.score === null) return t.testPage.scoreNotPerQuestion;
-  if (question.requires_manual_review) return t.testPage.scoreNeedsReview;
-  return `${Math.round(question.score * 100)}%`;
+function questionScoreLabel(t: Dictionary, attempt: Attempt, { stored, score }: JournalRow<Attempt["result"]["per_question"][number]>) {
+  const unscored = attempt.result?.per_question_scoring === "unscored" || attempt.result?.manually_reviewed_by;
+  if (stored.requires_manual_review && !unscored) return t.testPage.scoreNeedsReview;
+  if (score === null || (unscored && stored.dictation)) return t.testPage.scoreNotPerQuestion;
+  const percent = `${Math.round(score * 100)}%`;
+  if (stored.dictation) return percent;
+  if (score > 0 && score < 1) return unscored ? t.student.reviewPartly : `${t.student.reviewPartly} · ${percent}`;
+  return score > 0 ? t.student.reviewRight : t.student.reviewWrong;
 }
 
 function integrityLabel(t: Dictionary, integrity: Integrity | null | undefined) {
@@ -61,6 +66,16 @@ function integrityLabel(t: Dictionary, integrity: Integrity | null | undefined) 
 function SourcesPanel({ variant, t }: { variant: TestVariant; t: Dictionary }) {
   if (!variant.sources?.length) return null;
   return <section className="panel stack"><div><div className="eyebrow">{t.testPage.sourcesEyebrow}</div><h3 style={{ margin: "6px 0" }}>{t.testPage.sourcesTitle}</h3></div>{variant.sources.map((source, index) => <div className="list-item" key={`${source.label}-${index}`}><b>{source.label}</b>{source.pages && <div className="muted small">{source.pages}</div>}{source.url && <a className="small" href={source.url} target="_blank" rel="noreferrer">{t.testPage.sourcesOpen}</a>}</div>)}<p className="small muted">{t.testPage.sourcesNote}</p></section>;
+}
+
+/** What tells two links of one variant apart. */
+function LinkLimits({ settings }: { settings: ShareSettings | null }) {
+  const { t, date } = useI18n();
+  const limits = [
+    settings?.deadline_at && t.shareMessage.deadline(date(settings.deadline_at, "dateTime")),
+    settings && settings.timer_minutes > 0 && t.shareMessage.timer(settings.timer_minutes),
+  ].filter(Boolean);
+  return limits.length ? <p className="small">{limits.join(" · ")}</p> : null;
 }
 
 const manualId = (prefix = "manual") => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
@@ -94,6 +109,10 @@ export default function TestPage() {
   // Every attempt, loaded on request for the class analytics.
   const [allAttempts, setAllAttempts] = useState<Attempt[] | null>(null);
   const [analyticsBusy, setAnalyticsBusy] = useState(false);
+  // The questions as each link gave them, by link id; loaded when the first work of that link is opened.
+  const [linkVersions, setLinkVersions] = useState<Record<string, Record<string, string> | null>>({});
+  const versionsAsked = useRef(new Set<string>());
+  const [versionsFailed, setVersionsFailed] = useState(false);
   const [suggestions, setSuggestions] = useState<Record<string, Suggestion>>({});
   const skippedForAi = useRef<string[]>([]);
   const [suggesting, setSuggesting] = useState(false);
@@ -180,6 +199,14 @@ export default function TestPage() {
     return () => { clearInterval(timer); journal.current.open = false; setFresh(false); };
   }, [tab, id, resultsPage]);
 
+  // Deadlines pass while the page is open: the form and the link cards are drawn again.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (tab !== "share") return;
+    const timer = setInterval(() => tick(count => count + 1), 10000);
+    return () => clearInterval(timer);
+  }, [tab]);
+
   function editVariant(mutator: (variant: TestVariant) => void) {
     setMessage("");
     setTest(current => {
@@ -247,23 +274,25 @@ export default function TestPage() {
     } catch (cause) { setError(err(cause, p.regenerateFailed)); }
     finally { setRegenerating(""); }
   }
-  async function save(status?: TestRow["status"]) {
-    if (!test) return;
+  /** Whether everything is stored now. What stops it is shown on the questions tab. */
+  async function save(status?: TestRow["status"]): Promise<boolean> {
+    if (!test) return false;
     setMessage("");
     if (titleMissing) {
-      setError(titleError);
-      const input = titleInput.current;
-      input?.focus({ preventScroll: true });
+      setError(titleError); setTab("review");
+      titleInput.current?.focus({ preventScroll: true });
       // Once the message is drawn, put the field right below the sticky bar, whatever its height.
       requestAnimationFrame(() => {
+        const input = titleInput.current;
+        input?.focus({ preventScroll: true });
         if (input) input.style.scrollMarginTop = `${(document.querySelector<HTMLElement>(".save-bar")?.offsetHeight ?? 0) + 48}px`;
         input?.scrollIntoView({ block: "start" });
       });
-      return;
+      return false;
     }
     // Name the first broken variant instead of letting the server reject the whole save.
     const broken = Object.keys(test.variants).find(name => !isValidVariant(test.variants[name]));
-    if (broken) { setVariantName(broken); setError(p.fixProblems(variantLabel(broken, t))); return; }
+    if (broken) { setVariantName(broken); setTab("review"); setError(p.fixProblems(variantLabel(broken, t))); return false; }
     setBusy(true); setError(""); setMessage("");
     try {
       await api(`/api/tests/${id}`, { method: "PATCH", body: JSON.stringify({ variants: test.variants, ...(titleChanged ? { title: test.title } : {}), ...(status ? { status } : {}) }) });
@@ -271,11 +300,17 @@ export default function TestPage() {
       // in flight stay in the editor and stay unsaved.
       savedSnapshot.current = snapshot(test);
       setTest(current => current ? { ...current, status: status || current.status } : current); setMessage(p.saved);
-    } catch (cause) { setError(err(cause, p.saveFailed)); }
+      return true;
+    } catch (cause) { setError(err(cause, p.saveFailed)); return false; }
     finally { setBusy(false); }
   }
+  const deadlineInput = useRef<HTMLInputElement>(null);
+  const deadlinePast = !canStartAttempt(settings.deadline_at);
   async function createLink() {
+    if (creating.current) return;
     setError(""); setMessage("");
+    // Checked again now: the time may have passed since the page was drawn.
+    if (!canStartAttempt(settings.deadline_at)) { setError(p.deadlinePast); deadlineInput.current?.focus(); return; }
     const allowedStudents = selectedClassId
       ? []
       : normalizeEmailAllowlist(allowedText.split(/[\s,;]+/).filter(Boolean));
@@ -289,13 +324,16 @@ export default function TestPage() {
       return;
     }
     if (allowAnyStudent && !window.confirm(p.confirmOpenLink)) return;
-    setBusy(true);
+    creating.current = true;
     try {
+      // The server gives students the stored test, so the edits are stored first.
+      if (dirty && !await save()) return;
+      setBusy(true);
       const { url } = await api<{ url: string }>(`/api/tests/${id}/share`, { method: "POST", body: JSON.stringify({ variant_name: variantName, class_id: selectedClassId || null, allow_any_student: allowAnyStudent, settings: { ...settings, allowed_students: allowedStudents } }) });
       const copied = await navigator.clipboard.writeText(url).then(() => true).catch(() => false);
       setMessage(copied ? p.linkCreated(url) : p.linkCreatedManual(url)); await refresh();
     } catch (cause) { setError(err(cause, p.linkFailed)); }
-    finally { setBusy(false); }
+    finally { setBusy(false); creating.current = false; }
   }
   async function toggleLink(link: LinkRow) {
     setError(""); setMessage("");
@@ -326,7 +364,7 @@ export default function TestPage() {
     finally { setBusy(false); }
   }
 
-  const creating = useRef(false); // set at once, unlike `busy`: a double click must not create two tests
+  const creating = useRef(false); // set at once, unlike `busy`: a double click must not create two tests or links
   /** Creates a draft from this test in one request and opens it. */
   async function createFrom(action: "duplicate" | "mistakes", failed: string, questions?: QuestionRef[]) {
     if (creating.current || !canLeave()) return;
@@ -353,6 +391,15 @@ export default function TestPage() {
     } catch (cause) { setError(err(cause, p.suggestFailed)); }
     finally { setSuggesting(false); }
   }
+  /** The page of results has no fingerprints of the questions, the full list does. */
+  async function loadVersions(linkId: string) {
+    if (versionsAsked.current.has(linkId)) return;
+    versionsAsked.current.add(linkId); setVersionsFailed(false);
+    try {
+      const rows = (await api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`)).attempts;
+      setLinkVersions(current => ({ ...current, [linkId]: null, ...Object.fromEntries(rows.map(row => [row.link_id, row.versions ?? null])) }));
+    } catch { versionsAsked.current.delete(linkId); setVersionsFailed(true); }
+  }
   async function toggleAnalytics() {
     if (allAttempts) { setAllAttempts(null); return; }
     setAnalyticsBusy(true); setError(""); setMessage("");
@@ -376,12 +423,6 @@ export default function TestPage() {
   // Written works are marked 2–5 as in school; the percentage stays beside it.
   const scoreLabel = (percentage: number | null) => percentage === null ? p.awaitingReview : writtenTest ? t.written.resultGrade(schoolGrade(percentage), percentage) : `${percentage}%`;
   const questionOf = (attempt: Attempt, questionId: string) => test?.variants?.[attempt.variant_name]?.questions.find(item => item.id === questionId);
-  // Answers are shown as text; the question (for its type) comes from the attempt's variant.
-  const answerLine = (attempt: Attempt, questionId: string) => {
-    const question = questionOf(attempt, questionId);
-    const value = attempt.answers[questionId];
-    return question ? answerText(question, value) : typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
-  };
   // Sticks to the top of the screen on every tab: the pressed button may be far below the start of the page.
   const notice = (error || message) && <div className="page-notice">{error && <div className="error" role="alert">{error}</div>}{message && <div className="success" role="status">{message}</div>}<button type="button" className="btn" onClick={() => { setError(""); setMessage(""); }}>{p.qrClose}</button></div>;
   return <div className="wrap"><TeacherHeader current="tests" canLeave={canLeave} />
@@ -394,13 +435,21 @@ export default function TestPage() {
         {currentVariant.questions.some(question => !isWrittenType(question.type) && question.type !== "problem") && <PasteQuestions t={t} text={pasted} onText={setPasted} room={MAX_QUESTIONS - currentVariant.questions.length} disabled={busy} onAdd={addPasted} />}
         {currentVariant.questions.some(question => !isWrittenType(question.type)) && <TakeQuestions test={test} variantName={variantName} taken={taken} onTaken={setTaken} disabled={busy} onAdd={addTaken} />}</div>}
       {tab === "results" && totalPages < 0 ? <div className="panel stack">{resultsError ? <><div className="error" role="alert">{resultsError}</div><button className="btn" style={{ justifySelf: "start" }} onClick={refresh}>{p.refresh}</button></> : <p role="status" style={{ margin: 0 }}>{t.common.loading}</p>}</div> : <>
-      {tab === "share" && <div className="grid cols-2"><div className="panel stack"><h3>{p.newLink(variantLabel(variantName, t))}</h3>{test.status !== "published" ? <div className="notice">{p.publishFirst}</div> : <><p className="small muted">{p.shareLead}</p><div className="eyebrow settings-group">{p.whoTakes}</div><label className="field">{p.audience}<select value={selectedClassId} onChange={e => setSelectedClassId(e.target.value)}><option value="">{p.audienceEmails}</option>{classes.filter(row => row.is_active).map(row => <option key={row.id} value={row.id}>{row.name} ({row.web_class_members.length})</option>)}</select></label>{selectedClassId ? <div className="notice">{p.classOnly(classes.find(row => row.id === selectedClassId)?.name || "")}{classes.find(row => row.id === selectedClassId)?.web_class_members.length === 0 && <p className="error" style={{ marginTop: 10 }}>{p.classEmpty}</p>}</div> : <><label className="field">{p.allowed}<textarea value={allowedText} onChange={e => setAllowedText(e.target.value)} placeholder={p.allowedPlaceholder} /></label><p className="muted small">{p.allowedHint}</p></>}{classLoadError && <div className="notice">{classLoadError} <Link href="/classes">{p.openClasses}</Link></div>}<div className="eyebrow settings-group">{p.time}</div><div className="grid cols-2"><label className="field">{p.timer}<input type="number" min={0} max={240} value={settings.timer_minutes} onChange={e => setSettings({ ...settings, timer_minutes: Number(e.target.value) })} /></label><label className="field">{p.deadline}<input type="datetime-local" lang={intl} value={settings.deadline_at ? new Date(Date.parse(settings.deadline_at) - new Date(settings.deadline_at).getTimezoneOffset() * 60000).toISOString().slice(0, 16) : ""} onChange={e => setSettings({ ...settings, deadline_at: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label></div>{settings.deadline_at && Number.isFinite(Date.parse(settings.deadline_at)) && <p className="muted small">{p.closesAt(date(settings.deadline_at, "dayTimeLong"))}</p>}{settings.timer_minutes > 0 && <p className="notice small">{p.timerNote}</p>}<div className="eyebrow settings-group">{p.howTaken}</div><label className="option"><input type="checkbox" checked={settings.strict_mode} onChange={e => setSettings({ ...settings, strict_mode: e.target.checked, ...(e.target.checked ? { one_question_at_a_time: true } : {}) })} />{p.strict}</label>{settings.strict_mode && <div className="stack strict-settings"><div className="grid cols-2"><label className="field">{p.leaveLimit}<select value={settings.leave_limit === null ? "off" : String(settings.leave_limit)} onChange={e => setSettings({ ...settings, leave_limit: e.target.value === "off" ? null : Number(e.target.value) })}><option value="0">{p.leaveImmediately}</option><option value="1">{p.leaveAfter(2)}</option><option value="2">{p.leaveAfter(3)}</option><option value="3">{p.leaveAfter(4)}</option><option value="off">{p.leaveOff}</option></select></label><label className="field">{p.questionSeconds}<input type="number" min={0} max={600} step={5} value={settings.question_seconds} onChange={e => setSettings({ ...settings, question_seconds: Number(e.target.value) })} /></label></div><label className="option"><input type="checkbox" checked={settings.require_fullscreen} onChange={e => setSettings({ ...settings, require_fullscreen: e.target.checked })} />{p.requireFullscreen}</label>{settings.require_fullscreen && <p className="muted small">{p.fullscreenNote}</p>}<p className="notice small">{p.strictNote}</p>{writtenTest && <p className="notice small">{t.written.strictNote}</p>}</div>}<label className="option"><input type="checkbox" checked={settings.randomize} onChange={e => setSettings({ ...settings, randomize: e.target.checked })} />{p.randomize}</label><label className="option"><input type="checkbox" checked={settings.one_question_at_a_time || settings.strict_mode} disabled={settings.strict_mode} onChange={e => setSettings({ ...settings, one_question_at_a_time: e.target.checked })} />{p.oneByOne}</label>{settings.one_question_at_a_time && !settings.strict_mode && <p className="muted small">{p.oneByOneHint}</p>}<label className="option"><input type="checkbox" checked={settings.reveal_score} onChange={e => setSettings({ ...settings, reveal_score: e.target.checked })} />{p.revealScore}</label><label className="option"><input type="checkbox" checked={settings.reveal_answers} onChange={e => setSettings({ ...settings, reveal_answers: e.target.checked })} />{p.revealAnswers}</label>{settings.reveal_answers && <p className="notice small">{p.revealAnswersNote}</p>}<button className="btn primary" onClick={createLink} disabled={busy || (Boolean(selectedClassId) && !classes.some(row => row.id === selectedClassId && row.is_active)) || (Boolean(selectedClassId) && !classes.find(row => row.id === selectedClassId)?.web_class_members.length)}>{p.createLink}</button></>}</div><div className="panel"><h3>{p.activeLinks}</h3>{links.length ? links.map(link => <div className="list-item" key={link.id}><div className="row"><b>{variantLabel(link.variant_name, t)}</b><span className="row" style={{ gap: 6 }}>{link.settings?.strict_mode && <span className="pill">{p.strictPill}</span>}<span className="pill">{link.is_active ? p.linkOpen : p.linkClosed}</span></span></div><p className="small muted">{date(link.created_at, "dateTime")}{link.class_id ? p.linkClass(classes.find(row => row.id === link.class_id)?.name || p.linkClassFallback) : p.linkNoClass}</p><p className="small"><a href={link.url} target="_blank" rel="noreferrer">{link.url}</a></p><div className="row" style={{ flexWrap: "wrap" }}><button className="btn" onClick={() => navigator.clipboard.writeText(link.url).then(() => setMessage(p.copied)).catch(() => setError(p.copyFailed))}>{p.copy}</button>{link.is_active && <button className="btn" onClick={() => setQrLink(link)}>{p.showQr}</button>}<button className="btn ghost" onClick={() => toggleLink(link)}>{link.is_active ? p.closeLink : p.openLink}</button></div>{test.status === "published" && link.is_active && canStartAttempt(link.settings?.deadline_at) && <ShareMessage test={{ ...test, title: JSON.parse(savedSnapshot.current).title }} link={link} />}</div>) : <p className="muted">{p.noLinks}</p>}</div></div>}
-      {tab === "results" && <div className="stack">{resultsError && <div className="error" role="alert">{resultsError}<p className="small">{p.resultsStale}</p></div>}<div className="panel kpi-row"><div><div className="metric">{summary.count}</div><div className="muted small">{p.submittedCount}</div></div><div><div className="metric">{summary.graded_count ? `${summary.average}%` : "—"}</div><div className="muted small">{summary.graded_count ? p.averageChecked(summary.graded_count) : p.average}</div></div><div><div className="metric">{summary.pending_review}</div><div className="muted small">{p.pendingReview}</div></div><div className="kpi-refresh"><button className="btn" onClick={refresh}>{p.refresh}</button><p className="muted small">{p.autoRefresh}</p></div></div>{resultsPage === 0 && links.some(link => link.class_id) && <NotSubmitted t={t} testId={id} links={links} pageClasses={classes} attempts={attempts} count={summary.count} fresh={fresh} failed={Boolean(resultsError)} />}{summary.count > 0 && <div className="panel stack"><div className="row"><h3 style={{ margin: 0 }}>{p.analytics}</h3><button className="btn" disabled={analyticsBusy} aria-expanded={Boolean(allAttempts)} onClick={() => void toggleAnalytics()}>{analyticsBusy ? p.analyticsLoading : allAttempts ? p.analyticsHide : p.analyticsShow}</button></div>{allAttempts && <ClassAnalytics t={t} test={test} attempts={allAttempts} busy={busy} onMistakesTest={questions => void createFrom("mistakes", p.mistakesFailed, questions)} />}</div>}{summary.graded_count > 0 && <ClassReport test={{ ...test, title: JSON.parse(savedSnapshot.current).title }} revision={`${summary.count}/${summary.graded_count}/${summary.average}`} load={async () => (await api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`)).attempts} onLoad={rows => setAllAttempts(current => current && rows)} />}<div className="panel"><div className="row"><h3>{p.journal}</h3><div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>{summary.pending_review > 0 && allQuestions.some(question => question.type === "short_answer") && <button className="btn" disabled={suggesting} onClick={() => void suggestScores()}>{suggesting ? p.suggesting : p.suggestGrades}</button>}<button className="btn" onClick={() => void exportCsv()} disabled={!attempts.length || exporting || Boolean(resultsError)}>{exporting ? p.exporting : p.export}</button></div></div>{attempts.length ? <div><div className="results-list"><div className="results-head" aria-hidden="true"><span>{p.colStudent}</span><span>{p.colVariant}</span><span>{p.colScore}</span><span>{p.colIntegrity}</span><span>{p.colSubmitted}</span></div>{attempts.map(a => <details className="result-row" key={a.id}><summary><span className="result-name">{a.student_name}{a.student_email && <span className="student-email muted small">{a.student_email}</span>}</span><span className="result-variant">{variantLabel(a.variant_name, t)}</span><b className="result-score">{scoreLabel(a.percentage)}</b><span className={a.integrity && (a.integrity.leaves || a.integrity.pastes || a.integrity.auto_submitted) ? "result-integrity integrity-flag" : "result-integrity muted"}>{integrityLabel(t, a.integrity)}</span><span className="result-date muted">{date(a.submitted_at, "dayTime")}</span></summary><div className="result-detail"><button type="button" className="btn small" disabled={busy} onClick={() => resetAttempt(a)}>{p.resetAttempt}</button>{a.integrity && <p className="small">{p.integritySignals(integrityLabel(t, a.integrity))}</p>}{(a.result?.per_question_scoring === "unscored" || a.result?.manually_reviewed_by) && <p className="muted small">{p.manualTotal}</p>}{a.result?.per_question?.map((q,i) => <div className="list-item" key={q.id}><b>{p.question(i + 1)}</b> · {q.skill_tag || p.noSkill} · {questionScoreLabel(t, a, q)}{a.integrity?.question_seconds?.[q.id] !== undefined && <span className="muted small">{p.secondsOnQuestion(a.integrity.question_seconds[q.id])}</span>}{(() => {
-          const question = questionOf(a, q.id);
-          if (q.dictation) return <DictationCheck t={t} testId={id} attemptId={a.id} questionId={q.id} record={q.dictation} answer={a.answers[q.id]} locked={Boolean(a.result?.manually_reviewed_by)} onSaved={refresh} />;
-          if (question?.type === "essay") return <EssayScorer t={t} question={question} answer={a.answers[q.id]} onUse={a.result?.requires_manual_review && a.result.per_question.length === 1 ? percentage => setReviewScores(current => ({ ...current, [a.id]: String(percentage) })) : undefined} />;
-          return <div className="muted small">{a.problems?.[q.id] && <div><MathText text={a.problems[q.id].question} /><br /><b>{t.math.rightAnswer(a.problems[q.id].answer)}</b></div>}{p.answer(answerLine(a, q.id) || p.noAnswer)}</div>;
-        })()}{a.result?.requires_manual_review && suggestions[a.id]?.questions.find(item => item.id === q.id) && (() => { const hint = suggestions[a.id].questions.find(item => item.id === q.id)!; return <div className="ai-hint small"><b>{p.aiSays(Math.round(hint.score * 100))}</b> {hint.comment}</div>; })()}</div>)}{a.result?.requires_manual_review && <div className="row" style={{ marginTop: 16 }}><label className="field">{p.finalScore}<input type="number" min="0" max="100" value={reviewScores[a.id] ?? ""} onChange={e => setReviewScores(current => ({ ...current, [a.id]: e.target.value }))} /></label>{suggestions[a.id] && <button className="btn" onClick={() => setReviewScores(current => ({ ...current, [a.id]: String(suggestions[a.id].percentage) }))}>{p.useSuggestion(suggestions[a.id].percentage)}</button>}<button className="btn primary" disabled={busy || reviewScores[a.id] === undefined || reviewScores[a.id] === ""} onClick={() => void saveManualReview(a.id)}>{p.saveReview}</button></div>}</div></details>)}</div><div className="row" style={{ justifyContent: "space-between", marginTop: 16 }}><span className="muted small">{p.pageOf(totalPages ? resultsPage + 1 : 0, totalPages, summary.count)}</span><div className="row"><button className="btn" disabled={resultsPage === 0} onClick={() => setResultsPage(page => Math.max(0, page - 1))}>{t.common.back}</button><button className="btn" disabled={resultsPage + 1 >= totalPages} onClick={() => setResultsPage(page => page + 1)}>{t.common.next}</button></div></div></div> : <p className="muted">{resultsError ? p.noFreshData : p.noAttempts}</p>}</div></div>}
+      {tab === "share" && <div className="grid cols-2"><div className="panel stack"><h3>{p.newLink(variantLabel(variantName, t))}</h3>{test.status !== "published" ? <div className="notice">{p.publishFirst}</div> : <><p className="small muted">{p.shareLead}</p><div className="eyebrow settings-group">{p.whoTakes}</div><label className="field">{p.audience}<select value={selectedClassId} onChange={e => setSelectedClassId(e.target.value)}><option value="">{p.audienceEmails}</option>{classes.filter(row => row.is_active).map(row => <option key={row.id} value={row.id}>{row.name} ({row.web_class_members.length})</option>)}</select></label>{selectedClassId ? <div className="notice">{p.classOnly(classes.find(row => row.id === selectedClassId)?.name || "")}{classes.find(row => row.id === selectedClassId)?.web_class_members.length === 0 && <p className="error" style={{ marginTop: 10 }}>{p.classEmpty}</p>}</div> : <><label className="field">{p.allowed}<textarea value={allowedText} onChange={e => setAllowedText(e.target.value)} placeholder={p.allowedPlaceholder} /></label><p className="muted small">{p.allowedHint}</p></>}{classLoadError && <div className="notice">{classLoadError} <Link href="/classes">{p.openClasses}</Link></div>}<div className="eyebrow settings-group">{p.time}</div><div className="grid cols-2"><label className="field">{p.timer}<input type="number" min={0} max={240} value={settings.timer_minutes} onChange={e => setSettings({ ...settings, timer_minutes: Number(e.target.value) })} /></label><label className="field">{p.deadline}<input ref={deadlineInput} type="datetime-local" lang={intl} min={localInputValue(Date.now() + 60000)} aria-invalid={deadlinePast} aria-describedby={deadlinePast ? "deadline-past" : undefined} value={settings.deadline_at ? localInputValue(Date.parse(settings.deadline_at)) : ""} onChange={e => setSettings({ ...settings, deadline_at: e.target.value ? new Date(e.target.value).toISOString() : null })} /></label></div>{settings.deadline_at && (deadlinePast ? <p className="error small" id="deadline-past">{p.deadlinePast}</p> : <p className="muted small">{p.closesAt(date(settings.deadline_at, "dayTimeLong"))}</p>)}{settings.timer_minutes > 0 && <p className="notice small">{p.timerNote}</p>}<div className="eyebrow settings-group">{p.howTaken}</div><label className="option"><input type="checkbox" checked={settings.strict_mode} onChange={e => setSettings({ ...settings, strict_mode: e.target.checked, ...(e.target.checked ? { one_question_at_a_time: true } : {}) })} />{p.strict}</label>{settings.strict_mode && <div className="stack strict-settings"><div className="grid cols-2"><label className="field">{p.leaveLimit}<select value={settings.leave_limit === null ? "off" : String(settings.leave_limit)} onChange={e => setSettings({ ...settings, leave_limit: e.target.value === "off" ? null : Number(e.target.value) })}><option value="0">{p.leaveImmediately}</option><option value="1">{p.leaveAfter(2)}</option><option value="2">{p.leaveAfter(3)}</option><option value="3">{p.leaveAfter(4)}</option><option value="off">{p.leaveOff}</option></select></label><label className="field">{p.questionSeconds}<input type="number" min={0} max={600} step={5} value={settings.question_seconds} onChange={e => setSettings({ ...settings, question_seconds: Number(e.target.value) })} /></label></div><label className="option"><input type="checkbox" checked={settings.require_fullscreen} onChange={e => setSettings({ ...settings, require_fullscreen: e.target.checked })} />{p.requireFullscreen}</label>{settings.require_fullscreen && <p className="muted small">{p.fullscreenNote}</p>}<p className="notice small">{p.strictNote}</p>{writtenTest && <p className="notice small">{t.written.strictNote}</p>}</div>}<label className="option"><input type="checkbox" checked={settings.randomize} onChange={e => setSettings({ ...settings, randomize: e.target.checked })} />{p.randomize}</label><label className="option"><input type="checkbox" checked={settings.one_question_at_a_time || settings.strict_mode} disabled={settings.strict_mode} onChange={e => setSettings({ ...settings, one_question_at_a_time: e.target.checked })} />{p.oneByOne}</label>{settings.one_question_at_a_time && !settings.strict_mode && <p className="muted small">{p.oneByOneHint}</p>}<label className="option"><input type="checkbox" checked={settings.reveal_score} onChange={e => setSettings({ ...settings, reveal_score: e.target.checked })} />{p.revealScore}</label><label className="option"><input type="checkbox" checked={settings.reveal_answers} onChange={e => setSettings({ ...settings, reveal_answers: e.target.checked })} />{p.revealAnswers}</label>{settings.reveal_answers && <p className="notice small">{p.revealAnswersNote}</p>}{dirty && <p className="notice small" id="unsaved-link">{p.unsavedLink}</p>}<button className="btn primary" aria-describedby={dirty ? "unsaved-link" : undefined} onClick={createLink} disabled={busy || Boolean(regenerating) || (Boolean(selectedClassId) && !classes.some(row => row.id === selectedClassId && row.is_active)) || (Boolean(selectedClassId) && !classes.find(row => row.id === selectedClassId)?.web_class_members.length)}>{regenerating ? p.regenerating : dirty ? p.saveAndCreateLink : p.createLink}</button></>}</div><div className="panel"><h3>{p.activeLinks}</h3>{links.length ? links.map(link => <div className="list-item" key={link.id}><div className="row"><b>{variantLabel(link.variant_name, t)}</b><span className="row" style={{ gap: 6 }}>{link.settings?.strict_mode && <span className="pill">{p.strictPill}</span>}<span className="pill">{{ open: p.linkOpen, closed: p.linkClosed, expired: p.linkExpired }[linkState(link)]}</span></span></div><p className="small muted">{date(link.created_at, "dateTime")}{link.class_id ? p.linkClass(classes.find(row => row.id === link.class_id)?.name || p.linkClassFallback) : p.linkNoClass}</p><LinkLimits settings={link.settings} /><p className="small"><a href={link.url} target="_blank" rel="noreferrer">{link.url}</a></p><div className="row" style={{ flexWrap: "wrap" }}><button className="btn" onClick={() => navigator.clipboard.writeText(link.url).then(() => setMessage(p.copied)).catch(() => setError(p.copyFailed))}>{p.copy}</button>{link.is_active && <button className="btn" onClick={() => setQrLink(link)}>{p.showQr}</button>}<button className="btn ghost" onClick={() => toggleLink(link)}>{link.is_active ? p.closeLink : p.openLink}</button></div>{test.status === "published" && link.is_active && canStartAttempt(link.settings?.deadline_at) && <ShareMessage test={{ ...test, title: JSON.parse(savedSnapshot.current).title }} link={link} />}</div>) : <p className="muted">{p.noLinks}</p>}</div></div>}
+      {tab === "results" && <div className="stack">{resultsError && <div className="error" role="alert">{resultsError}<p className="small">{p.resultsStale}</p></div>}<div className="panel kpi-row"><div><div className="metric">{summary.count}</div><div className="muted small">{p.submittedCount}</div></div><div><div className="metric">{summary.graded_count ? `${summary.average}%` : "—"}</div><div className="muted small">{summary.graded_count ? p.averageChecked(summary.graded_count) : p.average}</div></div><div><div className="metric">{summary.pending_review}</div><div className="muted small">{p.pendingReview}</div></div><div className="kpi-refresh"><button className="btn" onClick={refresh}>{p.refresh}</button><p className="muted small">{p.autoRefresh}</p></div></div>{resultsPage === 0 && links.some(link => link.class_id) && <NotSubmitted t={t} testId={id} links={links} pageClasses={classes} attempts={attempts} count={summary.count} fresh={fresh} failed={Boolean(resultsError)} />}{summary.count > 0 && <div className="panel stack"><div className="row"><h3 style={{ margin: 0 }}>{p.analytics}</h3><button className="btn" disabled={analyticsBusy} aria-expanded={Boolean(allAttempts)} onClick={() => void toggleAnalytics()}>{analyticsBusy ? p.analyticsLoading : allAttempts ? p.analyticsHide : p.analyticsShow}</button></div>{allAttempts && <ClassAnalytics t={t} test={test} attempts={allAttempts} busy={busy} onMistakesTest={questions => void createFrom("mistakes", p.mistakesFailed, questions)} />}</div>}{summary.graded_count > 0 && <ClassReport test={{ ...test, title: JSON.parse(savedSnapshot.current).title }} revision={`${summary.count}/${summary.graded_count}/${summary.average}`} load={async () => (await api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`)).attempts} onLoad={rows => setAllAttempts(current => current && rows)} />}<div className="panel"><div className="row"><h3>{p.journal}</h3><div className="row" style={{ gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>{summary.pending_review > 0 && allQuestions.some(question => question.type === "short_answer") && <button className="btn" disabled={suggesting} onClick={() => void suggestScores()}>{suggesting ? p.suggesting : p.suggestGrades}</button>}<button className="btn" onClick={() => void exportCsv()} disabled={!attempts.length || exporting || Boolean(resultsError)}>{exporting ? p.exporting : p.export}</button></div></div>{attempts.length ? <div><div className="results-list"><div className="results-head" aria-hidden="true"><span>{p.colStudent}</span><span>{p.colVariant}</span><span>{p.colScore}</span><span>{p.colIntegrity}</span><span>{p.colSubmitted}</span></div>{attempts.map(a => <details className="result-row" key={a.id} onToggle={event => { if (event.currentTarget.open) void loadVersions(a.link_id); }}><summary><span className="result-name">{a.student_name}{a.student_email && <span className="student-email muted small">{a.student_email}</span>}</span><span className="result-variant">{variantLabel(a.variant_name, t)}</span><b className="result-score">{scoreLabel(a.percentage)}</b><span className={a.integrity && (a.integrity.leaves || a.integrity.pastes || a.integrity.auto_submitted) ? "result-integrity integrity-flag" : "result-integrity muted"}>{integrityLabel(t, a.integrity)}</span><span className="result-date muted">{date(a.submitted_at, "dayTime")}</span></summary><div className="result-detail"><button type="button" className="btn small" disabled={busy} onClick={() => resetAttempt(a)}>{p.resetAttempt}</button>{a.integrity && <p className="small">{p.integritySignals(integrityLabel(t, a.integrity))}</p>}{(a.result?.per_question_scoring === "unscored" || a.result?.manually_reviewed_by) && <p className="muted small">{p.manualTotal}</p>}{linkVersions[a.link_id] === undefined && (versionsFailed
+          ? <div className="error small row" role="alert"><span>{p.journalFailed}</span><button type="button" className="btn" onClick={event => { event.currentTarget.closest("details")?.querySelector("summary")?.focus(); void loadVersions(a.link_id); }}>{p.refresh}</button></div>
+          : <p className="muted small" role="status">{t.common.loading}</p>)}
+        {journalRows(a, test.variants[a.variant_name]?.questions ?? [], linkVersions[a.link_id]).map(row => {
+          const { id: questionId, dictation } = row.stored;
+          const question = questionOf(a, questionId);
+          const hint = a.result.requires_manual_review && suggestions[a.id]?.questions.find(item => item.id === questionId);
+          const written = dictation
+            ? <DictationCheck t={t} testId={id} attemptId={a.id} questionId={questionId} record={dictation} answer={a.answers[questionId]} locked={Boolean(a.result.manually_reviewed_by)} onSaved={refresh} />
+            : question?.type === "essay" ? <EssayScorer t={t} question={question} answer={a.answers[questionId]} onUse={a.result.requires_manual_review && a.result.per_question.length === 1 ? percentage => setReviewScores(current => ({ ...current, [a.id]: String(percentage) })) : undefined} /> : undefined;
+          return <AttemptQuestion key={questionId} t={t} row={row} question={question} verdict={questionScoreLabel(t, a, row)} seconds={a.integrity?.question_seconds?.[questionId]} written={written}>
+            {hint && <div className="ai-hint small"><b>{p.aiSays(Math.round(hint.score * 100))}</b> {hint.comment}</div>}
+          </AttemptQuestion>;
+        })}{a.result?.requires_manual_review && <div className="row" style={{ marginTop: 16 }}><label className="field">{p.finalScore}<input type="number" min="0" max="100" value={reviewScores[a.id] ?? ""} onChange={e => setReviewScores(current => ({ ...current, [a.id]: e.target.value }))} /></label>{suggestions[a.id] && <button className="btn" onClick={() => setReviewScores(current => ({ ...current, [a.id]: String(suggestions[a.id].percentage) }))}>{p.useSuggestion(suggestions[a.id].percentage)}</button>}<button className="btn primary" disabled={busy || reviewScores[a.id] === undefined || reviewScores[a.id] === ""} onClick={() => void saveManualReview(a.id)}>{p.saveReview}</button></div>}</div></details>)}</div><div className="row" style={{ justifyContent: "space-between", marginTop: 16 }}><span className="muted small">{p.pageOf(totalPages ? resultsPage + 1 : 0, totalPages, summary.count)}</span><div className="row"><button className="btn" disabled={resultsPage === 0} onClick={() => setResultsPage(page => Math.max(0, page - 1))}>{t.common.back}</button><button className="btn" disabled={resultsPage + 1 >= totalPages} onClick={() => setResultsPage(page => page + 1)}>{t.common.next}</button></div></div></div> : <p className="muted">{resultsError ? p.noFreshData : p.noAttempts}</p>}</div></div>}
       </>}
       {qrLink && <BoardQr url={qrLink.url} title={test.title} onClose={() => setQrLink(null)} />}
     </>}
