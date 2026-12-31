@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { correctText } from "@/lib/answer-format";
 import type { BoardItem, BoardQuestion } from "@/lib/board-review";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { normalized } from "@/lib/scoring";
 import { scrambledOrder } from "@/lib/scramble";
+import type { Team } from "@/lib/team-game";
 import { MathText } from "../../math-text";
+import { TeamResult, TeamScores, TeamSetup } from "./team-game";
 
 type Props = { t: Dictionary; variant: string; opener: RefObject<HTMLButtonElement | null>; onClose: () => void } & ({ items: BoardItem[]; whole?: false } | { items: BoardQuestion[]; whole: true });
 
@@ -19,69 +21,94 @@ export function BoardReview({ t, variant, opener, onClose, ...given }: Props) {
   const [opened, setOpened] = useState<number[]>([]);
   const dialog = useRef<HTMLDivElement>(null);
   const shown = opened.includes(index);
-  const item = items[index]; // none on the last screen of a whole test
+  const [teams, setTeams] = useState<Team[] | null>(null); // a competition is on
+  const [setup, setSetup] = useState(false);
+  const [left, setLeft] = useState(0); // a game may end before the last question: Back returns to where it was
+  const item = items[setup ? -1 : index]; // none on the last screen of a whole test and while choosing teams
   const last = whole ? items.length : items.length - 1;
   // Coming back in a whole test finds the answers already discussed still open.
-  const go = (next: number) => { if (next >= 0 && next <= last) { setIndex(next); if (!whole) setOpened([]); } };
+  const go = (next: number) => { if (next >= 0 && next <= last) { if (item) setLeft(index); setIndex(next); if (!whole) setOpened([]); } };
+  const back = () => go(item ? index - 1 : left);
+  const atRisk = Boolean(item && teams?.some(team => team.score));
+  const close = () => { if (!atRisk || window.confirm(p.teamsLeave)) onClose(); };
   const toggle = () => setOpened(shown ? opened.filter(at => at !== index) : [...opened, index]);
 
   // Focus returns only once the layer is gone: leaving full screen would drop it.
   useEffect(() => () => opener.current?.focus(), [opener]);
   // From the last to the first: every right answer when they fit on the screen, otherwise from the first one down.
-  useEffect(() => { if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" })); }, [shown]);
+  useEffect(() => {
+    // The score header differs in height with the teams and the screen; in a low window its top part is scrolled away.
+    const header = teams && dialog.current!.querySelector<HTMLElement>(".board-bar");
+    if (header) dialog.current!.style.scrollPaddingTop = `${header.offsetHeight + parseFloat(getComputedStyle(header).top) + 12}px`;
+    if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" }));
+  }, [shown]);
   // After the effect above: a question whose answer is already open starts from its wording too.
   useEffect(() => {
     dialog.current?.scrollTo(0, 0);
     // On opening, and when the button just pressed is gone or became disabled at either end.
     if (!dialog.current?.contains(document.activeElement) || document.activeElement?.matches(":disabled")) dialog.current?.focus();
-  }, [index]);
+  }, [index, setup]);
+  useEffect(() => {
+    if (!atRisk) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [atRisk]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") return setup ? setSetup(false) : close();
+      // Keys pressed on the score buttons or in a team name belong to them; a held Enter adds one point, not a dozen.
+      const own = setup || document.activeElement?.closest("[data-team-keys]");
+      if (own && event.repeat && event.key === "Enter") event.preventDefault();
+      if (setup ? event.key !== "Tab" : own && event.key.startsWith("Arrow")) return;
       // Presentation clickers send PageUp and PageDown; a long question scrolls to its edge first.
       const { scrollTop, clientHeight, scrollHeight } = dialog.current!;
-      if (event.key === "ArrowLeft" || (event.key === "PageUp" && scrollTop <= 0)) { event.preventDefault(); go(index - 1); }
+      if (event.key === "ArrowLeft" || (event.key === "PageUp" && scrollTop <= 0)) { event.preventDefault(); back(); }
       if (event.key === "ArrowRight" || (event.key === "PageDown" && scrollTop + clientHeight >= scrollHeight - 1)) { event.preventDefault(); go(index + 1); }
       // A focused button keeps Space to itself.
       if (whole && item && event.key === " " && !document.activeElement?.matches("button")) { event.preventDefault(); if (!event.repeat) toggle(); }
       if (event.key !== "Tab") return;
       event.preventDefault();
-      const buttons = [...dialog.current!.querySelectorAll<HTMLButtonElement>("button:enabled")].filter(button => button.offsetParent);
-      const at = buttons.indexOf(document.activeElement as HTMLButtonElement);
+      const buttons = [...dialog.current!.querySelectorAll<HTMLElement>("button:enabled, input")].filter(button => button.offsetParent);
+      const at = buttons.indexOf(document.activeElement as HTMLElement);
       buttons.at(event.shiftKey ? Math.max(at, 0) - 1 : (at + 1) % buttons.length)?.focus({ preventScroll: true });
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // After a click, unlike a key press, Space must show the answer and not press the same button again.
+  const refocus = (event: MouseEvent) => { if (whole && event.detail > 0) dialog.current?.focus(); };
+
   // Moved out of the panel, whose styles would otherwise confine a fixed layer.
   return createPortal(<div className={whole ? "qr-overlay board board-whole" : "qr-overlay board"} role="dialog" aria-modal="true" aria-label={whole ? p.boardRun : p.boardOpen} tabIndex={-1} ref={dialog}>
     <div className="board-bar">
       <b>{[variant, item && p.question(item.number)].filter(Boolean).join(" · ")}</b>{item && <span>{whole ? p.boardPosition(index + 1, items.length) : `${index + 1} / ${items.length}`}</span>}
-      <span className="row" style={{ marginLeft: "auto" }}>
+      <span className="row board-tools" style={{ marginLeft: "auto" }}>
+        {whole && item && <button type="button" className="btn" data-team-keys onClick={() => teams ? go(last) : setSetup(true)}>{teams ? p.teamsFinish : p.teamsPlay}</button>}
         {document.fullscreenEnabled && <button type="button" className="btn board-full" onClick={() => { dialog.current?.focus(); void dialog.current?.requestFullscreen().catch(() => undefined); }}>{p.qrFullscreen}</button>}
-        <button type="button" className="btn" onClick={onClose}>{p.qrClose}</button>
+        <button type="button" className="btn" onClick={close}>{p.qrClose}</button>
       </span>
+      {item && teams && <TeamScores p={p} teams={teams} onChange={setTeams} onClick={refocus} />}
     </div>
     <div className="board-body" aria-live="polite">
-      {item ? <>
+      {setup ? <TeamSetup p={p} onStart={started => { setTeams(started); setSetup(false); }} onCancel={() => setSetup(false)} /> : item ? <>
         {"percent" in item && <p className="muted">{item.changed ? p.boardChanged : item.percent === null ? p.boardUnscored : p.itemSolved(item.percent, item.graded)}{item.example && ` · ${p.boardExample}`}</p>}
         <h2><MathText text={item.question.question} /></h2>
         {whole && item.question.type === "multiple_select" && <p className="muted">{t.student.selectAllHint}</p>}
         <Choices question={item.question} shown={shown} mark={p.correct} />
         {shown && item.question.explanation && <div className="board-answer"><b className="board-mark">{p.explanation}</b><p><MathText text={item.question.explanation} /></p></div>}
       </> : <>
-        <h2>{p.boardDone}</h2>
-        <div className="board-done"><button type="button" className="btn primary" onClick={onClose}>{p.boardLeave}</button><button type="button" className="btn" onClick={() => { setIndex(0); setOpened([]); }}>{p.boardAgain}</button></div>
+        {teams ? <TeamResult p={p} teams={teams} /> : <h2>{p.boardDone}</h2>}
+        <div className="board-done"><button type="button" className="btn primary" onClick={onClose}>{p.boardLeave}</button><button type="button" className="btn" onClick={() => { setIndex(0); setOpened([]); setTeams(teams && teams.map(team => ({ ...team, score: 0 }))); }}>{teams ? p.teamsAgain : p.boardAgain}</button></div>
       </>}
     </div>
-    {/* After a click, unlike a key press, Space must show the answer and not press the same button again. */}
-    <div className="board-bar board-nav" onClick={event => { if (whole && event.detail > 0) dialog.current?.focus(); }}>
-      <button type="button" className="btn" disabled={index === 0} onClick={() => go(index - 1)}>{t.common.back}</button>
+    {!setup && <div className="board-bar board-nav" onClick={refocus}>
+      <button type="button" className="btn" disabled={index === 0} onClick={back}>{t.common.back}</button>
       {item && <button type="button" className="btn primary" onClick={toggle}>{shown ? t.student.reviewHide : t.student.reviewShow}</button>}
       <button type="button" className="btn" disabled={index === last} onClick={() => go(index + 1)}>{t.common.next}</button>
-    </div>
+    </div>}
   </div>, document.body);
 }
 
