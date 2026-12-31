@@ -398,8 +398,10 @@ export default function TestPage() {
     if (linkId in linkVersions) return;
     setVersionsFailed(false);
     try {
-      versionsRequest.current ??= api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`).finally(() => { versionsRequest.current = null; });
-      const { attempts: rows } = await versionsRequest.current;
+      const full = () => versionsRequest.current ??= api<AttemptsResponse>(`/api/tests/${id}/attempts?all=true`).finally(() => { versionsRequest.current = null; });
+      let { attempts: rows } = await full();
+      // The request already under way may be older than the first work of this link: ask once more.
+      if (!rows.some(row => row.link_id === linkId)) ({ attempts: rows } = await full());
       setLinkVersions(current => ({ ...current, [linkId]: null, ...Object.fromEntries(rows.map(row => [row.link_id, row.versions ?? null])) }));
     } catch { setVersionsFailed(true); }
   }

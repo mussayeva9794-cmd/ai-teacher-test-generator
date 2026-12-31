@@ -531,7 +531,7 @@ export const en: Dictionary = {
     noAnswer: "No answer",
     journalRemoved: "Question removed from the test after it was shared",
     journalChanged: "This question was changed after the test was shared, so its text and correct answer are not shown.",
-    journalUnsure: "The questions may have changed after this link was shared: their current texts and answers are shown.",
+    journalUnsure: "The questions may have changed after this link was shared: their current texts and correct answers are shown.",
     journalFailed: "Could not load the question texts.",
     finalScore: "Final score (%)",
     saveReview: "Save review",

@@ -175,6 +175,29 @@ test("the wording of all links is downloaded once", async ({ page }) => {
   expect(state.fullLists).toBe(1);
 });
 
+for (const arrives of [true, false]) test(`a work of a new link opened during an older download is asked for once more (${arrives ? "found" : "still missing"})`, async ({ page }) => {
+  const works = [attempts[0], { ...attempts[1], link_id: "l2" }];
+  await openTest(page, { works });
+  let asked = 0, release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route(`**/api/tests/${TEST_ID}/attempts?all=true`, async route => {
+    asked += 1;
+    const rows = asked > 1 && arrives ? works : works.slice(0, 1);
+    if (asked === 1) await held;
+    await route.fulfill({ json: { attempts: rows.map(row => ({ ...row, versions: questionVersions(questions) })) } });
+  });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  const first = await openWork(page, "Айгерим"), second = await openWork(page, "Данияр");
+  await expect(work1(page, "Данияр").getByText("Загрузка...")).toBeVisible();
+  expect(asked).toBe(1);
+  release();
+  await expect(first.nth(1)).toContainText("Какие числа простые?");
+  await expect(second.nth(1)).toContainText("Какие числа простые?");
+  await expect(work1(page, "Данияр").getByText(unsureNote)).toHaveCount(arrives ? 0 : 1);
+  await page.waitForTimeout(300);
+  expect(asked).toBe(2);
+});
+
 test("the note above a reviewed work explains the marks only when there are some", async ({ page }) => {
   const reviewed = (row: typeof attempts[number], ids: string[]) => ({ ...row, percentage: 60, result: { per_question_scoring: "unscored", manually_reviewed_by: "teacher-1", per_question: row.result.per_question.filter(({ id }) => ids.includes(id)).map(({ score, ...rest }) => (
     { ...rest, score: null, requires_manual_review: false, ...(rest.requires_manual_review ? {} : { auto_score: score }) })) } });
