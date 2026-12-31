@@ -260,6 +260,11 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .share-message textarea { field-sizing: content; font-size: 1rem; font-weight: 400; line-height: 1.5; }
 .share-message .row { flex-wrap: wrap; justify-content: flex-start; }
 
+/* Ready questions pasted into a variant */
+.paste-questions p, .paste-questions pre, .paste-questions ul, .paste-questions ol { margin: 0; font-family: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+.paste-questions ul, .paste-questions ol { display: grid; gap: 10px; padding-left: 28px; }
+.paste-questions textarea { font-size: 1rem; font-weight: 400; line-height: 1.5; }
+
 /* Results summary for the teacher's report */
 .class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
 .class-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
