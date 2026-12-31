@@ -688,6 +688,8 @@ export const en: Dictionary = {
     more: "Other questions to go over",
     waiting: "Not checked by the teacher yet",
     inTotal: "Counted by the teacher in the overall result",
+    unsure: "The questions may have changed since the test: they are given here as they are now.",
+    numbersOnly: "Question numbers follow the teacher's version of the test. The student may have had a different order.",
     topics: "Topics to revise",
   },
   shareMessage: {

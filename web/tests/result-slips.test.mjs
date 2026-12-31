@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { grade } from "../lib/assessment.ts";
+import { dictationRecord } from "../lib/dictation.ts";
+import { dictationNorms } from "../lib/scoring.ts";
 import { questionVersions } from "../lib/board-review.ts";
 import { DETAILED, resultSlips, shorten } from "../lib/result-slips.ts";
 
@@ -42,19 +44,19 @@ test("a work without mistakes gets the kind line and no topics", () => {
 
 test("an unchecked answer is named as waiting, never as a mistake, and there is no score yet", () => {
   const result = slip(work(all, { c: "4", m: ["2", "3"], o: "Almaty", l: "2" }));
-  assert.deepEqual([result.percentage, result.points, result.waiting, result.mistakes, result.topics, result.allRight], [null, null, [3], [], [], false]);
+  assert.deepEqual([result.percentage, result.points, result.waiting, result.mistakes, result.topics, result.allRight], [null, null, [{ number: 3, text: "Capital?" }], [], [], false]);
 });
 
 test("after the teacher's review the stored total stands, without points or a verdict on the judged answer", () => {
   const attempt = work(all, { c: "3", m: ["2", "3"], o: "Almaty", l: "2" });
   const result = slip(reviewed(attempt, 70));
-  assert.deepEqual([result.percentage, result.points, result.waiting, result.inTotal, result.mistakes.map(row => row.number)], [70, null, [], [3], [1]]);
+  assert.deepEqual([result.percentage, result.points, result.waiting, result.inTotal, result.mistakes.map(row => row.number), result.byHand], [70, null, [], [{ number: 3, text: "Capital?" }], [1], true]);
   const full = slip(reviewed(attempt, 100));
   assert.deepEqual([full.allRight, full.mistakes, full.inTotal, full.topics], [true, [], [], []]);
   // Reviews saved before auto_score existed keep no marks: they are not graded again here.
   const old = reviewed(attempt, 70);
   old.result.per_question = old.result.per_question.map(({ auto_score, ...row }) => row);
-  assert.deepEqual([slip(old).mistakes, slip(old).inTotal], [[], [1, 2, 3, 4]]);
+  assert.deepEqual([slip(old).mistakes, slip(old).inTotal.map(row => row.number)], [[], [1, 2, 3, 4]]);
 });
 
 test("points follow the stored table and are left out when they do not give the stored percentage", () => {
@@ -80,12 +82,47 @@ test("the text of a dictation and the notes of an essay are not printed", () => 
   assert.deepEqual([first.correct, first.dictation.spelling, second.given, second.correct], ["", 1, "", ""]);
 });
 
+test("a dictation or an essay is never said to have no mistakes", () => {
+  const dictation = { ...base, id: "d", type: "dictation", question: "Write", correct_answer: "One two three.", dictation_mode: "dictation" };
+  const lenient = { ...dictation, grade_norms: { ...dictationNorms(dictation), five: { spelling: 1, punctuation: 1, total: 1 } } };
+  const allowed = work([lenient], { d: "One two thre." });
+  assert.deepEqual([allowed.result.per_question[0].dictation.spelling, allowed.percentage, slip(allowed, [lenient]).allRight], [1, 100, false]);
+
+  const minor = work([dictation], { d: "One two thre." });
+  const { record, score } = dictationRecord(dictation.correct_answer, minor.answers.d, "dictation", dictationNorms(dictation), { 0: "minor" });
+  Object.assign(minor.result.per_question[0], { score, dictation: record });
+  assert.deepEqual([record.spelling, score, slip({ ...minor, percentage: 100 }, [dictation]).allRight], [0, 1, false]);
+  assert.equal(slip(reviewed(work([essay], { e: "Text" }), 100), [essay]).allRight, false);
+});
+
+test("a chosen answer is never cut, however long; typed text is, also with a dollar sign", () => {
+  const name = (side, i) => `${side}${i} ${"y".repeat(38)}`;
+  const pairs = { ...base, id: "x", type: "matching", question: "Match", pairs: [1, 2, 3, 4, 5, 6].map(i => ({ left: name("L", i), right: name("R", i) })) };
+  const given = Object.fromEntries(pairs.pairs.map(({ left, right }, i) => [left, i === 5 ? name("R", 1) : right]));
+  const [row] = slip(work([pairs], { x: given }), [pairs]).mistakes;
+  assert.ok(row.given.endsWith(name("R", 1)));
+  assert.ok(row.correct.endsWith(name("R", 6)));
+
+  const attempt = work([open], { o: `It costs 5$ ${"z".repeat(300)}` });
+  Object.assign(attempt.result.per_question[0], { score: 0, requires_manual_review: false });
+  assert.equal(slip(attempt, [open]).mistakes[0].given, `It costs 5$ ${"z".repeat(148)}…`);
+});
+
+test("a number without a certain wording is explained", () => {
+  const attempt = work(all, { c: "4", m: ["2", "3"], o: "Almaty", l: "2" });
+  assert.equal(slip(attempt).numbersOnly, false);
+  for (const result of [slip(attempt, [choice, many, { ...open, question: "New?" }, last]), slip({ ...attempt, versions: undefined })]) {
+    assert.deepEqual([result.waiting, result.numbersOnly], [[{ number: 3, text: null }], true]);
+  }
+});
+
 test("a long list of mistakes is cut to numbers, a long text never inside a formula", () => {
   const questions = Array.from({ length: DETAILED + 3 }, (_, i) => ({ ...choice, id: `q${i}`, question: "x".repeat(500), skill_tag: `T${i}` }));
   const result = slip(work(questions, {}), questions);
   assert.equal(result.mistakes.length, DETAILED);
   assert.equal(result.mistakes[0].text, `${"x".repeat(240)}…`);
-  assert.deepEqual(result.more, [11, 12, 13]);
+  assert.deepEqual(result.more.map(row => row.number), [11, 12, 13]);
+  assert.equal(result.more[0].text, `${"x".repeat(60)}…`);
   assert.equal(result.topics.length, DETAILED + 3);
   assert.equal(shorten("Find $\\frac{1}{2}$ now", 10), "Find…");
   assert.equal(shorten("$\\frac{1}{2}$ now", 5), "$\\frac{1}{2}$ now");

@@ -88,7 +88,8 @@ const SlipCard = memo(function SlipCard({ slip, title, language, variant, writte
   const score = percentage === null ? r.notFinal
     : written ? s.written.resultGrade(schoolGrade(percentage), percentage)
     : `${points ? `${r.points(points.earned, points.max)} · ` : ""}${percentage}%`;
-  const names = (numbers: (number | null)[]) => [...new Set(numbers.map(number => number === null ? p.journalRemoved : p.question(number)))].join(", ");
+  // A formula never spans two lines, so single dollar signs of two questions do not meet.
+  const names = (list: Slip["more"]) => [...new Set(list.map(({ number, text }) => number === null ? p.journalRemoved : `${p.question(number)}${text ? ` (${text})` : ""}`))].join(",\n");
   const lines = [[r.more, names(slip.more)], [r.waiting, names(slip.waiting)], [r.inTotal, names(slip.inTotal)], [r.topics, slip.topics.join(", ")]];
 
   function mistake({ key, number, text, changed, given, correct, score, math, dictation }: SlipMistake) {
@@ -108,7 +109,8 @@ const SlipCard = memo(function SlipCard({ slip, title, language, variant, writte
     <p>{about}</p>
     <p><b>{score}</b></p>
     {slip.allRight && <p>{r.allRight}</p>}
-    {slip.mistakes.length > 0 && <><h3>{r.mistakes}</h3>{slip.unsure && <p>{p.journalUnsure}</p>}<ul>{slip.mistakes.map(mistake)}</ul></>}
+    {slip.mistakes.length > 0 && <><h3>{r.mistakes}</h3>{slip.unsure && <p>{r.unsure}</p>}{slip.byHand && <p>{p.manualTotal(true)}</p>}<ul>{slip.mistakes.map(mistake)}</ul></>}
     {lines.map(([name, value]) => value && <p key={name}><b>{name}:</b> <MathText text={value} /></p>)}
+    {slip.numbersOnly && <p>{r.numbersOnly}</p>}
   </article>;
 });

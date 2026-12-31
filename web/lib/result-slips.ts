@@ -1,5 +1,6 @@
 import type { AnalyticsAttempt } from "./analytics";
 import { journalRows, type JournalAttempt, type JournalRow } from "./journal";
+import { isWrittenType } from "./question-validation";
 import { normalized } from "./scoring";
 import type { TestRow } from "./types";
 
@@ -18,11 +19,11 @@ export type Slip = ReturnType<typeof resultSlip>;
 /** Questions described in full; the rest are named by number, so that a slip stays within a page. */
 export const DETAILED = 10;
 
-/** Cuts a long text, but never through a formula: half of one would be printed as code. */
-export function shorten(text: string, limit: number): string {
+/** Cuts a long text, but never through a formula: half of one would be printed as code. A dollar sign typed by a student is not a formula. */
+export function shorten(text: string, limit: number, formulas = true): string {
   if (text.length <= limit) return text;
   const cut = text.slice(0, limit);
-  const whole = cut.split("$").length % 2 ? cut : cut.slice(0, cut.lastIndexOf("$"));
+  const whole = !formulas || cut.split("$").length % 2 ? cut : cut.slice(0, cut.lastIndexOf("$"));
   return whole.trim() ? `${whole.trimEnd()}…` : text;
 }
 
@@ -44,10 +45,16 @@ function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
     const { requires_manual_review, score, auto_score, dictation } = row.stored;
     return { ...row, score: requires_manual_review || (byHand && dictation) ? null : score ?? auto_score ?? null };
   });
-  const unscored = rows.filter((row) => row.score === null);
   // Full marks from the teacher overrule the marks of the automatic check.
-  const missed = byHand && percentage === 100 ? [] : rows.filter((row) => row.score !== null && row.score < 1);
-  const mistakes = missed.slice(0, DETAILED).map((row): SlipMistake => {
+  const open = byHand && percentage === 100 ? [] : rows;
+  const unscored = open.filter((row) => row.score === null);
+  const missed = open.filter((row) => row.score !== null && row.score < 1);
+  const detailed = missed.slice(0, DETAILED), rest = missed.slice(DETAILED);
+  // The student may have had another order, so a number comes with the wording when that is certain.
+  const brief = (list: Row[]) => list.map(({ number, text, unsure }) => ({ number, text: text && !unsure ? shorten(text, 60) : null }));
+  // A dictation graded 5 may still have a mistake, and only the teacher judges an essay.
+  const written = rows.some(({ stored: { id, dictation } }) => dictation || isWrittenType(questions.find((item) => item.id === id)?.type ?? "essay"));
+  const mistakes = detailed.map((row): SlipMistake => {
     const question = questions.find(({ id }) => id === row.stored.id);
     const { number, changed, stored: { id: key, dictation } } = row;
     const answer = work.answers?.[key];
@@ -57,9 +64,10 @@ function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
       key, number, changed, dictation, score: row.score!,
       math: Boolean(question?.options || question?.pairs || question?.items),
       text: row.text && shorten(row.text, 240),
-      given: blank ? "" : shorten(row.given, 160),
+      // Only typed text is cut: without its end a list of pairs would hide the mistake.
+      given: blank ? "" : typeof answer === "string" && !question?.options ? shorten(row.given, 160, false) : row.given,
       // The right answer of a dictation is its whole text.
-      correct: dictation || question?.type === "dictation" ? "" : shorten(row.correct, 300),
+      correct: dictation || question?.type === "dictation" ? "" : row.correct,
     };
   });
   return {
@@ -67,13 +75,16 @@ function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
     percentage,
     points: percentage === null || byHand ? null : pointsOf(stored, percentage),
     mistakes,
-    more: missed.slice(DETAILED).map((row) => row.number),
-    waiting: byHand ? [] : unscored.map((row) => row.number),
-    inTotal: byHand && percentage !== 100 ? unscored.map((row) => row.number) : [],
+    byHand,
+    more: brief(rest),
+    waiting: byHand ? [] : brief(unscored),
+    inTotal: byHand ? brief(unscored) : [],
+    // Some question is named by its number alone.
+    numbersOnly: [...brief([...rest, ...unscored]), ...mistakes].some(({ number, text }) => number !== null && !text),
     topics: missed.map((row) => row.stored.skill_tag?.trim())
       .filter((topic, index, topics) => topic && topics.findIndex((other) => normalized(other) === normalized(topic)) === index),
-    allRight: percentage !== null && !missed.length && (percentage === 100 || (rows.length > 0 && !unscored.length)),
-    unsure: missed.slice(0, DETAILED).some((row) => row.unsure),
+    allRight: percentage !== null && rows.length > 0 && !missed.length && !unscored.length && !written,
+    unsure: detailed.some((row) => row.unsure),
   };
 }
 

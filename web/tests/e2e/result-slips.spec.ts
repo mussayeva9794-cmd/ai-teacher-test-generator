@@ -25,7 +25,7 @@ const works = [
   work("s3", "Болат", 100, { q1: "1", q2: ["2", "3"], q3: "неправильная" }, [1, 1, 1]),
 ];
 
-async function openResults(page: Page, { width = 1280, today = questions, language = "russian" } = {}) {
+async function openResults(page: Page, { width = 1280, today = questions, language = "russian", rows = works, versioned = true } = {}) {
   const state = { fail: false };
   await page.setViewportSize({ width, height: 844 });
   await page.addInitScript(([key, value]) => {
@@ -42,7 +42,7 @@ async function openResults(page: Page, { width = 1280, today = questions, langua
   await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => {
     const all = route.request().url().includes("all=true");
     if (all && state.fail) return route.fulfill({ status: 503, json: { error: "Could not load results." } });
-    return route.fulfill({ json: { attempts: works.map(row => all ? { ...row, versions: questionVersions(questions) } : row), summary: { count: 3, graded_count: 2, pending_review: 1, average: 75 }, page: 0, page_size: 50, total_pages: 1, has_more: false } });
+    return route.fulfill({ json: { attempts: rows.map(row => all && versioned ? { ...row, versions: questionVersions(questions) } : row), summary: { count: 3, graded_count: 2, pending_review: 1, average: 75 }, page: 0, page_size: 50, total_pages: 1, has_more: false } });
   });
   await page.goto(`/tests/${TEST_ID}?tab=results`);
   return state;
@@ -68,7 +68,7 @@ test("one slip for each student: result, mistakes, right answers and topics", as
   await expect(slips.nth(1)).toContainText("Ошибок нет. Отличная работа!");
 
   await expect(slips.nth(2)).toContainText("Предварительно: учитель проверил ещё не все ответы");
-  await expect(slips.nth(2)).toContainText("Ещё не проверено учителем: Вопрос 3");
+  await expect(slips.nth(2)).toContainText("Ещё не проверено учителем: Вопрос 3 (Как называется дробь с числителем больше знаменателя?)");
   await expect(slips.nth(2)).not.toContainText(/Неверно|Отличная|Темы|%/);
   await expect(view(page)).toContainText("Работ, которые ещё ждут вашей проверки: 1.");
   await expect(view(page)).not.toContainText("@example.com");
@@ -139,4 +139,24 @@ test("a question edited after the test keeps its new text off the slips, which s
   await expect(first).not.toContainText("Новый текст");
   await expect(first.getByRole("listitem").nth(0)).not.toContainText("Дұрыс жауап:");
   await expect(first).toContainText("Қайталайтын тақырыптар: Сложение дробей, Простые числа");
+});
+
+test("on an old link the note stays true without the right answers", async ({ page }) => {
+  await openResults(page, { versioned: false });
+  await opener(page).click();
+  await view(page).getByLabel("Печатать правильные ответы").uncheck();
+  const slips = view(page).getByRole("article");
+  await expect(slips.nth(0)).toContainText("Вопросы могли измениться после теста: здесь они приведены в нынешнем виде.");
+  await expect(slips.nth(0)).not.toContainText(/правильн/i);
+  await expect(slips.nth(2)).toContainText("Номера вопросов указаны по порядку в тесте учителя.");
+});
+
+test("marks next to a total set by the teacher are said to be automatic", async ({ page }) => {
+  const reviewed = { ...works[1], percentage: 80, result: { requires_manual_review: false, manually_reviewed_by: teacher.id, per_question_scoring: "unscored", per_question: works[1].result.per_question.map(({ score, ...row }) => ({ ...row, score: null, auto_score: score })) } };
+  await openResults(page, { rows: [reviewed as unknown as typeof works[number]] });
+  await opener(page).click();
+  const slip = view(page).getByRole("article");
+  await expect(slip).toContainText("80%");
+  await expect(slip).toContainText("Отметки у вопросов поставлены автоматической проверкой.");
+  await expect(slip).not.toContainText("Баллы");
 });
