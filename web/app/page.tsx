@@ -33,6 +33,8 @@ export default async function Home() {
           <p className="enter" style={order(2)}>{h.lead}</p>
           <div className="hero-actions enter" style={order(3)}>
             <HomeAuthLinks placement="hero" />
+            {/* Not prefetched: the sample brings the formula code, which this page does not need. */}
+            <Link className="btn" href="/demo" prefetch={false}>{h.tryDemo}</Link>
           </div>
           <div className="hero-footnote enter" style={order(4)}><span className="hero-footnote-line" /> {h.footnote}</div>
         </section>
