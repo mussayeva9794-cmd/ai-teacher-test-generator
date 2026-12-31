@@ -21,6 +21,9 @@ export function testLocale(language: string): Locale {
   return language === "kazakh" ? "kk" : language === "english" ? "en" : "ru";
 }
 
+/** The other way round: the language offered first for a new test. */
+export const testLanguage = (locale: Locale) => ({ kk: "kazakh", ru: "russian", en: "english" } as const)[locale];
+
 export function isLocale(value: unknown): value is Locale {
   return typeof value === "string" && (LOCALES as readonly string[]).includes(value);
 }

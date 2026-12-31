@@ -26,10 +26,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       typeof body.variant_name !== "string" || typeof body.question_id !== "string") return jsonError("Invalid request body.");
   const db = userClient(actor.accessToken);
-  const { data, error } = await db.from("web_tests").select("id,topic,language,grade_level,variants")
+  const { data, error } = await db.from("web_tests").select("id,title,topic,language,grade_level,variants")
     .eq("id", id).eq("owner_id", actor.id).maybeSingle();
   if (error || !data) return jsonError("Test not found.", 404);
-  const test = data as Pick<TestRow, "id" | "topic" | "language" | "grade_level" | "variants">;
+  const test = data as Pick<TestRow, "id" | "title" | "topic" | "language" | "grade_level" | "variants">;
   // Only the test's own variants; never inherited names such as "__proto__".
   const variant = test.variants && typeof test.variants === "object" && Object.hasOwn(test.variants, body.variant_name)
     ? test.variants[body.variant_name] : undefined;
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (reservation.status !== "allowed") return quotaErrorResponse(reservation);
   try {
     const question = await generateQuestion({
-      topic: test.topic, type: saved.type, language,
+      topic: test.topic || test.title, type: saved.type, language,
       gradeLevel: test.grade_level || "", objective: saved.skill_tag || "",
       // A test made from the teacher's material keeps its replacements on it.
       sourceText: typeof variant.source_text === "string" ? variant.source_text : "",

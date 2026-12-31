@@ -1,4 +1,5 @@
-import type { Question } from "./types";
+import type { Question, TestVariant } from "./types";
+import { MAX_QUESTIONS } from "./question-order";
 import { questionProblem, type QuestionProblem } from "./question-validation";
 
 // Turns questions pasted from Word into questions for the editor. The format is strict on
@@ -6,10 +7,12 @@ import { questionProblem, type QuestionProblem } from "./question-validation";
 
 type PasteProblem = QuestionProblem | "few_options" | "layout" | "extra_line" | "answer_unclear" | "over_limit";
 type PastedQuestion = Pick<Question, "type" | "question" | "options" | "correct_answer" | "correct_answers">;
-export type PasteResult = { questions: PastedQuestion[]; skipped: { block: number; text: string; problem: PasteProblem }[] };
+export type PasteResult = { questions: PastedQuestion[]; skipped: { block: number; text: string; problem: PasteProblem }[]; extra: number };
 type Option = { mark: string; label: string; dot: string; text: string };
 type Block = { raw: string[]; text: string[]; number: number; dot: string; options: Option[]; answer: string | null; broken?: "extra_line" | "answer_unclear" };
 
+/** The longest text a new test is made from. */
+export const MAX_PASTE_LENGTH = 100_000;
 const MAX_OPTIONS = 6; // as many as the editor lets a teacher add
 const NUMBER = /^(?:вопрос|сұрақ|question|№)?\s*(\d{1,3})\s*(\)|\.(?!\d))\s*(.*)$/iu;
 const OPTION = /^(\*+|\+)?\s*([A-HА-ЗСНӘҒ])\s*([).])\s*(.*)$/iu;
@@ -28,7 +31,7 @@ function splitBlocks(source: string): Block[] {
   const blocks: Block[] = [];
   let gap = false, style = ""; // "1." or "1)", as in the first number
   for (const raw of source.split(/\r\n|[\r\n\v\u2028]/)) {
-    const line = raw.replace(/[\u200B\u00AD]/g, "").trim();
+    const line = raw.replace(/[\u200B\u00AD]/g, "").replace(/[^\S\u2029]{4,}/g, "   ").trim(); // long gaps make the patterns below slow
     const block = blocks.at(-1);
     if (!line) { gap = true; continue; }
     const kept = gap ? ["", raw] : [raw]; // with its blank line, so that leftovers are read the same way again
@@ -110,13 +113,25 @@ function readBlock({ text, options, answer, broken }: Block): PastedQuestion | P
   return questionProblem({ ...question, id: "pasted" }) ?? question;
 }
 
-/** Reads pasted text; at most `room` questions are taken, the rest are reported. */
+/** Reads pasted text; at most `room` questions are taken, the rest are reported and counted in `extra`. */
 export function parsePastedQuestions(source: string, room: number): PasteResult {
-  const result: PasteResult = { questions: [], skipped: [] };
+  const result: PasteResult = { questions: [], skipped: [], extra: 0 };
   splitBlocks(source).forEach((block, i) => {
     const read = readBlock(block);
     if (typeof read !== "string" && result.questions.length < room) result.questions.push(read);
-    else result.skipped.push({ block: i + 1, text: block.raw.join("\n"), problem: typeof read === "string" ? read : "over_limit" });
+    else {
+      if (typeof read !== "string") result.extra += 1;
+      result.skipped.push({ block: i + 1, text: block.raw.join("\n"), problem: typeof read === "string" ? read : "over_limit" });
+    }
   });
   return result;
+}
+
+/** The same question as the editor stores it; the teacher adds the explanation and skill there. */
+export const editorQuestion = (question: PastedQuestion, id: string): Question => ({ id, explanation: "", skill_tag: "", ...question });
+
+/** The only variant of a test made from the teacher's own questions; null when none could be read. */
+export function ownVariant(title: string, text: string): TestVariant | null {
+  const questions = parsePastedQuestions(text, MAX_QUESTIONS).questions.map((question, i) => editorQuestion(question, `manual-${i + 1}`));
+  return questions.length ? { title, instructions: "", questions } : null;
 }
