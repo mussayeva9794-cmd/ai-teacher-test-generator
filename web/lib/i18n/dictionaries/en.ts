@@ -321,7 +321,7 @@ export const en: Dictionary = {
     testTitle: "Test title",
     reviewHint: "Check the AI's wording and answers before sending to students.",
     previewOpen: "Preview as student",
-    previewNote: "This is how students see the test. Feel free to try the answers: nothing is saved or sent. When opened by link, questions may come one at a time and in a different order, and the numbers in problems may differ.",
+    previewNote: "This is how students see the test. Feel free to try the answers: nothing is saved or sent. When opened by link, questions may come one at a time, and the order of questions and answer options and the numbers in problems may differ.",
     question: (n: number) => `Question ${n}`,
     wording: "Wording",
     source: (reference: string) => `Source: ${reference}`,

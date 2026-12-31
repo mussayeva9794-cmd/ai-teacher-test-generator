@@ -37,6 +37,7 @@ async function openTest(page: Page, variants: Record<string, object>, locale = "
   ]);
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
   await page.route("**/api/**", route => route.fulfill({ status: 404, json: { error: "Not mocked" } }));
+  await page.route("**/api/tests", route => route.fulfill({ json: { tests: [{ id: "t1", title: "Осенняя проверка", topic: "Повторение", language: "russian", grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z", variants }] } }));
   await page.route("**/api/tests/t1", route => route.fulfill({ json: { test: { id: "t1", title: "Осенняя проверка", topic: "Повторение", language: "russian", grade_level: "", status: "published", variants } } }));
   await page.route("**/api/tests/t1/share", route => route.fulfill({ json: { links: [] } }));
   await page.route("**/api/tests/t1/attempts**", route => route.fulfill({ json: { attempts: [], summary: { count: 0, graded_count: 0, pending_review: 0, average: 0 }, total_pages: 0 } }));
@@ -162,6 +163,81 @@ test("questions still being written open without a crash", async ({ page }) => {
   await page.getByRole("button", { name: "Вариант B" }).click();
   await expect(opener(page)).toBeDisabled();
   expect(seen.errors).toEqual([]);
+});
+
+/** Comes to the test from another page of the site, so that Back has somewhere to go, and opens the preview over an unsaved title. */
+async function openFromClasses(page: Page) {
+  const seen = await openTest(page, { "Variant A": wrap(everyType) });
+  await page.goto("/classes");
+  await page.getByRole("link", { name: "Тесты", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.evaluate(() => { (window as unknown as { sameDocument: boolean }).sameDocument = true; });
+  await page.getByRole("link", { name: /Осенняя проверка/ }).first().click();
+  await expect(page).toHaveURL(/\/tests\/t1$/);
+  await page.getByLabel("Название теста").fill("Новое название");
+  await opener(page).click();
+  await expect(preview(page)).toBeFocused();
+  return seen;
+}
+const keptEdits = async (page: Page) => {
+  await expect(preview(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/tests\/t1$/);
+  await expect(page.getByLabel("Название теста")).toHaveValue("Новое название");
+  await expect(page.locator("[inert]")).toHaveCount(0);
+};
+
+test("Back closes the preview and keeps the edits; Forward opens it again", async ({ page }) => {
+  const seen = await openFromClasses(page);
+  const top = await page.evaluate(() => window.scrollY);
+  await page.goBack();
+  await keptEdits(page);
+  await expect(opener(page)).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(top);
+
+  await page.goForward();
+  await expect(preview(page).getByRole("heading", { name: "Новое название" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await keptEdits(page);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  // All of it happened without the browser loading the page anew.
+  expect(await page.evaluate(() => (window as unknown as { sameDocument?: boolean }).sameDocument)).toBe(true);
+  expect(seen.errors).toEqual([]);
+});
+
+for (const how of ["button", "double click", "Escape", "double Escape"]) {
+  test(`closed by ${how}, the preview leaves no step behind in the history`, async ({ page }) => {
+    await openFromClasses(page);
+    await preview(page).evaluate((dialog, kind) => {
+      const close = [...dialog.querySelectorAll<HTMLButtonElement>(".topbar button")].at(-1)!;
+      // Both presses come before the browser has gone back.
+      for (let i = 0; i < (kind.startsWith("double") ? 2 : 1); i++) {
+        if (kind.endsWith("Escape")) window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); else close.click();
+      }
+    }, how);
+    await keptEdits(page);
+    await page.waitForTimeout(300); // a second step back would show by now
+    await keptEdits(page);
+    // Opening and closing again adds nothing either.
+    await opener(page).dblclick();
+    await expect(preview(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    await keptEdits(page);
+    await page.goBack();
+    await expect(page).toHaveURL(/\/dashboard$/);
+  });
+}
+
+test("a page reloaded with the preview open still closes it with one Back", async ({ page }) => {
+  await openTest(page, { "Variant A": wrap(everyType) });
+  await opener(page).click();
+  await expect(preview(page)).toBeVisible();
+  await page.reload();
+  await expect(preview(page)).toBeFocused();
+  await page.goBack();
+  await expect(preview(page)).toHaveCount(0);
+  await expect(page.getByLabel("Название теста")).toHaveValue("Осенняя проверка");
 });
 
 for (const [locale, name, close] of [["ru", "Посмотреть как ученик", "Закрыть"], ["kk", "Оқушы көзімен көру", "Жабу"], ["en", "Preview as student", "Close"]]) {
