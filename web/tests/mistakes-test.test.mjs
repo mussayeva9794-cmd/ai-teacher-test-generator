@@ -5,6 +5,7 @@ import { analyzeVariant } from "../lib/analytics.ts";
 import { grade, isValidVariant, personalizedVariant } from "../lib/assessment.ts";
 import { boardItems, questionVersions } from "../lib/board-review.ts";
 import { dictionaries } from "../lib/i18n/dictionaries/index.ts";
+import { copyPrefix, questionDifficulty } from "../lib/question-difficulty.ts";
 import { mistakeCounts, mistakeQuestions, mistakesTest, readQuestionRefs } from "../lib/mistakes-test.ts";
 
 const base = { explanation: "Why", skill_tag: "s", correct_answer: "" };
@@ -68,7 +69,7 @@ test("the new test has one valid variant with fresh ids and nothing of the old p
   assert.deepEqual(Object.keys(made.variants), ["Variant A"]);
   const only = made.variants["Variant A"];
   assert.ok(isValidVariant(only));
-  assert.deepEqual(only.questions, [{ ...problem, id: "mistake-1" }, choice("mistake-2", "b1"), choice("mistake-3", "a1")]);
+  assert.deepEqual(only.questions, [{ ...problem, id: "easy-m1" }, choice("medium-m2", "b1"), choice("easy-m3", "a1")]);
   assert.deepEqual({ ...only, questions: [] }, { title: made.title, instructions: "", questions: [], ...material });
   assert.deepEqual(variants, before);
 });
@@ -77,6 +78,7 @@ test("the title follows the language of the test and fits the limit", () => {
   const title = (language, name = "X") => mistakesTest({ title: name, language, variants: { A: variant([choice("q", "1")]) } }, [{ variant: "A", id: "q" }]).title;
   assert.deepEqual(["russian", "kazakh", "english"].map(language => title(language)), ["Работа над ошибками: X", "Қатемен жұмыс: X", "Work on mistakes: X"]);
   assert.equal(title("russian", " "), "Работа над ошибками");
+  for (const language of ["russian", "kazakh", "english"]) assert.equal(title(language, title(language)), title(language), "a second round does not repeat the words");
   assert.equal(title("russian", "x".repeat(180)).length, 180);
 });
 
@@ -89,8 +91,11 @@ test("a question that is gone gives no test at all rather than a shorter one", (
 
 test("only a list of 1 to 50 questions is accepted", () => {
   const ref = { variant: "A", id: "q" };
-  assert.equal(readQuestionRefs(Array(50).fill(ref)).length, 50);
-  for (const bad of [undefined, null, "A", {}, [], Array(51).fill(ref), [null], ["A"], [{ variant: "A" }], [{ variant: "A", id: 1 }]]) assert.equal(readQuestionRefs(bad), null);
+  const many = count => Array.from({ length: count }, (_, i) => ({ variant: "A", id: `q${i}` }));
+  assert.equal(readQuestionRefs(many(50)).length, 50);
+  assert.equal(readQuestionRefs([ref, { variant: "B", id: "q" }]).length, 2);
+  assert.equal(readQuestionRefs([ref, { ...ref }]), null);
+  for (const bad of [undefined, null, "A", {}, [], many(51), [null], ["A"], [{ variant: "A" }], [{ variant: "A", id: 1 }]]) assert.equal(readQuestionRefs(bad), null);
 });
 
 test("confirmed mistakes come before the unconfirmed, so a chosen number takes them first", () => {
@@ -104,8 +109,34 @@ test("confirmed mistakes come before the unconfirmed, so a chosen number takes t
     { waiting: "Astana", edited: "no", partly: "Astana", rare: "yes", hard: "no" },
   ];
   const order = refs(old, { A: works }, today);
-  assert.deepEqual(order, ["A:hard", "A:rare", "A:partly", "A:waiting", "A:edited"]);
-  assert.deepEqual(order.slice(0, 3).sort(), ["A:hard", "A:partly", "A:rare"]);
+  assert.deepEqual(order, ["A:hard", "A:partly", "A:rare", "A:waiting", "A:edited"]);
+});
+
+test("one answer waiting for the teacher does not push the hardest question behind the easy ones", () => {
+  const open = { ...base, id: "open", type: "short_answer", question: "Capital?", correct_answer: "Astana" };
+  const works = Array.from({ length: 20 }, (_, i) => ({ open: i ? "" : "city", rare: i ? "yes" : "no", half: i % 2 ? "yes" : "no" }));
+  assert.deepEqual(refs({ A: variant([choice("rare", "1"), choice("half", "2"), open]) }, { A: works }), ["A:open", "A:half", "A:rare"]);
+});
+
+test("a replaced or copied question of the new test keeps the difficulty it had in the original", () => {
+  const list = [choice("q-1", "1")];
+  const four = { "Variant A": variant(list), "Variant B": variant(list), "Variant C": variant(list), "Variant D": variant(["mixed-1", "mixed-3", "hard-r1a2b", "manual-1"].map(id => choice(id, id))) };
+  const from = [["Variant A", "q-1", "easy"], ["Variant B", "q-1", "medium"], ["Variant C", "q-1", "hard"], ["Variant D", "mixed-1", "easy"], ["Variant D", "mixed-3", "hard"], ["Variant D", "hard-r1a2b", "hard"], ["Variant D", "manual-1", "medium"]];
+  const expected = from.map(item => item[2]);
+  const difficulties = variants => variants["Variant A"].questions.map(({ id }) => questionDifficulty(variants, "Variant A", id));
+  assert.deepEqual(from.map(([name, id]) => questionDifficulty(four, name, id)), expected);
+  const first = mistakesTest({ title: "X", language: "russian", variants: four }, from.map(([name, id]) => ({ variant: name, id }))).variants;
+  assert.deepEqual(difficulties(first), expected);
+  // Mistakes of a mistakes test, in another order.
+  const second = mistakesTest({ title: "X", language: "russian", variants: first }, first["Variant A"].questions.map(({ id }) => ({ variant: "Variant A", id })).reverse()).variants;
+  assert.deepEqual(difficulties(second), [...expected].reverse());
+  // The ids of a replacement and of a teacher's copy; a question the teacher added has no known difficulty.
+  assert.equal(questionDifficulty(first, "Variant A", "hard-r9f8e"), "hard");
+  assert.equal(copyPrefix(first, "hard-m3"), "hard");
+  assert.equal(questionDifficulty(first, "Variant A", "manual-1"), "medium");
+  // In an ordinary test nothing changes: the variant decides, whatever the id says.
+  assert.deepEqual(["Variant A", "Variant B", "Variant C"].map(name => questionDifficulty(four, name, "hard-1")), ["easy", "medium", "hard"]);
+  assert.deepEqual([copyPrefix(four, "hard-1"), copyPrefix(first, "manual-1")], ["manual", "manual"]);
 });
 
 test("the numbers offered are smaller than the total, and a short test offers none", () => {
@@ -170,7 +201,7 @@ test("nothing is created for others, for a bad request or for a changed test", a
   await refused(401, {}, undefined, { id: "s1", role: "student" });
   await refused(404, { found: null });
   await refused(503, { found: null, loadError: { code: "x" } });
-  const many = JSON.stringify({ questions: Array(51).fill({ variant: "Variant A", id: "q1" }) });
+  const many = JSON.stringify({ questions: Array.from({ length: 51 }, (_, i) => ({ variant: "Variant A", id: `q${i}` })) });
   for (const body of ["", "null", "[]", "{}", '{"questions":[]}', many]) await refused(400, {}, body);
   await refused(409, {}, JSON.stringify({ questions: [{ variant: "Variant A", id: "q1" }, { variant: "Variant A", id: "gone" }] }));
 });

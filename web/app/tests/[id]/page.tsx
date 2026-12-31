@@ -7,6 +7,7 @@ import { api } from "@/lib/client";
 import type { ClassRow, QuestionType, TestRow, TestVariant, ShareSettings } from "@/lib/types";
 import { isValidVariant, isWrittenType } from "@/lib/question-validation";
 import type { QuestionRef } from "@/lib/mistakes-test";
+import { copyPrefix } from "@/lib/question-difficulty";
 import type { PasteResult } from "@/lib/paste-questions";
 import { duplicateQuestion, MAX_QUESTIONS, moveQuestion } from "@/lib/question-order";
 import { blankQuestion, QuestionEditor } from "./question-editor";
@@ -60,7 +61,7 @@ function SourcesPanel({ variant, t }: { variant: TestVariant; t: Dictionary }) {
   return <section className="panel stack"><div><div className="eyebrow">{t.testPage.sourcesEyebrow}</div><h3 style={{ margin: "6px 0" }}>{t.testPage.sourcesTitle}</h3></div>{variant.sources.map((source, index) => <div className="list-item" key={`${source.label}-${index}`}><b>{source.label}</b>{source.pages && <div className="muted small">{source.pages}</div>}{source.url && <a className="small" href={source.url} target="_blank" rel="noreferrer">{t.testPage.sourcesOpen}</a>}</div>)}<p className="small muted">{t.testPage.sourcesNote}</p></section>;
 }
 
-const manualId = () => `manual-${crypto.randomUUID().slice(0, 8)}`;
+const manualId = (prefix = "manual") => `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 
 export default function TestPage() {
   const router = useRouter();
@@ -201,7 +202,7 @@ export default function TestPage() {
     announce(p.questionMoved(index + step + 1));
   }
   function copyQuestion(questionId: string, index: number) {
-    const copyId = manualId();
+    const copyId = manualId(copyPrefix(test!.variants, questionId));
     follow.current = { id: copyId, top: cardOf(questionId)?.getBoundingClientRect().top ?? 0, focus: "textarea" };
     editVariant(v => duplicateQuestion(v, index, copyId));
     announce(p.questionCopied(index + 2));

@@ -4,25 +4,13 @@ import { generateQuestion, GroqGenerationError, groqErrorResponse, type Generate
 import { quotaErrorResponse, releaseGenerationWindow, reserveGenerationWindow } from "@/lib/generation-quota";
 import { userClient } from "@/lib/supabase";
 import { adminClient } from "@/lib/supabase-admin";
+import { questionDifficulty } from "@/lib/question-difficulty";
 import { isWrittenType, QUESTION_TYPES } from "@/lib/question-validation";
 import type { QuestionType, TestRow } from "@/lib/types";
 
 // Same budget as full generation: one question can still go through retries and the fallback model.
 export const maxDuration = 300;
 
-// Variants A–C are written at fixed difficulties. The mixed variant D takes
-// question N from easy, medium and hard in turn (see generateVariants), and a
-// replacement keeps the difficulty in its id prefix.
-const VARIANT_DIFFICULTY: Record<string, string> = { "Variant A": "easy", "Variant B": "medium", "Variant C": "hard" };
-const DIFFICULTIES = ["easy", "medium", "hard"];
-
-function questionDifficulty(variantName: string, questionId: string): string {
-  if (VARIANT_DIFFICULTY[variantName]) return VARIANT_DIFFICULTY[variantName];
-  const mixed = /^mixed-(\d+)$/.exec(questionId);
-  if (mixed) return DIFFICULTIES[(Number(mixed[1]) - 1) % 3];
-  const prefix = questionId.split("-")[0];
-  return DIFFICULTIES.includes(prefix) ? prefix : "medium";
-}
 const LANGUAGES = ["russian", "kazakh", "english"] as const;
 
 /**
@@ -58,7 +46,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     skill_tag: stored?.skill_tag ?? (typeof body.skill_tag === "string" ? body.skill_tag.slice(0, 120) : ""),
   };
   const language = (LANGUAGES as readonly string[]).includes(test.language) ? test.language as GenerateInput["language"] : "russian";
-  const difficulty = questionDifficulty(body.variant_name, saved.id);
+  const difficulty = questionDifficulty(test.variants, body.variant_name, saved.id);
   const current = typeof body.question === "string" ? body.question.slice(0, 1000) : saved.question;
 
   const reservation = await reserveGenerationWindow(db, "light");
