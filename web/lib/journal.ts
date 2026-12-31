@@ -18,15 +18,19 @@ export type JournalRow<T extends StoredRow> = {
   // The wording this student saw; null when it is not known.
   text: string | null;
   changed: boolean;
+  // Nothing tells whether the question was edited after sharing: the wording is today's.
+  unsure: boolean;
   given: string;
   // Empty when the answer earned full marks or the right answer is not known.
   correct: string;
   score: number | null;
 };
 
-/** An answer whose question is not known; matching keeps its pairs in an object. */
-const plainAnswer = (value: unknown) => value && typeof value === "object" && !Array.isArray(value)
-  ? Object.entries(value).map(([left, right]) => `${left} → ${String(right || "—")}`).join("; ") : answerText({ type: "short_answer" } as Question, value);
+/** An answer as text without relying on today's question: matching keeps its left sides in the answer itself. */
+const plainAnswer = (question: Question | undefined, value: unknown) => {
+  const lefts = value && typeof value === "object" && !Array.isArray(value) ? Object.keys(value) : null;
+  return answerText({ type: lefts ? "matching" : question?.type, pairs: lefts?.map((left) => ({ left, right: "" })) } as Question, value);
+};
 
 /**
  * One student's work in the order of the test, whatever order that student got; removed questions come last.
@@ -42,16 +46,17 @@ export function journalRows<T extends StoredRow>(attempt: JournalAttempt<T>, que
     const value = attempt.answers?.[id];
     const own = attempt.problems?.[id];
     const kept = stored.requires_manual_review ? null : stored.score ?? stored.auto_score ?? null;
-    const row = { stored, number: question ? place.get(id)! + 1 : null, given: plainAnswer(value), score: kept };
-    if (own) return { ...row, text: own.question, changed: false, correct: (kept ?? 0) >= 1 ? "" : own.answer };
+    const row = { stored, number: question ? place.get(id)! + 1 : null, given: plainAnswer(question, value), score: kept, changed: false, unsure: false, correct: "" };
+    if (own) return { ...row, text: own.question, correct: (kept ?? 0) >= 1 ? "" : own.answer };
+    if (!question || versions === undefined) return { ...row, text: null };
+    const sure = versions?.[id] !== undefined;
     // Without its own numbers a problem has only a template to show.
-    const same = Boolean(question) && versions !== undefined && question.type !== "problem" &&
-      (versions ? versions[id] === today[id] : fitsKey(question, attempt, kept));
-    if (!same) return { ...row, text: null, changed: Boolean(question) && versions !== undefined, correct: "" };
-    const score = shownScore(question, value, stored);
+    if (question.type === "problem" || (sure ? versions[id] !== today[id] : !fitsKey(question, attempt, kept))) return { ...row, text: null, changed: true };
+    // A question that may have been edited neither scores the answer again nor names its parts.
+    const score = sure ? shownScore(question, value, stored) : kept;
     // An essay keeps the teacher's private notes in place of the right answer.
     const correct = (score ?? 0) >= 1 || question.type === "essay" ? "" : correctText(question);
-    return { ...row, text: question.question, changed: false, given: answerText(question, value), score, correct };
+    return { ...row, text: question.question, unsure: !sure, given: sure ? answerText(question, value) : row.given, score, correct };
   });
   return rows.sort((a, b) => (a.number ?? Infinity) - (b.number ?? Infinity) || (a.stored.id < b.stored.id ? -1 : 1));
 }

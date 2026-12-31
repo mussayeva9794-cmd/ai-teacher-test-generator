@@ -68,12 +68,28 @@ test("an edited question keeps its number but not its wording; a removed one has
   ]);
 });
 
-test("without fingerprints an old link relies on the score, and nothing is shown while they load", () => {
-  const attempt = work([choice], "s1", { c: "4" });
-  const today = [{ ...choice, correct_answer: "3" }];
-  assert.deepEqual(journalRows(attempt, [choice], null).map(row => [row.text, row.changed]), [["2 + 2?", false]]);
-  assert.deepEqual(journalRows(attempt, today, null).map(row => [row.text, row.changed]), [[null, true]]);
-  assert.deepEqual(journalRows(attempt, [choice], undefined).map(row => [row.number, row.text, row.changed, row.score]), [[1, null, false, 1]]);
+test("without fingerprints today's wording is shown as unsure, unless the score proves an edit", () => {
+  const attempt = work([choice, open], "s1", { c: "4", o: "Almaty" });
+  const today = [{ ...choice, correct_answer: "3" }, { ...open, question: "Largest city?", correct_answer: "Shymkent" }];
+  const brief = (questions, versions) => journalRows(attempt, questions, versions).map(row => [row.text, row.changed, row.unsure, row.correct]);
+  assert.deepEqual(brief([choice, open], null), [["2 + 2?", false, true, ""], ["Capital?", false, true, "Astana"]]);
+  assert.deepEqual(brief(today, null), [[null, true, false, ""], ["Largest city?", false, true, "Shymkent"]]);
+  // Fingerprints without this question tell as little as none.
+  assert.deepEqual(brief([choice, open], questionVersions([choice])), [["2 + 2?", false, false, ""], ["Capital?", false, true, "Astana"]]);
+  assert.deepEqual(brief([choice, open], undefined), [[null, false, false, ""], [null, false, false, ""]]);
+});
+
+test("a possibly edited question neither scores an old review again nor renames the answered pairs", () => {
+  const attempt = work([choice, pairs], "s1", { c: "4", x: { cat: "woof", dog: "" } });
+  attempt.result.per_question = attempt.result.per_question.map(row => ({ ...row, score: null }));
+  const [first, second] = journalRows(attempt, [choice, { ...pairs, pairs: [{ left: "cow", right: "moo" }, { left: "duck", right: "quack" }] }], null);
+  assert.deepEqual([first.score, second.given], [null, "cat → woof; dog → —"]);
+  assert.equal(journalRows(attempt, [choice], questionVersions([choice]))[0].score, 1);
+});
+
+test("a problem with the student's own numbers is certain even on an old link", () => {
+  const [row] = journalRows(work([problem], "s1", { p: "0" }), [problem], null);
+  assert.deepEqual([row.unsure, row.changed], [false, false]);
 });
 
 test("after a manual review the automatic verdicts stay and the reviewed answer has none", () => {

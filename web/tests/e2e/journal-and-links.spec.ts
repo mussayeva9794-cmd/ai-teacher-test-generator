@@ -29,10 +29,10 @@ const attempts = [
   work("s2", "Данияр", ["q3", "q1", "q4", "q2"], { q1: "1", q3: "50" }, { q1: 1 }, 7),
 ];
 
-type Options = { width?: number; today?: Question[]; links?: unknown[]; saveStatus?: number };
-async function openTest(page: Page, { width = 1280, today = questions, links = [], saveStatus = 200 }: Options = {}) {
+type Options = { width?: number; today?: Question[]; links?: unknown[]; saveStatus?: number; works?: Record<string, unknown>[]; versioned?: boolean };
+async function openTest(page: Page, { width = 1280, today = questions, links = [], saveStatus = 200, works = attempts, versioned = true }: Options = {}) {
   const calls: { what: string; body: Record<string, never> }[] = [];
-  const state = { versionsFail: false, saveStatus };
+  const state = { versionsFail: false, saveStatus, fullLists: 0 };
   await page.setViewportSize({ width, height: 844 });
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
     `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`,
@@ -57,9 +57,10 @@ async function openTest(page: Page, { width = 1280, today = questions, links = [
   await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
   await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => {
     const all = route.request().url().includes("all=true");
+    if (all) state.fullLists += 1;
     if (all && state.versionsFail) return route.fulfill({ status: 503, json: { error: "Could not load results." } });
     // As the real route: only the full list has the fingerprints of the questions.
-    return route.fulfill({ json: { attempts: attempts.map(row => all ? { ...row, versions: questionVersions(questions) } : row), summary: { count: 2, graded_count: 0, pending_review: 2, average: 0 }, page: 0, page_size: 50, total_pages: 1, has_more: false } });
+    return route.fulfill({ json: { attempts: works.map(row => all && versioned ? { ...row, versions: questionVersions(questions) } : row), summary: { count: 2, graded_count: 0, pending_review: 2, average: 0 }, page: 0, page_size: 50, total_pages: 1, has_more: false } });
   });
   await page.goto(`/tests/${TEST_ID}`);
   return { calls, state };
@@ -131,6 +132,74 @@ test("when the wording cannot be checked the answers stay, and the teacher can t
   await expect(rows.nth(1)).toContainText("Какие числа простые?");
   await expect(work1(page, "Айгерим").getByRole("alert")).toHaveCount(0);
   await expect(work1(page, "Айгерим").locator("summary")).toBeFocused();
+});
+
+const unsureNote = /Вопросы могли измениться после выдачи этой ссылки/;
+test("on an old link the teacher is told that the questions may have changed", async ({ page }) => {
+  await openTest(page, { width: 390, versioned: false, today: [questions[0], questions[1], questions[2], { ...questions[3], question: "Новая формулировка", correct_answer: "десятичная" }] });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  const rows = await openWork(page, "Айгерим");
+  await expect(work1(page, "Айгерим").getByText(unsureNote)).toHaveCount(1);
+  await expect(work1(page, "Айгерим").getByText(unsureNote)).toBeVisible();
+  await expect(rows.nth(3)).toContainText("Новая формулировка");
+  await expect(rows.nth(3)).toContainText("Правильный ответ: десятичная");
+});
+
+test("edits not saved yet change neither the wording nor the numbers in the results; saved ones do", async ({ page }) => {
+  await openTest(page);
+  await page.getByLabel("Формулировка").nth(1).fill("Какие числа чётные?");
+  await page.getByRole("button", { name: "Ниже: Вопрос 1" }).click();
+  await page.getByRole("button", { name: "Результаты" }).click();
+  const rows = await openWork(page, "Айгерим");
+  await expect(rows.nth(1)).toContainText("Вопрос 2");
+  await expect(rows.nth(1)).toContainText("Какие числа простые?");
+  await expect(page.getByText("Вопрос изменён после выдачи теста")).toHaveCount(0);
+  await expect(page.getByText(unsureNote)).toHaveCount(0);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await expect(page.locator(".heatmap thead th").nth(2)).toHaveAttribute("title", "Какие числа простые?");
+
+  await page.getByRole("button", { name: "Вопросы" }).click();
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Все изменения сохранены")).toBeVisible();
+  await page.getByRole("button", { name: "Результаты" }).click();
+  const after = await openWork(page, "Айгерим");
+  await expect(after.nth(0)).toContainText("Вопрос изменён после выдачи теста");
+  await expect(after.nth(1)).toContainText("Сколько будет");
+});
+
+test("the wording of all links is downloaded once", async ({ page }) => {
+  const { state } = await openTest(page, { works: [attempts[0], { ...attempts[1], link_id: "l2" }] });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await expect((await openWork(page, "Айгерим")).nth(1)).toContainText("Какие числа простые?");
+  await expect((await openWork(page, "Данияр")).nth(1)).toContainText("Какие числа простые?");
+  expect(state.fullLists).toBe(1);
+});
+
+test("the note above a reviewed work explains the marks only when there are some", async ({ page }) => {
+  const reviewed = (row: typeof attempts[number], ids: string[]) => ({ ...row, percentage: 60, result: { per_question_scoring: "unscored", manually_reviewed_by: "teacher-1", per_question: row.result.per_question.filter(({ id }) => ids.includes(id)).map(({ score, ...rest }) => (
+    { ...rest, score: null, requires_manual_review: false, ...(rest.requires_manual_review ? {} : { auto_score: score }) })) } });
+  await openTest(page, { works: [reviewed(attempts[0], ["q1", "q4"]), { ...reviewed(attempts[0], ["q4"]), id: "s2", student_name: "Данияр" }] });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  await expect((await openWork(page, "Айгерим")).locator(".review-verdict")).toHaveText(["Неверно", "Не оценено по вопросу"]);
+  await expect(work1(page, "Айгерим").getByText("Отметки у вопросов поставлены автоматической проверкой.")).toBeVisible();
+  await openWork(page, "Данияр");
+  await expect(work1(page, "Данияр").getByText("Итоговая оценка выставлена вручную.", { exact: true })).toBeVisible();
+});
+
+for (const width of [360, 390, 1280]) test(`a wide formula scrolls inside its own line at ${width}px`, async ({ page }) => {
+  // One long fraction cannot wrap; the sum after it can, and its lines are tall.
+  const sum = Array.from({ length: 60 }, (_, i) => `x_{${i}}`).join("+");
+  const formula = `$\\frac{${sum}}{2}$ и $${Array.from({ length: 40 }, (_, i) => `\\frac{\\frac{a}{b}}{${i}}`).join("+")}$`;
+  const wide = { ...questions[0], question: `Упростите: ${formula}` };
+  await openTest(page, { width, versioned: false, today: [wide, ...questions.slice(1)] });
+  await page.getByRole("button", { name: "Результаты" }).click();
+  const rows = await openWork(page, "Айгерим");
+  await expect(rows.nth(0).locator(".katex").first()).toBeVisible();
+  await noSidewaysScroll(page, width);
+  const text = await rows.nth(0).locator("p").first().evaluate(box => ({ wide: box.scrollWidth > box.clientWidth, cut: box.scrollHeight - box.clientHeight }));
+  expect(text).toEqual({ wide: true, cut: 0 });
+  // Ordinary text wraps and needs no scrolling.
+  expect(await rows.nth(3).locator("p").evaluateAll(boxes => boxes.every(box => box.scrollWidth <= box.clientWidth && box.scrollHeight <= box.clientHeight))).toBe(true);
 });
 
 const share = (page: Page) => page.getByRole("button", { name: "Поделиться" }).click();

@@ -16,7 +16,7 @@ const tone = (value: HeatCell) => value === "absent" ? "none" : value === null ?
 const averageTone = (value: number | null) => value === null ? "pending" : value >= 0.9 ? "right" : value < 0.4 ? "wrong" : "partly";
 
 /** Heat map and question breakdown for one variant of a test; above them, a new test from the mistakes in all variants. */
-export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t: Dictionary; test: TestRow; attempts: AnalyticsAttempt[]; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
+export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t: Dictionary; test: Pick<TestRow, "variants">; attempts: AnalyticsAttempt[]; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
   const p = t.testPage;
   const variants = Object.keys(test.variants).filter(name => attempts.some(attempt => attempt.variant_name === name));
   const [variant, setVariant] = useState(variants[0] || "");
