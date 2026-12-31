@@ -181,6 +181,50 @@ test("a class of 40 on a phone: the next name is in sight even with the list ope
   expect(await fits(page)).toBe(true);
 });
 
+test("full screen opened from the keyboard leaves the keys working", async ({ page }) => {
+  const { opener, picker, name, button } = await openClasses(page, [row("c1", "7А", everyName)]);
+  await opener.click();
+  const before = await name.innerText();
+  await button("На весь экран").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement?.classList.contains("picker"))).toBe(true);
+  await expect(button("На весь экран")).toBeHidden();
+  await expect(picker).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(name).not.toHaveText(before);
+  await expect(picker.getByText("Осталось: 3 из 5")).toBeVisible();
+});
+
+test("Enter pressed again and again on the next button stops at the end of the round", async ({ page }) => {
+  const { opener, picker, name, button } = await openClasses(page, [row("c1", "7А", everyName)]);
+  await opener.click();
+  await button("Следующий ученик").focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
+  await expect(button("Следующий ученик")).toBeFocused();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("Enter");
+  await expect(name).toHaveText("Все ответили");
+  await expect(picker).toBeFocused();
+  await expect(picker.getByText("Уже отвечали: 5")).toBeVisible();
+  await button("Начать новый круг").focus();
+  await page.keyboard.press("Enter");
+  await expect(picker.getByText("Осталось: 4 из 5")).toBeVisible();
+  await expect(picker).toBeFocused();
+});
+
+test("the Kazakh buttons that bring students back fit a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { opener, picker, button } = await openClasses(page, [row("c1", "7А", [long, null])], "kk");
+  await opener.click();
+  for (let i = 0; i < 2; i++) await button("Сабақта жоқ").click();
+  await picker.getByText("Сабақта жоқтар: 2").click();
+  await expect(picker.getByRole("button", { name: /^Қайта қосу: / })).toHaveCount(2);
+  const wide = await picker.getByRole("button").evaluateAll(buttons => buttons.filter(({ scrollWidth, clientWidth }) => scrollWidth > clientWidth).length);
+  expect(wide).toBe(0);
+  expect(await fits(page)).toBe(true);
+  await button("Барлығын қайта қосу").click();
+  await expect(picker.getByText("Қалғаны: 1 / 2")).toBeVisible();
+});
+
 for (const locale of ["ru", "kk", "en"] as const) {
   test(`on a phone and a projector the longest name fits, no email is shown (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });

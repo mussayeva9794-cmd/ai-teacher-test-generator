@@ -87,7 +87,7 @@ function PickerScreen({ className, students, round, onChange, opener, onClose }:
       <b>{className}</b>
       {!allAway && <span>{p.left(queue.length, queue.length + called.length + (current ? 1 : 0))}</span>}
       <span className="row" style={{ marginLeft: "auto" }}>
-        {document.fullscreenEnabled && <button type="button" className="btn board-full" onClick={() => void dialog.current?.requestFullscreen().catch(() => undefined)}>{t.testPage.qrFullscreen}</button>}
+        {document.fullscreenEnabled && <button type="button" className="btn board-full" onClick={() => { dialog.current?.focus(); void dialog.current?.requestFullscreen().catch(() => undefined); }}>{t.testPage.qrFullscreen}</button>}
         <button type="button" className="btn" onClick={onClose}>{t.testPage.qrClose}</button>
       </span>
     </div>
@@ -108,9 +108,10 @@ function PickerScreen({ className, students, round, onChange, opener, onClose }:
     </div>
     <div className="board-bar board-nav">
       {current && <button type="button" className="btn" onClick={once(() => markAbsent(round))}>{p.absent}</button>}
-      {current ? <button type="button" className="btn primary" onClick={once(() => callNext(round))}>{p.next}</button>
-        : allAway ? <button type="button" className="btn primary" onClick={once(() => startRound(absent))}>{p.allBack}</button>
-        : <button type="button" className="btn primary" onClick={once(() => nextRound(round))}>{p.again}</button>}
+      {/* The keys take each button away with its step: Enter pressed once more must not start a new round. */}
+      {current ? <button key="next" type="button" className="btn primary" onClick={once(() => callNext(round))}>{p.next}</button>
+        : allAway ? <button key="back" type="button" className="btn primary" onClick={once(() => startRound(absent))}>{p.allBack}</button>
+        : <button key="again" type="button" className="btn primary" onClick={once(() => nextRound(round))}>{p.again}</button>}
     </div>
   </div>, document.body);
 }

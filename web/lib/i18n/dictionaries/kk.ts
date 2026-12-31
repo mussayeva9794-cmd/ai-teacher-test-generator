@@ -303,9 +303,9 @@ export const kk: Dictionary = {
       again: "Жаңа айналымды бастау",
       called: (count: number) => `Жауап бергендер: ${count}`,
       away: (count: number) => `Сабақта жоқтар: ${count}`,
-      back: "Қайтару",
+      back: "Қайта қосу",
       allAway: "Барлық оқушы сабақта жоқ деп белгіленді",
-      allBack: "Барлығын қайтару",
+      allBack: "Барлығын қайта қосу",
       student: (n: number) => `№\u00a0${n} оқушы`,
     },
     parentSheets: {
