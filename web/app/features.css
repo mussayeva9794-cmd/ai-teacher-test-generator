@@ -171,6 +171,16 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .team-ranking .team-first { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }
 .board-answer { margin-top: 1em; padding-top: .8em; border-top: 2px solid var(--line); }
 @media (max-width: 560px) { .board-nav { display: grid; grid-template-columns: 1fr 1fr; } .board-nav .primary { grid-row: 1; grid-column: 1 / -1; } .board-columns { gap: .4em; } .board-columns .board-list { padding-left: 1.3em; } .board-columns li { padding-inline: .35em; } }
+/* Who answers: one name as large as the screen allows, the lists closed below it. */
+.picker .board-body { display: flex; flex-direction: column; width: 100%; max-width: none; }
+.picker-name { flex: 1; display: grid; place-content: center; text-align: center; }
+.picker-name h2 { margin: 0 0 .2em; line-height: 1.1; }
+.picker details { font-size: max(1rem, .7em); white-space: normal; }
+.picker summary { width: fit-content; padding: 10px 0; cursor: pointer; }
+.picker details :is(ol, ul) { margin: 0; padding-left: 2em; columns: 15em; }
+.picker details li { break-inside: avoid; margin-bottom: .3em; }
+.picker .board-nav .primary { margin-left: auto; }
+@media (max-width: 560px) { .picker .board-nav .btn { grid-column: 1 / -1; margin: 0; min-height: 48px; } }
 .head-meta { flex-wrap: wrap; }
 .head-meta p { margin: 0; }
 .question-editor > .row:first-child { flex-wrap: wrap; }
