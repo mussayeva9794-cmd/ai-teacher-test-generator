@@ -10,7 +10,7 @@ import { WRITING_LINES, choiceLabel, matchChoices, rubricRows, scrambledItems } 
 
 /** Text with $...$ formulas, as in MathText. Outside the question "$5 or $10" is money, so a formula there must look like LaTeX. */
 const rich = (text: string, isQuestion = false) => text.split(/(\$[^$\n]+\$)/g).map((part, i) =>
-  i % 2 && (isQuestion || /[\\^_]/.test(part)) ? formulaRun(part.slice(1, -1)) : part && textRun(part)).join("");
+  i % 2 && (isQuestion || /[\\^]|_(?![_\s$])/.test(part)) ? formulaRun(part.slice(1, -1)) : part && textRun(part)).join("");
 const line = (text: string, style?: string) => paragraph(rich(text), style);
 
 function questionBody(question: Question, s: Dictionary): string {
@@ -63,8 +63,9 @@ export function wordFile(title: string, sheets: { name: string; variant: TestVar
   return docx(pages.join(""), INTL_LOCALES[locale]);
 }
 
-/** The test title without characters that file names cannot hold. */
-export function wordFileName(title: string): string {
-  const name = title.replace(/[\p{C}\s<>:"/\\|?*]+/gu, " ").replace(/^[. ]+/, "");
-  return `${[...name].slice(0, 100).join("").replace(/[. ]+$/, "") || "test"}.docx`;
+/** The test title without characters that file names cannot hold; a file with answers says so after it. */
+export function wordFileName(title: string, keyTitle = ""): string {
+  const clean = (text: string) => text.replace(/[\p{C}\s<>:"/\\|?*]+/gu, " ").replace(/^[. ]+/, "");
+  const name = [...clean(title)].slice(0, 100).join("").replace(/[. ]+$/, "") || "test";
+  return `${name}${keyTitle && ` (${clean(keyTitle)})`}.docx`;
 }

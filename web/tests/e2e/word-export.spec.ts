@@ -19,7 +19,7 @@ const variant = (letter: string) => ({
     { ...base, id: `${letter}3`, type: "ordering", question: "Ретімен қойыңыз", items: ["бір", "екі", "үш"] },
     { ...base, id: `${letter}4`, type: "true_false", question: "Жер айналады", options: ["Дұрыс", "Бұрыс"], correct_answer: "Дұрыс" },
     { ...base, id: `${letter}5`, type: "problem", question: "v = {v} м/с, t = 2 с. $s$ неге тең?", variables: [{ name: "v", min: 2, max: 90 }], formula: "v*2", unit: "м" },
-    { ...base, id: `${letter}6`, type: "short_answer", question: "Неліктен?", correct_answer: `Жасырын жауап ${letter}` },
+    { ...base, id: `${letter}6`, type: "short_answer", question: "Неліктен? $x=1\\quad x=2$", correct_answer: `Жасырын жауап ${letter}` },
   ],
   assessment: { kind: "sor", rows: [{ task: 1, criterion: "Бөлшектерді қосады", descriptor: "Қосындыны табады", points: 2 }] },
 });
@@ -51,7 +51,7 @@ test("the Word file has what the page shows: chosen variants, formulas and the k
   await openPrint(page);
   await page.getByLabel("Вариант B").check();
   const { name, xml, texts } = await download(page);
-  expect(name).toBe("Бөлшектер 5-сынып.docx");
+  expect(name).toBe("Бөлшектер 5-сынып (Жауаптар).docx");
   expect(texts).toContain("A нұсқасы");
   expect(texts).toContain("B нұсқасы");
   // The browser's own parsers: the XML is well formed and the formula is Word's.
@@ -60,6 +60,7 @@ test("the Word file has what the page shows: chosen variants, formulas and the k
     return [doc.querySelectorAll("parsererror").length, doc.getElementsByTagName("m:f").length];
   }, xml)).toEqual([0, 4]);
   expect(xml).not.toContain("\\frac");
+  expect(texts).toContain("6. Неліктен? x=1\u2003x=2");
 
   // Everything printed is in the file: hints, options, drawn numbers, key and rubric.
   const inFile = squeeze(texts.join(""));
@@ -76,7 +77,8 @@ test("without the key the file has no answers, and only the chosen variant", asy
   await openPrint(page);
   expect((await download(page)).texts.join("\n")).toContain("Жасырын жауап A");
   await page.getByLabel("Добавить лист ответов для учителя").uncheck();
-  const { xml } = await download(page);
+  const { name, xml } = await download(page);
+  expect(name).toBe("Бөлшектер 5-сынып.docx");
   for (const hidden of ["Жасырын жауап", "Жауаптар", "Бөлшектерді қосады", "B нұсқасы"]) expect(xml).not.toContain(hidden);
 });
 

@@ -158,6 +158,9 @@ test("formulas become Word formulas", () => {
   assert.equal(shape("\\displaystyle\\lim_{x\\to0}"), "<limLow><e>lim</e><lim>x→0</lim></limLow>");
   assert.match(shape("\\begin{cases}x=1\\\\y=2\\end{cases}"), /^<d><dPr><begChr val="{"\/><endChr val=""\/><\/dPr><e><m>.*<mr><e>x=1<\/e><\/mr><mr><e>y=2<\/e><\/mr><\/m><\/e><\/d>$/);
   assert.equal(shape("{}_1^2H"), "<sSubSup><e>\u200B</e><sub>1</sub><sup>2</sup></sSubSup>H");
+  for (const space of ["\\quad ", "\\qquad ", "\\enspace ", "\\\\"]) assert.match(shape(`x=1${space}x=2`), /^x=1\u2003+x=2$/, space);
+  assert.equal(shape("a\\kern-1em b"), "ab");
+  assert.equal(shape("\\phantom{9}5"), "5");
   assert.equal(shape("\\cancel{x}a<b"), "xa&lt;b");
   for (const bracket of ["[", "|"]) assert.ok(convert("x\\in[0;1), |x|, (").includes(`<m:nor/></m:rPr><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${bracket}<`));
   assert.match(convert("x"), /m:sty m:val="i"/);
@@ -169,7 +172,11 @@ test("formulas become Word formulas", () => {
 });
 
 test("LaTeX that cannot be read stays as text and money is not a formula", async () => {
-  assert.equal(formulaRun("\\frac{"), textRun("\\frac{"));
+  assert.equal(formulaRun("\\frac{"), textRun("$\\frac{$"));
+  const blanks = ["$5 ___ $6", "$___$ и $_ $", "$5 {^ $6"];
+  const kept = (await build([q("multiple_choice", "Цена $\\frac{$", { options: blanks })])).texts;
+  assert.deepEqual(after(kept, "1. Цена $\\frac{$"), blanks.map((text, i) => `${"АБВ"[i]}) ${text}`));
+  assert.match((await build([q("multiple_choice", "?", { options: ["$x_1$ и $x_{12}$"] })])).xml, /<m:sSub>.*<m:sSub>/);
   const { xml, texts } = await build([q("multiple_choice", "Найдите $x^2$ при $x$", { options: ["от $5 до $10", "$\\frac{1}{2}$"] })], { answers: ["А) от $5 до $10"] });
   assert.ok(texts.includes("1. Найдите x2 при x") && texts.includes("А) от $5 до $10") && texts.includes("Б) 12") && texts.includes("1. А) от $5 до $10"));
   assert.equal(xml.split("<m:oMath>").length - 1, 3);
@@ -180,4 +187,7 @@ test("the file is named after the test", () => {
   assert.equal(wordFileName(` a/b\\c?*"<>|\u0000\n\u202Ed. `), "a b c d.docx");
   for (const empty of ["", "???", " .. "]) assert.equal(wordFileName(empty), "test.docx");
   assert.equal(wordFileName("ж".repeat(300)), `${"ж".repeat(100)}.docx`);
+  assert.equal(wordFileName("Бөлшектер: 5-сынып", "Жауаптар"), "Бөлшектер 5-сынып (Жауаптар).docx");
+  assert.equal(wordFileName("ж".repeat(300), "Ответы"), `${"ж".repeat(100)} (Ответы).docx`);
+  assert.equal(wordFileName("", "a/b:c"), "test (a b c).docx");
 });

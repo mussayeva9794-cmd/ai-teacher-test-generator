@@ -1,8 +1,7 @@
 import katex from "katex";
 import { textRun, xmlText } from "./docx";
 
-// LaTeX as an editable Word formula: KaTeX writes MathML, and its elements
-// become Word's own (OMML). An unknown element keeps its contents.
+// LaTeX as an editable Word formula: KaTeX's MathML elements become Word's own (OMML); an unknown one keeps its contents.
 
 const FONT = `<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr>`;
 const run = (text: string, props = "") => `<m:r><m:rPr>${props}</m:rPr>${FONT}<m:t xml:space="preserve">${xmlText(text)}</m:t></m:r>`;
@@ -34,7 +33,8 @@ function omml(node: Element): string {
   const child = (name: string, i: number) => put(name, children[i] ? omml(children[i]) : "");
   switch (tag) {
     case "mi": case "mn": case "mo": case "mtext": return token(node);
-    case "annotation": return "";
+    case "mspace": return parseFloat(node.getAttribute("width") ?? "1") >= 0.4 ? run("\u2003") : "";
+    case "annotation": case "mphantom": return "";
     case "mfrac": return `<m:f>${node.getAttribute("linethickness") === "0px" ? `<m:fPr><m:type m:val="noBar"/></m:fPr>` : ""}${child("num", 0)}${child("den", 1)}</m:f>`;
     case "msup": return `<m:sSup>${child("e", 0)}${child("sup", 1)}</m:sSup>`;
     case "msub": return `<m:sSub>${child("e", 0)}${child("sub", 1)}</m:sSub>`;
@@ -62,9 +62,9 @@ function omml(node: Element): string {
   return all(children);
 }
 
-/** A formula Word can edit; LaTeX that KaTeX cannot read stays as text, as on the page. */
+/** A formula Word can edit; LaTeX that KaTeX cannot read stays as it was typed. */
 export function formulaRun(latex: string): string {
   const html = katex.renderToString(latex, { output: "mathml", throwOnError: false, trust: false, strict: "ignore" });
   const math = new DOMParser().parseFromString(html, "text/html").querySelector("math");
-  return math ? `<m:oMath>${omml(math)}</m:oMath>` : textRun(latex);
+  return math ? `<m:oMath>${omml(math)}</m:oMath>` : textRun(`$${latex}$`);
 }

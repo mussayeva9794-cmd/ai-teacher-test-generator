@@ -94,7 +94,7 @@ export default function PrintPage() {
       const { wordFile, wordFileName } = await import("@/lib/word-file");
       const sheets = names.map(name => ({ name, variant: printed(name), answers: withKey ? printed(name).questions.map(question => correctLabel(question, sheet.print.letters)) : null }));
       const url = URL.createObjectURL(wordFile(test!.title, sheets, testLocale(test!.language)));
-      const anchor = document.createElement("a"); anchor.href = url; anchor.download = wordFileName(test!.title); anchor.click();
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = wordFileName(test!.title, withKey ? sheet.print.keyTitle : ""); anchor.click();
       // Phones may start reading the file a little later.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setWord("");
