@@ -64,7 +64,17 @@
 .qr-url { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: clamp(.8rem, 2vw, 1.05rem); word-break: break-all; margin: 0; }
 
 /* Board review: one question for the whole class, readable from the back row */
-body:has(.board) { overflow: hidden; }
+body:has(.board, .student-preview) { overflow: hidden; }
+.student-preview { display: block; padding: 0 0 48px; background: var(--paper); overflow-wrap: anywhere; outline: none; }
+/* Room to scroll the last formula field above the on-screen formula keyboard. */
+body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
+.student-preview .topbar { position: sticky; top: 10px; }
+.student-preview .topbar .btn { flex: none; }
+.student-preview .notice { margin: 16px 0; }
+.student-preview .tabs.review-tabs { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
+.student-preview .page-head { padding-top: 28px; }
+.review-actions { flex-wrap: wrap; margin-top: 14px; }
+.review-actions p { margin: 0; }
 .board { flex-direction: column; padding: 0; background: var(--paper); font-size: clamp(1.15rem, 2.1vw, 2.4rem); line-height: 1.4; outline: none; scroll-padding: 120px 0 140px; }
 .board-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px clamp(16px, 4vw, 64px); background: var(--surface); border-bottom: 1px solid var(--line); font-size: clamp(1rem, 1.3vw, 1.5rem); }
 .board:fullscreen .board-full { display: none; }
