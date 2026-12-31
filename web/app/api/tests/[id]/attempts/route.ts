@@ -10,8 +10,11 @@ import { isMissingClassSchema } from "@/lib/schema-compat";
 import { isValidVariant, parseSettings } from "@/lib/assessment";
 import { selectShareVariant } from "@/lib/share-variant";
 import { questionVersions } from "@/lib/board-review";
+import { PAGE_SIZE } from "@/lib/submission-counts";
 import { studentProblems } from "@/lib/problem-instances";
 import type { TestVariant } from "@/lib/types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type IntegrityRow = {
   link_id: string; student_id: string; leaves: number; pastes: number; copies: number;
@@ -28,10 +31,27 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!Number.isInteger(requestedPage) || requestedPage < 0 || requestedPage > 10000) {
     return jsonError("Invalid results page.", 400);
   }
+  const submittersOnly = request.nextUrl.searchParams.get("submitters") === "true";
+  const linkId = request.nextUrl.searchParams.get("link");
+  if (linkId !== null && !UUID.test(linkId)) return jsonError("Invalid request.", 400);
   const db = userClient(actor.accessToken);
-  const { data: test } = await db.from("web_tests").select("id,variants")
+  const { data: test } = await db.from("web_tests").select((submittersOnly ? "id" : "id,variants") as "id,variants")
     .eq("id", id).eq("owner_id", actor.id).maybeSingle();
   if (!test) return jsonError("Test not found.", 404);
+  // The counter on the classroom board asks this every few seconds: who submitted, by any link or by one, without names or answers.
+  if (submittersOnly) {
+    const students = new Set<string>();
+    for (let after = ""; ;) {
+      let query = db.from("web_attempts").select("id,student_id").eq("test_id", id);
+      if (linkId !== null) query = query.eq("link_id", linkId);
+      if (after) query = query.gt("id", after);
+      const { data, error } = await query.order("id", { ascending: true }).limit(PAGE_SIZE);
+      if (error) return jsonError("Could not load results.", 503);
+      for (const row of data) students.add(row.student_id);
+      if (data.length < PAGE_SIZE) return Response.json({ students: [...students] });
+      after = data[data.length - 1].id;
+    }
+  }
   const { data: pageAttempts, error, count } = await db.from("web_attempts")
     .select("id,link_id,student_id,variant_name,percentage,answers,result,submitted_at", { count: "exact" })
     .eq("test_id", id).order("submitted_at", { ascending: false }).order("id", { ascending: false })

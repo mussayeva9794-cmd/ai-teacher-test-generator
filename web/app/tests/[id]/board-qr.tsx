@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { useT } from "../../i18n-provider";
+import { SubmittedCount, type CountedLink } from "./submitted-count";
 
-/** A large QR code of a test link to show on the classroom board. */
-export function BoardQr({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
+/** A large QR code of a test link to show on the classroom board, with the number of students who have submitted. */
+export function BoardQr({ testId, link, title, onClose }: { testId: string; link: CountedLink & { url: string }; title: string; onClose: () => void }) {
+  const { url } = link;
   const p = useT().testPage;
   const [svg, setSvg] = useState("");
   const [failed, setFailed] = useState(false);
@@ -19,8 +21,8 @@ export function BoardQr({ url, title, onClose }: { url: string; title: string; o
     return () => { active = false; };
   }, [url]);
 
+  useEffect(() => dialog.current?.focus(), []); // once: the page behind is drawn again while the code is shown
   useEffect(() => {
-    dialog.current?.focus();
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -31,6 +33,7 @@ export function BoardQr({ url, title, onClose }: { url: string; title: string; o
       <div className="eyebrow">{p.qrTitle}</div>
       <h2>{title}</h2>
       {failed ? <p className="error">{p.qrFailed}</p> : <div className="qr-code" aria-hidden="true" dangerouslySetInnerHTML={{ __html: svg }} />}
+      <SubmittedCount testId={testId} link={link} />
       <p className="qr-url">{url}</p>
       <p className="muted small">{p.qrHint}</p>
       <div className="row" style={{ justifyContent: "center" }}>
