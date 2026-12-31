@@ -73,6 +73,21 @@
 .answer-sheet li small { flex: 0 0 100%; font-size: 11px; overflow-wrap: anywhere; }
 @media screen and (max-width: 640px) { .answer-sheet ol { columns: 1; } .answer-key .print-fields { display: none; } }
 
+/* Crossword from the answers of a test. */
+.crossword-words { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; }
+.crossword-words .option { align-items: start; }
+.crossword-words .option input { flex: none; margin-top: 4px; }
+.crossword-words .option > span { min-width: 0; overflow-wrap: anywhere; }
+.crossword-words .small { display: block; }
+.crossword-grid { display: block; width: 100%; height: auto; margin: 0 auto; font-size: 9px; fill: #111; }
+.crossword-grid rect { fill: white; stroke: #111; stroke-width: 1.2; }
+.crossword-grid .letter { font-size: 17px; font-weight: 700; text-anchor: middle; }
+.crossword-clues { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 28px; overflow-wrap: anywhere; }
+.crossword-clues ol { margin: 0; padding-left: 1.8em; }
+.crossword-clues li { margin-bottom: 4px; break-inside: avoid; }
+.crossword-clues h2 { break-after: avoid; }
+@media screen and (max-width: 640px) { .crossword-clues { grid-template-columns: 1fr; } }
+
 /* Board QR code */
 .qr-overlay { position: fixed; inset: 0; z-index: 50; display: flex; padding: 16px; background: #100c08cc; overflow-y: auto; }
 .qr-overlay:fullscreen { background: var(--paper); }

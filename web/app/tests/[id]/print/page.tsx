@@ -15,10 +15,7 @@ import { withProblemNumbers } from "@/lib/problem";
 import { TeacherHeader } from "../../../teacher-nav";
 import { useT } from "../../../i18n-provider";
 import { MathText } from "../../../math-text";
-
-function Fields({ pr }: { pr: Dictionary["print"] }) {
-  return <div className="print-fields"><span>{pr.name}: <i /></span><span>{pr.className}: <i /></span><span>{pr.date}: <i /></span></div>;
-}
+import { Fields } from "./fields";
 
 /** With an answer sheet (`reusable`) nothing is written on the questions, so another class can use them again. */
 function Sheet({ title, name, variant, s, reusable }: { title: string; name: string; variant: TestVariant; s: Dictionary; reusable: boolean }) {
@@ -113,7 +110,7 @@ export default function PrintPage() {
         <label className="option"><input type="checkbox" checked={withKey} onChange={e => setWithKey(e.target.checked)} />{pr.answerKey}</label>
         {sheetNames.length > 0 && <label className="option"><input type="checkbox" checked={withSheet} onChange={e => setWithSheet(e.target.checked)} />{pr.answerSheet}</label>}
         {withSheet && sheetNames.length > 0 && <p className="muted small" role="status">{pr.oneSidedNote}</p>}
-        <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}><Link className="btn ghost" href={`/tests/${id}`}>{pr.back}</Link><button className="btn" style={{ marginLeft: "auto" }} disabled={!names.length || word === "busy"} onClick={() => void downloadWord()}>{pr.word}</button><button className="btn primary" disabled={!names.length} onClick={() => window.print()}>{pr.print}</button></div>
+        <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}><Link className="btn ghost" href={`/tests/${id}`}>{pr.back}</Link><Link className="btn" style={{ marginLeft: "auto" }} href={`/tests/${id}/print/crossword`}>{t.crossword.open}</Link><button className="btn" disabled={!names.length || word === "busy"} onClick={() => void downloadWord()}>{pr.word}</button><button className="btn primary" disabled={!names.length} onClick={() => window.print()}>{pr.print}</button></div>
         {word === "failed" && <p className="error" role="alert">{pr.wordFailed}</p>}
         {!names.length && <p className="muted small">{pr.chooseVariant}</p>}
         {names.some(name => test.variants[name].assessment && rubricIsStale(test.variants[name])) && <p className="notice small" role="status">{t.testPage.rubricStale}</p>}
