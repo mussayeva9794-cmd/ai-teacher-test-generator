@@ -29,7 +29,7 @@
 .print-fields span { display: flex; gap: 8px; align-items: flex-end; }
 .print-fields i, .print-lines i, .print-match ol i { flex: 1; display: inline-block; border-bottom: 1px solid #555; min-width: 60px; height: 1.1em; }
 .print-instructions { font-style: italic; margin-bottom: 12px; }
-.print-questions { padding-left: 1.4em; margin: 0; }
+.print-questions { padding-left: 1.8em; margin: 0; }
 .print-questions > li { margin-bottom: 16px; break-inside: avoid; }
 .print-question { font-weight: 700; margin-bottom: 6px; }
 .print-options, .print-match ul { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 24px; }
@@ -42,7 +42,7 @@
 .print-match ul { grid-template-columns: 1fr; }
 .print-lines { display: grid; gap: 18px; padding-top: 10px; }
 .print-lines i { display: block; }
-.print-key ol { columns: 2; padding-left: 1.4em; }
+.print-key ol { columns: 2; column-gap: 2em; padding-left: 1.8em; }
 @media (max-width: 640px) { .print-sheet { padding: 22px 18px; } .print-head { flex-direction: column; } .print-fields { min-width: 0; width: 100%; } .print-options, .print-match { grid-template-columns: 1fr; } }
 @media print {
   @page { margin: 14mm; }
@@ -52,6 +52,26 @@
   .print-sheet { border: 0; border-radius: 0; padding: 0; margin: 0; break-after: page; }
   .print-sheet:last-child { break-after: auto; }
 }
+
+/* Answer sheet: borders and drawn marks only, because browsers leave out backgrounds when printing. */
+.print-reuse { max-width: 260px; font-weight: 700; margin: 0; }
+.answer-sheet h1 { font-size: 1.2rem; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.answer-key .print-fields, .answer-key .line { visibility: hidden; }
+.answer-hint { font-size: 12px; line-height: 1.4; min-height: 2.8em; margin: 0 0 8px; }
+.answer-sheet ol { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 8mm; }
+.answer-sheet li { display: flex; gap: 2mm; min-height: 8mm; padding: .75mm 0; border-bottom: 1px solid #bbb; break-inside: avoid; line-height: 6mm; }
+.answer-sheet li:has(.line) { border-color: transparent; }
+.answer-sheet li > b { flex: 0 0 6mm; text-align: right; }
+.answer-sheet li > div { position: relative; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 1.8mm; }
+.answer-sheet li span { display: inline-flex; gap: .6mm; align-items: center; min-width: 7.8mm; justify-content: space-between; font-size: 13px; }
+.answer-sheet li i { flex: none; width: 5mm; height: 5mm; border: 1px solid #111; font-style: normal; font-weight: 700; line-height: 4.6mm; text-align: center; }
+.answer-sheet li i.wide { width: 7mm; }
+.answer-sheet li svg { display: block; width: 100%; height: 100%; stroke: #111; stroke-width: 2; }
+.answer-sheet li .line { flex: 0 0 100%; height: 6.5mm; }
+.answer-sheet li .line i { flex: 1; height: 5.5mm; border-width: 0 0 1px; }
+.answer-sheet li em { position: absolute; inset: 0; display: -webkit-box; align-content: center; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; font-style: normal; font-weight: 700; line-height: 3.2mm; }
+.answer-sheet li small { flex: 0 0 100%; font-size: 11px; overflow-wrap: anywhere; }
+@media screen and (max-width: 640px) { .answer-sheet ol { columns: 1; } .answer-key .print-fields { display: none; } }
 
 /* Board QR code */
 .qr-overlay { position: fixed; inset: 0; z-index: 50; display: flex; padding: 16px; background: #100c08cc; overflow-y: auto; }
