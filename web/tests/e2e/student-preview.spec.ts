@@ -240,6 +240,17 @@ test("a page reloaded with the preview open still closes it with one Back", asyn
   await expect(page.getByLabel("Название теста")).toHaveValue("Осенняя проверка");
 });
 
+test("a teacher sees the Kazakh letter keys that students of a Kazakh test get", async ({ page }) => {
+  await openTest(page, { "Variant A": wrap([{ ...base, id: "short", type: "short_answer", question: "Қазақстанның астанасы қай қала?" }]), "Variant B": wrap(everyType) });
+  await opener(page).click();
+  const keys = preview(page).getByRole("toolbar", { name: "Казахские буквы" });
+  await keys.getByRole("button", { name: "Буква қ" }).click();
+  await expect(preview(page).getByLabel("Ваш ответ")).toHaveValue("қ");
+  await preview(page).getByRole("button", { name: "Вариант B" }).click();
+  await expect(preview(page).locator(".student-card")).toHaveCount(7);
+  await expect(keys).toHaveCount(0);
+});
+
 for (const [locale, name, close] of [["ru", "Посмотреть как ученик", "Закрыть"], ["kk", "Оқушы көзімен көру", "Жабу"], ["en", "Preview as student", "Close"]]) {
   test(`the preview fits a 360px phone (${locale})`, async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 740 });

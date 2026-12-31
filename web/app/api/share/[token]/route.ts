@@ -106,7 +106,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     };
   }
   return Response.json({
-    submitted: false, title: test.title, topic: test.topic, variant_name: link.variant_name,
+    submitted: false, title: test.title, topic: test.topic, language: test.language, variant_name: link.variant_name,
     variant: deliveredVariant,
     settings: {
       one_question_at_a_time: settings.one_question_at_a_time, reveal_score: settings.reveal_score,

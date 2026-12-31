@@ -1,10 +1,12 @@
 "use client";
 
+import { useRef } from "react";
 import type { Question } from "@/lib/types";
 import { MAX_WRITTEN_ANSWER_LENGTH } from "@/lib/dictation";
 import { isWrittenType } from "@/lib/question-validation";
 import { useT } from "../../i18n-provider";
 import { MathField } from "../../math-field";
+import { KazakhKeys } from "./kazakh-keys";
 
 export type StudentQuestion = Omit<Question, "correct_answer" | "explanation" | "formula" | "variables"> & { match_options?: string[]; copy_text?: string };
 
@@ -14,13 +16,17 @@ type Props = {
   question: StudentQuestion;
   answer: unknown;
   number: number;
+  /** The test is in Kazakh: typed answers get keys for the letters a Russian keyboard lacks. */
+  kazakh?: boolean;
   onAnswer: (answer: unknown) => void;
 };
 
 /** The answer controls for one question; the page owns saving and timing. */
-export function AnswerInput({ question: q, answer, number, onAnswer }: Props) {
+export function AnswerInput({ question: q, answer, number, kazakh, onAnswer }: Props) {
   const t = useT();
   const st = t.student;
+  const field = useRef<HTMLTextAreaElement>(null);
+  const keys = kazakh && <KazakhKeys field={field} />;
   if (q.type === "multiple_choice" || q.type === "true_false") {
     return <div className="stack" role="group" aria-label={st.answerTo(number)}>{q.options?.map((option, i) => <label className="option" key={i}><input type="radio" name={`q-${q.id}`} checked={answer === option} onChange={() => onAnswer(option)} />{option}</label>)}</div>;
   }
@@ -58,11 +64,12 @@ export function AnswerInput({ question: q, answer, number, onAnswer }: Props) {
     return <div className="stack">
       {q.copy_text && <div className="panel soft"><div className="eyebrow">{w.copyText}</div><p className="copy-text">{q.copy_text}</p></div>}
       <p className="notice small" style={{ margin: 0 }}>{w.keyboardHint}</p>
-      <label className="field">{w.typeHere}<textarea className="written-answer" value={text} maxLength={MAX_WRITTEN_ANSWER_LENGTH} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
+      <label className="field">{w.typeHere}<textarea ref={field} className="written-answer" value={text} maxLength={MAX_WRITTEN_ANSWER_LENGTH} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         onChange={e => onAnswer(e.target.value)} onPaste={e => e.preventDefault()} onDrop={e => e.preventDefault()} /></label>
+      {keys}
       {q.type === "essay" && <p className="muted small" style={{ margin: 0 }} aria-live="polite">{w.wordCount(wordCount(text))}{q.min_words ? ` · ${w.minWords(q.min_words)}` : ""}</p>}
       {q.type === "essay" && q.criteria?.length ? <details className="small"><summary>{w.criteriaTitle}</summary><ul>{q.criteria.map((item, i) => <li key={i}>{item.name} — {w.points(item.points)}</li>)}</ul></details> : null}
     </div>;
   }
-  return <label className="field">{st.yourAnswer}<textarea value={String(answer || "")} onChange={e => onAnswer(e.target.value)} placeholder={st.answerPlaceholder} /></label>;
+  return <div className="stack"><label className="field">{st.yourAnswer}<textarea ref={field} value={String(answer || "")} onChange={e => onAnswer(e.target.value)} placeholder={st.answerPlaceholder} /></label>{keys}</div>;
 }

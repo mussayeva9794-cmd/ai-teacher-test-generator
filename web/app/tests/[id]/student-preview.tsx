@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
+import { isKazakhTest } from "@/lib/kazakh-keys";
 import { variantLabel } from "@/lib/labels";
 import { previewVariant } from "@/lib/student-preview";
 import type { TestRow } from "@/lib/types";
@@ -49,6 +50,7 @@ function Questions({ t, test, name }: { t: Dictionary; test: TestRow; name: stri
   const st = t.student;
   const variant = useMemo(() => previewVariant(test.variants[name], `preview:${name}`), [test.variants, name]);
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
+  const kazakh = isKazakhTest(test.language, variant);
   const count = variant.questions.length;
   const complete = variant.questions.filter(q => answers[q.id] !== undefined && answers[q.id] !== "").length;
   return <div className="stack">
@@ -58,7 +60,7 @@ function Questions({ t, test, name }: { t: Dictionary; test: TestRow; name: stri
     {variant.questions.map((q, index) => <section className="panel student-card stack" key={q.id}>
       <div className="row"><div className="eyebrow">{st.questionOf(index + 1, count)}</div></div>
       <h2 className="question-title"><MathText text={q.question} /></h2>
-      <AnswerInput question={q} answer={answers[q.id]} number={index + 1} onAnswer={answer => setAnswers(current => ({ ...current, [q.id]: answer }))} />
+      <AnswerInput question={q} answer={answers[q.id]} number={index + 1} kazakh={kazakh} onAnswer={answer => setAnswers(current => ({ ...current, [q.id]: answer }))} />
     </section>)}
   </div>;
 }
