@@ -15,7 +15,7 @@ export type WorstQuestion = Place & { also: Place[]; text: string; percent: numb
 export type ClassReport = NonNullable<ReturnType<typeof classReport>>;
 
 // The whole percents of each grade, read from schoolGrade() itself.
-const BANDS = ([5, 4, 3, 2] as const).map((grade) => {
+export const BANDS = ([5, 4, 3, 2] as const).map((grade) => {
   const percents = Array.from({ length: 101 }, (_, percent) => percent).filter((percent) => schoolGrade(percent) === grade);
   return { grade, from: percents[0], to: percents[percents.length - 1] };
 });

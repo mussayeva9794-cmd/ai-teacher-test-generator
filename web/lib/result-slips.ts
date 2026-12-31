@@ -28,8 +28,8 @@ export function shorten(text: string, limit: number, formulas = true): string {
 }
 
 /** Points as the grader added them up; null unless they give exactly the stored percentage. */
-function pointsOf(rows: StoredRow[], percentage: number) {
-  const sum = (share: (row: StoredRow) => number) => rows.reduce((total, row) => total + share(row) * (row.points ?? 1), 0);
+export function pointsOf(rows: Pick<StoredRow, "score" | "points">[], percentage: number) {
+  const sum = (share: (row: typeof rows[number]) => number) => rows.reduce((total, row) => total + share(row) * (row.points ?? 1), 0);
   const earned = sum((row) => row.score ?? NaN), max = sum(() => 1);
   const round = (value: number) => Math.round(value * 100) / 100;
   return Math.abs(earned / max * 100 - percentage) < 0.01 ? { earned: round(earned), max: round(max) } : null;

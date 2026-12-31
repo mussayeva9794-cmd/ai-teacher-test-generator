@@ -729,6 +729,15 @@ export const en: Dictionary = {
     worstNote: "This also counts answers already graded in submissions still awaiting the teacher.",
     copied: "Summary copied.",
   },
+  markList: {
+    title: "Grades for the journal",
+    group: "Class or link",
+    all: "All",
+    scale: (scale: string) => `The scale is the same as in the “Results summary”: ${scale}. The final grade is yours to decide.`,
+    pointsNote: "SOR and SOCh are shown in points, not as a grade. Where there is only a percentage, the exact points are not known.",
+    maxPoints: "Maximum points",
+    missing: "Not submitted",
+  },
   resultSlips: {
     title: "Result slips for students",
     lead: "For each student: the result, the questions with mistakes and the topics to revise. Print the slips and cut them apart.",
