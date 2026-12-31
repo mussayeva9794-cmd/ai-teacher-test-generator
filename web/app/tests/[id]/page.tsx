@@ -9,7 +9,7 @@ import { isValidVariant, isWrittenType } from "@/lib/question-validation";
 import { boardQuestions } from "@/lib/board-review";
 import type { QuestionRef } from "@/lib/mistakes-test";
 import { copyPrefix } from "@/lib/question-difficulty";
-import type { PasteResult } from "@/lib/paste-questions";
+import { editorQuestion, type PasteResult } from "@/lib/paste-questions";
 import { duplicateQuestion, MAX_QUESTIONS, moveQuestion } from "@/lib/question-order";
 import { copyTaken, type TakenQuestion } from "@/lib/take-questions";
 import { blankQuestion, QuestionEditor } from "./question-editor";
@@ -273,7 +273,7 @@ export default function TestPage() {
     announce(p.questionCopied(index + 2));
   }
   function addPasted({ questions, skipped }: PasteResult) {
-    const added = questions.map(question => ({ ...blankQuestion(question.type, test!.language, manualId()), ...question }));
+    const added = questions.map(question => editorQuestion(question, manualId()));
     if (!skipped.length) follow.current = { id: added[0].id, top: 280, focus: "textarea" };
     editVariant(v => { v.questions.push(...added); });
     setPasted(skipped.map(block => block.text).join("\n").trim());

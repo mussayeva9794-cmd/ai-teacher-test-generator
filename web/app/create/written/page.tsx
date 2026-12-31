@@ -9,6 +9,7 @@ import { serverMessage } from "@/lib/i18n/server-message";
 import { MAX_REFERENCE_LENGTH } from "@/lib/dictation";
 import { WRITTEN_KINDS, type WrittenKind } from "@/lib/written-work";
 import { useT } from "../../i18n-provider";
+import { TestLanguage, useTestLanguage } from "../test-language";
 
 export default function CreateWrittenPage() {
   const router = useRouter();
@@ -17,7 +18,7 @@ export default function CreateWrittenPage() {
   const w = t.written;
   const [kind, setKind] = useState<WrittenKind>("dictation");
   const [title, setTitle] = useState("");
-  const [language, setLanguage] = useState("russian");
+  const [language, setLanguage] = useTestLanguage();
   const [gradeLevel, setGradeLevel] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -33,7 +34,7 @@ export default function CreateWrittenPage() {
     <form onSubmit={create} className="grid cols-2 page-enter" style={{ alignItems: "start" }}><div className="panel stack">
       <fieldset className="written-fieldset stack" style={{ gap: 10 }}><legend className="small" style={{ fontWeight: 700 }}>{w.kind}</legend>{WRITTEN_KINDS.map(item => <label className="option" key={item}><input type="radio" name="kind" checked={kind === item} onChange={() => setKind(item)} /><span><b>{w.kinds[item]}</b><span className="muted small" style={{ display: "block", fontWeight: 400 }}>{w.kindHints[item]}</span></span></label>)}</fieldset>
       <label className="field">{w.workTitle}<input required maxLength={180} placeholder={w.titlePlaceholder} value={title} onChange={e => setTitle(e.target.value)} /></label>
-      <div className="grid cols-2"><label className="field">{c.language}<select value={language} onChange={e => setLanguage(e.target.value)}><option value="russian">Русский</option><option value="kazakh">Қазақша</option><option value="english">English</option></select></label><label className="field">{c.grade}<input placeholder={c.gradePlaceholder} maxLength={80} value={gradeLevel} onChange={e => setGradeLevel(e.target.value)} /></label></div>
+      <div className="grid cols-2"><TestLanguage value={language} onChange={setLanguage} /><label className="field">{c.grade}<input placeholder={c.gradePlaceholder} maxLength={80} value={gradeLevel} onChange={e => setGradeLevel(e.target.value)} /></label></div>
       <label className="field">{kind === "essay" ? w.essayTask : w.text[kind]}<textarea className="written-answer" required maxLength={MAX_REFERENCE_LENGTH} value={text} onChange={e => setText(e.target.value)} placeholder={kind === "essay" ? w.essayPlaceholder : w.textPlaceholder} /></label>
       {error && <div className="error" role="alert">{error}</div>}
       <button className="btn primary" disabled={busy}>{busy ? w.creating : w.create}</button>

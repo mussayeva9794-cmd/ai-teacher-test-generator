@@ -1,4 +1,5 @@
-import type { Question } from "./types";
+import type { Question, TestVariant } from "./types";
+import { MAX_QUESTIONS } from "./question-order";
 import { questionProblem, type QuestionProblem } from "./question-validation";
 
 // Turns questions pasted from Word into questions for the editor. The format is strict on
@@ -10,6 +11,8 @@ export type PasteResult = { questions: PastedQuestion[]; skipped: { block: numbe
 type Option = { mark: string; label: string; dot: string; text: string };
 type Block = { raw: string[]; text: string[]; number: number; dot: string; options: Option[]; answer: string | null; broken?: "extra_line" | "answer_unclear" };
 
+/** The longest text a new test is made from. */
+export const MAX_PASTE_LENGTH = 100_000;
 const MAX_OPTIONS = 6; // as many as the editor lets a teacher add
 const NUMBER = /^(?:вопрос|сұрақ|question|№)?\s*(\d{1,3})\s*(\)|\.(?!\d))\s*(.*)$/iu;
 const OPTION = /^(\*+|\+)?\s*([A-HА-ЗСНӘҒ])\s*([).])\s*(.*)$/iu;
@@ -119,4 +122,13 @@ export function parsePastedQuestions(source: string, room: number): PasteResult 
     else result.skipped.push({ block: i + 1, text: block.raw.join("\n"), problem: typeof read === "string" ? read : "over_limit" });
   });
   return result;
+}
+
+/** The same question as the editor stores it; the teacher adds the explanation and skill there. */
+export const editorQuestion = (question: PastedQuestion, id: string): Question => ({ id, explanation: "", skill_tag: "", ...question });
+
+/** The only variant of a test made from the teacher's own questions; null when none could be read. */
+export function ownVariant(title: string, text: string): TestVariant | null {
+  const questions = parsePastedQuestions(text, MAX_QUESTIONS).questions.map((question, i) => editorQuestion(question, `manual-${i + 1}`));
+  return questions.length ? { title, instructions: "", questions } : null;
 }

@@ -288,6 +288,7 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
   .student-shell .dict-err.dict-minor, .student-shell .dict-err.dict-ignored { background: transparent; }
 }
 .print-copy { white-space: pre-wrap; line-height: 1.8; }
+.without-ai { display: flex; flex-wrap: wrap; gap: 10px; }
 .written-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .written-fieldset > legend { padding: 0; margin-bottom: 8px; }
 .criterion-score { display: grid; grid-template-columns: minmax(0, 1fr) 90px 44px; gap: 10px; align-items: center; max-width: 560px; }
