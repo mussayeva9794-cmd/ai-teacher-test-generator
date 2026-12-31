@@ -10,14 +10,16 @@ const DIFFICULTIES: Difficulty[] = ["easy", "medium", "hard"];
 
 const prefixOf = (questionId: string) => DIFFICULTIES.find((difficulty) => questionId.split("-")[0] === difficulty);
 // The only variant of a test, as in a work on mistakes, has no difficulty of its own: the ids tell it.
-const isOnly = (variants: TestRow["variants"]) => Object.keys(variants).length === 1;
+// Nor have the variants made from it by shuffling: the ids of their questions end in -vb, -vc and -vd (see make-variants).
+const oneLevel = (variants: TestRow["variants"]) => Object.keys(variants).length === 1 ||
+  Boolean(variants["Variant B"]?.questions?.some(({ id }) => id.endsWith("-vb")));
 
 export function questionDifficulty(variants: TestRow["variants"], variantName: string, questionId: string): Difficulty {
-  if (!isOnly(variants) && Object.hasOwn(VARIANT_DIFFICULTY, variantName)) return VARIANT_DIFFICULTY[variantName];
+  if (!oneLevel(variants) && Object.hasOwn(VARIANT_DIFFICULTY, variantName)) return VARIANT_DIFFICULTY[variantName];
   const mixed = /^mixed-(\d+)$/.exec(questionId);
   if (mixed) return DIFFICULTIES[(Number(mixed[1]) - 1) % 3];
   return prefixOf(questionId) ?? "medium";
 }
 
 /** How the id of a teacher's copy begins, so that the copy keeps the difficulty where only the id tells it. */
-export const copyPrefix = (variants: TestRow["variants"], questionId: string) => (isOnly(variants) && prefixOf(questionId)) || "manual";
+export const copyPrefix = (variants: TestRow["variants"], questionId: string) => (oneLevel(variants) && prefixOf(questionId)) || "manual";
