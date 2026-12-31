@@ -141,6 +141,8 @@ export type ReviewItem = {
   // null when only the teacher can judge the answer.
   score: number | null;
   checked: boolean;
+  // The student typed the answer: dollar signs in it are not a formula.
+  typed?: true;
   // A dictation shows the student's text with the mistakes the teacher kept.
   dictation?: DictationRecord;
 };
@@ -166,6 +168,7 @@ export function answerReview(variant: TestVariant, answers: Record<string, unkno
       score,
       // The teacher already set the total by hand; this answer was part of it.
       checked: score === null && reviewed,
+      ...(question.options?.length || question.pairs?.length || question.items?.length ? {} : { typed: true as const }),
       ...(dictation ? { dictation } : {}),
     };
   });

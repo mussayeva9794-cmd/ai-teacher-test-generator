@@ -9,6 +9,7 @@ import { dictionaries, type Dictionary } from "@/lib/i18n/dictionaries";
 import { testLocale } from "@/lib/i18n/config";
 import { serverMessage } from "@/lib/i18n/server-message";
 import { variantLabel } from "@/lib/labels";
+import { mathParts } from "@/lib/math-parts";
 import { WRITING_LINES, answerRow, choiceLabel, correctLabel, hasAnswerSheet, matchChoices, rubricRows, scrambledItems, sheetPages } from "@/lib/print-sheet";
 import { rubricIsStale } from "@/lib/rubric";
 import { withProblemNumbers } from "@/lib/problem";
@@ -17,19 +18,23 @@ import { useT } from "../../../i18n-provider";
 import { MathText } from "../../../math-text";
 import { Fields } from "./fields";
 
+/** Two columns, or one when a formula that cannot break into lines may not fit in half a page. */
+const columns = (name: string, texts: string[] = []) =>
+  texts.some(text => mathParts(text).some((part, i) => i % 2 && part.replace(/\\[A-Za-z]+/g, "x").replace(/[{}^_\s]/g, "").length > 24)) ? `${name} print-wide` : name;
+
 /** With an answer sheet (`reusable`) nothing is written on the questions, so another class can use them again. */
 function Sheet({ title, name, variant, s, reusable }: { title: string; name: string; variant: TestVariant; s: Dictionary; reusable: boolean }) {
   const pr = s.print;
   return <section className="print-sheet">
     <header className="print-head"><div><div className="eyebrow">{variantLabel(name, s)}</div><h1>{title}</h1></div>{reusable ? <p className="print-reuse">{pr.reuseHint}</p> : <Fields pr={pr} />}</header>
-    {variant.instructions && <p className="print-instructions">{variant.instructions}</p>}
+    {variant.instructions && <p className="print-instructions"><MathText text={variant.instructions} /></p>}
     <ol className="print-questions">{variant.questions.map(question => <li key={question.id}>
       <p className="print-question"><MathText text={question.question} /></p>
-      {question.type === "multiple_choice" && <ul className="print-options">{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> {option}</li>)}</ul>}
-      {question.type === "multiple_select" && <><p className="print-hint">{reusable ? pr.selectAllSheetHint : pr.selectAllHint}</p><ul className="print-options">{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> {option}</li>)}</ul></>}
-      {question.type === "ordering" && <><p className="print-hint">{reusable ? pr.orderSheetHint : pr.orderHint}</p><ul className="print-order">{scrambledItems(question).map((item, i) => <li key={i}>{reusable ? <b>{choiceLabel(pr.letters, i)})</b> : <i />} {item}</li>)}</ul></>}
+      {question.type === "multiple_choice" && <ul className={columns("print-options", question.options)}>{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> <MathText text={option} /></li>)}</ul>}
+      {question.type === "multiple_select" && <><p className="print-hint">{reusable ? pr.selectAllSheetHint : pr.selectAllHint}</p><ul className={columns("print-options", question.options)}>{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> <MathText text={option} /></li>)}</ul></>}
+      {question.type === "ordering" && <><p className="print-hint">{reusable ? pr.orderSheetHint : pr.orderHint}</p><ul className="print-order">{scrambledItems(question).map((item, i) => <li key={i}>{reusable ? <b>{choiceLabel(pr.letters, i)})</b> : <i />} <MathText text={item} /></li>)}</ul></>}
       {question.type === "true_false" && <>{!reusable && <p className="print-hint">{pr.trueFalseHint}</p>}<p className="print-tf">{question.options?.map((option, i) => <span key={i}>{option}</span>)}</p></>}
-      {question.type === "matching" && <><p className="print-hint">{reusable ? pr.matchSheetHint : pr.matchHint}</p><div className="print-match"><ol>{question.pairs?.map((pair, i) => <li key={i}><b>{i + 1}.</b> {pair.left} {!reusable && <i />}</li>)}</ol><ul>{matchChoices(question).map((choice, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> {choice}</li>)}</ul></div></>}
+      {question.type === "matching" && <><p className="print-hint">{reusable ? pr.matchSheetHint : pr.matchHint}</p><div className={columns("print-match", question.pairs?.flatMap(pair => [pair.left, pair.right]))}><ol>{question.pairs?.map((pair, i) => <li key={i}><b>{i + 1}.</b> <span><MathText text={pair.left} /></span> {!reusable && <i />}</li>)}</ol><ul>{matchChoices(question).map((choice, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> <MathText text={choice} /></li>)}</ul></div></>}
       {question.type === "dictation" && question.dictation_mode === "copy" && <p className="print-copy">{question.correct_answer}</p>}
       {question.type === "essay" && question.criteria?.length ? <p className="print-hint">{question.criteria.map(item => `${item.name} (${s.written.points(item.points)})`).join(" · ")}</p> : null}
       {WRITING_LINES[question.type] && <div className="print-lines">{!reusable && Array.from({ length: WRITING_LINES[question.type]! }, (_, i) => <i key={i} />)}{question.type === "problem" && question.unit && <p className="print-hint">{s.math.unitIs(question.unit)}</p>}</div>}
@@ -49,9 +54,9 @@ function AnswerSheet({ title, name, variant, s, filled = false }: { title: strin
       {row.kind === "choice" && row.labels.map((label, i) => <span key={i}>{label} <i>{filled && row.marked.includes(i) && <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1 9 9M9 1 1 9" /></svg>}</i></span>)}
       {row.kind === "cells" && row.labels.map((label, i) => <span key={i}>{label} <i className="wide">{filled && row.values[i]}</i></span>)}
       {row.kind === "line" && Array.from({ length: row.lines }, (_, i) => <span className="line" key={i}><i />{row.unit}</span>)}
-      {filled && row.kind === "line" && <em style={{ WebkitLineClamp: row.lines * 2 }}>{row.answer}</em>}
+      {filled && row.kind === "line" && <em style={{ WebkitLineClamp: row.lines * 2 }}><MathText text={row.answer} /></em>}
       {row.kind === "separate" && <small>{pr.answerApart}</small>}
-      {filled && row.kind === "choice" && !row.marked.length && <small>{variant.questions[n].correct_answer}</small>}
+      {filled && row.kind === "choice" && !row.marked.length && <small><MathText text={variant.questions[n].correct_answer} /></small>}
     </div></li>; })}</ol>
   </section>)}</>;
 }
@@ -62,7 +67,7 @@ function RubricTable({ variant, s }: { variant: TestVariant; s: Dictionary }) {
   return <table className="print-rubric">
     <caption>{p.rubricTitle(s.labels.assessmentKind[assessment.kind])}</caption>
     <thead><tr><th>{p.rubricCriterion}</th><th>{p.bloomLevel}</th><th>{p.rubricTask}</th><th>{p.rubricDescriptor}</th><th>{p.rubricPoints}</th></tr></thead>
-    <tbody>{assessment.rows.map((row, i) => { const level = variant.questions[row.task - 1]?.bloom_level; return <tr key={i}><td>{row.criterion}</td><td>{level ? s.labels.bloom[level] : ""}</td><td>{row.task}</td><td>{row.descriptor}</td><td>{row.points}</td></tr>; })}</tbody>
+    <tbody>{assessment.rows.map((row, i) => { const level = variant.questions[row.task - 1]?.bloom_level; return <tr key={i}><td><MathText text={row.criterion} /></td><td>{level ? s.labels.bloom[level] : ""}</td><td>{row.task}</td><td><MathText text={row.descriptor} /></td><td>{row.points}</td></tr>; })}</tbody>
     <tfoot><tr><td colSpan={4}>{p.rubricTotal(assessment.rows.reduce((sum, row) => sum + row.points, 0))}</td><td /></tr></tfoot>
   </table>;
 }
@@ -120,7 +125,7 @@ export default function PrintPage() {
       <Sheet title={test.title} name={name} variant={printed(name)} s={sheet} reusable={reusable} />
       {reusable && <AnswerSheet title={test.title} name={name} variant={printed(name)} s={sheet} />}
     </Fragment>; })}
-    {test && withKey && names.length > 0 && <section className="print-sheet print-key"><h1>{sheet.print.keyTitle}: {test.title}</h1>{names.map(name => <div key={name} className="print-key-block"><h2>{sheet.print.keyFor(variantLabel(name, sheet))}</h2><ol>{printed(name).questions.map(question => <li key={question.id}>{correctLabel(question, sheet.print.letters)}</li>)}</ol>{test.variants[name].assessment && <RubricTable variant={test.variants[name]} s={sheet} />}</div>)}</section>}
+    {test && withKey && names.length > 0 && <section className="print-sheet print-key"><h1>{sheet.print.keyTitle}: {test.title}</h1>{names.map(name => <div key={name} className="print-key-block"><h2>{sheet.print.keyFor(variantLabel(name, sheet))}</h2><ol>{printed(name).questions.map(question => <li key={question.id}><MathText text={correctLabel(question, sheet.print.letters)} /></li>)}</ol>{test.variants[name].assessment && <RubricTable variant={test.variants[name]} s={sheet} />}</div>)}</section>}
     {test && withKey && withSheet && sheetNames.map(name => <AnswerSheet key={name} title={test.title} name={name} variant={printed(name)} s={sheet} filled />)}
   </div>;
 }

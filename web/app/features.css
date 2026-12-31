@@ -63,10 +63,10 @@
 .answer-sheet li:has(.line) { border-color: transparent; }
 .answer-sheet li > b { flex: 0 0 6mm; text-align: right; }
 .answer-sheet li > div { position: relative; flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 2.4mm; }
-.answer-sheet li span { display: inline-flex; gap: .5mm; align-items: center; min-width: 7.5mm; justify-content: flex-end; font-size: 13px; }
+.answer-sheet li > div > span { display: inline-flex; gap: .5mm; align-items: center; min-width: 7.5mm; justify-content: flex-end; font-size: 13px; }
 .answer-sheet li i { flex: none; width: 4.5mm; height: 4.5mm; border: 1px solid #111; font-style: normal; font-weight: 700; line-height: 4.1mm; text-align: center; }
 .answer-sheet li i.wide { width: 7mm; }
-.answer-sheet li svg { display: block; width: 100%; height: 100%; stroke: #111; stroke-width: 2; }
+.answer-sheet li i svg { display: block; width: 100%; height: 100%; stroke: #111; stroke-width: 2; }
 .answer-sheet li .line { flex: 0 0 100%; height: 6.5mm; }
 .answer-sheet li .line i { flex: 1; height: 5.5mm; border-width: 0 0 1px; }
 .answer-sheet li em { position: absolute; inset: 0; display: -webkit-box; align-content: center; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; font-size: 11px; font-style: normal; font-weight: 700; line-height: 3.2mm; }
@@ -185,6 +185,8 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .order-list { list-style: decimal; margin: 0; padding-left: 1.6em; display: grid; gap: 8px; }
 .order-list li { padding-left: 4px; }
 .order-list li > span { display: inline-block; vertical-align: middle; width: calc(100% - 104px); padding: 12px 14px; border: 1px solid var(--line); border-radius: 13px; background: #fffdfa; }
+.match-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.match-list li { display: flex; gap: 8px; align-items: baseline; }
 .order-list .btn { min-width: 48px; min-height: 48px; padding: 8px; margin-left: 4px; vertical-align: middle; }
 .print-order { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
 .print-order i { display: inline-block; width: 34px; height: 1.2em; border: 1px solid #555; border-radius: 4px; vertical-align: middle; margin-right: 8px; }
@@ -398,6 +400,10 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .math-field:focus-within { border-color: var(--wine); box-shadow: 0 0 0 3px #9511221b; }
 .strict-test math-field { -webkit-user-select: text; user-select: text; }
 .katex { font-size: 1.08em; }
+/* A formula wider than a phone scrolls in its own place, not the whole page. */
+:is(.option > span, .match-left, .match-list li > span, .order-list li > span, .question-title, .review-item p):has(.katex) { flex: 1; contain: inline-size; overflow: auto hidden; }
+.print-sheet .print-wide { grid-template-columns: minmax(0, 1fr); }
+@media screen { :is(.print-question, .print-options li, .print-order li, .print-match li):has(.katex) { contain: inline-size; overflow: auto hidden; } }
 @media (max-width: 560px) { .variable-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .variable-edit > .btn { grid-column: 1 / -1; } }
 @media (prefers-color-scheme: dark) { .student-shell .math-field { background: #1b1517; border-color: #4a3b3e; } }
 

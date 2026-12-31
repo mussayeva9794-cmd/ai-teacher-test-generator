@@ -49,8 +49,8 @@ export function DemoTest() {
         return <article className={`panel review-item review-${kind}`} key={q.id}>
           <div className="row"><span className="eyebrow">{st.questionOf(i + 1, count)}</span><span className="review-verdict">{label}</span></div>
           <p className="review-question"><MathText text={q.question} /></p>
-          {kind !== "pending" && <p><span className="muted">{st.reviewYour}: </span>{answerText(q, answer)}</p>}
-          {kind !== "right" && <p><span className="muted">{st.reviewCorrect}: </span><b>{correctText(q)}</b></p>}
+          {kind !== "pending" && <p><span className="muted">{st.reviewYour}: </span><MathText text={answerText(q, answer)} /></p>}
+          {kind !== "right" && <p><span className="muted">{st.reviewCorrect}: </span><b><MathText text={correctText(q)} /></b></p>}
           <p className="muted small"><MathText text={q.explanation} /></p>
         </article>;
       })}
