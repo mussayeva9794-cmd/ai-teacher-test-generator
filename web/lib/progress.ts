@@ -19,6 +19,8 @@ export type ProgressRow = {
   trend: number | null;
 };
 
+export type ProgressData = { columns: ProgressTest[]; rows: ProgressRow[]; truncated?: boolean };
+
 export function classProgress(members: ProgressMember[], tests: ProgressTest[], attempts: ProgressAttempt[], names: Map<string, string> = new Map()) {
   const studentIds = new Set(members.flatMap((member) => member.student_id ? [member.student_id] : []));
   const mine = attempts.filter((attempt) => studentIds.has(attempt.student_id));

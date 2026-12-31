@@ -2,6 +2,7 @@ import type { Question, TestVariant } from "./types";
 import { INTL_LOCALES, type Locale } from "./i18n/config";
 import { dictionaries, type Dictionary } from "./i18n/dictionaries/index";
 import { variantLabel } from "./labels";
+import { safeFileText } from "./file-name";
 import { docx, paragraph, table, textRun, writingLines } from "./docx";
 import { formulaRun } from "./docx-math";
 import { WRITING_LINES, choiceLabel, matchChoices, rubricRows, scrambledItems } from "./print-sheet";
@@ -65,7 +66,6 @@ export function wordFile(title: string, sheets: { name: string; variant: TestVar
 
 /** The test title without characters that file names cannot hold; a file with answers says so after it. */
 export function wordFileName(title: string, keyTitle = ""): string {
-  const clean = (text: string) => text.replace(/[\p{C}\s<>:"/\\|?*]+/gu, " ").replace(/^[. ]+/, "");
-  const name = [...clean(title)].slice(0, 100).join("").replace(/[. ]+$/, "") || "test";
-  return `${name}${keyTitle && ` (${clean(keyTitle)})`}.docx`;
+  const name = [...safeFileText(title)].slice(0, 100).join("").replace(/[. ]+$/, "") || "test";
+  return `${name}${keyTitle && ` (${safeFileText(keyTitle)})`}.docx`;
 }
