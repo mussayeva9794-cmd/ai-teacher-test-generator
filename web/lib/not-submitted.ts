@@ -5,9 +5,9 @@ import type { ClassRow } from "./types";
 export type SubmittedAttempt = { id: string; link_id: string; student_id: string; student_name: string; student_email?: string | null };
 type SharedLink = { id: string; class_id: string | null; is_active: boolean };
 
-const clean = (email: string) => email.trim().toLowerCase();
+export const clean = (email: string) => email.trim().toLowerCase();
 // The API leaves the email out when it already stands in for a missing name.
-const emailOf = (attempt: SubmittedAttempt) => clean(attempt.student_email ?? attempt.student_name);
+export const emailOf = (attempt: Pick<SubmittedAttempt, "student_name" | "student_email">) => clean(attempt.student_email ?? attempt.student_name);
 
 /** All attempts, from those loaded before and the current first page of the journal; null when they do not add up to the count. */
 export function completeAttempts<T extends { id: string }>(known: T[], page: T[], count: number): T[] | null {

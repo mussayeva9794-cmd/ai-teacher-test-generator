@@ -460,7 +460,7 @@ export const kk: Dictionary = {
     qrSubmitted: (submitted: number | string, total: number | null) => `Тапсырғандар: ${total === null ? "" : `${total}\u00a0оқушыдан\u00a0`}${submitted}`,
     qrAllSubmitted: "Бәрі тапсырды",
     qrCountStale: "Санды қазір жаңарту мүмкін болмай тұр. Ол ескірген болуы мүмкін.",
-    qrFailed: "QR-кодты құру мүмкін болмады. Төмендегі сілтемені көрсетіңіз.",
+    qrFailed: "QR-кодты құру мүмкін болмады. Сыныпқа сілтеменің өзін көрсетіңіз.",
     copied: "Сілтеме көшірілді.",
     copyFailed: "Сілтемені көшіру мүмкін болмады.",
     closeLink: "Жабу",

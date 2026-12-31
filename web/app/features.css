@@ -68,7 +68,7 @@
 .qr-count span { color: var(--good); font-size: clamp(1.3rem, 2.4vw, 2.8rem); font-weight: 700; }
 .qr-count small { font-size: clamp(.9rem, 1.3vw, 1.3rem); }
 /* On a projector the code takes the height of the screen and the text stands beside it. */
-@media (min-width: 900px) and (orientation: landscape) {
+@media (min-width: 900px) and (min-height: 500px) and (orientation: landscape) {
   .qr-card { width: min(1700px, 100%); grid-template: 1fr repeat(4, auto) 1fr / auto minmax(0, 1fr); column-gap: 36px; }
   .qr-card > * { grid-column: 2; }
   .qr-card > .eyebrow { align-self: end; }

@@ -466,7 +466,7 @@ export const ru = {
     qrSubmitted: (submitted: number | string, total: number | null) => `Сдали: ${submitted}${total === null ? "" : `\u00a0из\u00a0${total}`}`,
     qrAllSubmitted: "Все сдали",
     qrCountStale: "Сейчас не удаётся обновить число. Оно может быть устаревшим.",
-    qrFailed: "Не удалось построить QR-код. Покажите ссылку ниже.",
+    qrFailed: "Не удалось построить QR-код. Покажите классу саму ссылку.",
     copied: "Ссылка скопирована.",
     copyFailed: "Не удалось скопировать ссылку.",
     closeLink: "Закрыть",

@@ -14,6 +14,8 @@ import { PAGE_SIZE } from "@/lib/submission-counts";
 import { studentProblems } from "@/lib/problem-instances";
 import type { TestVariant } from "@/lib/types";
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 type IntegrityRow = {
   link_id: string; student_id: string; leaves: number; pastes: number; copies: number;
   auto_submitted: boolean; away_seconds: number; question_seconds: Record<string, number>;
@@ -29,16 +31,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!Number.isInteger(requestedPage) || requestedPage < 0 || requestedPage > 10000) {
     return jsonError("Invalid results page.", 400);
   }
+  const submittersOnly = request.nextUrl.searchParams.get("submitters") === "true";
+  const linkId = request.nextUrl.searchParams.get("link");
+  if (linkId !== null && !UUID.test(linkId)) return jsonError("Invalid request.", 400);
   const db = userClient(actor.accessToken);
-  const { data: test } = await db.from("web_tests").select("id,variants")
+  const { data: test } = await db.from("web_tests").select((submittersOnly ? "id" : "id,variants") as "id,variants")
     .eq("id", id).eq("owner_id", actor.id).maybeSingle();
   if (!test) return jsonError("Test not found.", 404);
-  // The counter on the classroom board asks this every few seconds: who submitted by one link, without names or answers.
-  const linkId = request.nextUrl.searchParams.get("link");
-  if (linkId !== null) {
+  // The counter on the classroom board asks this every few seconds: who submitted, by any link or by one, without names or answers.
+  if (submittersOnly) {
     const students = new Set<string>();
     for (let after = ""; ;) {
-      let query = db.from("web_attempts").select("id,student_id").eq("test_id", id).eq("link_id", linkId);
+      let query = db.from("web_attempts").select("id,student_id").eq("test_id", id);
+      if (linkId !== null) query = query.eq("link_id", linkId);
       if (after) query = query.gt("id", after);
       const { data, error } = await query.order("id", { ascending: true }).limit(PAGE_SIZE);
       if (error) return jsonError("Could not load results.", 503);

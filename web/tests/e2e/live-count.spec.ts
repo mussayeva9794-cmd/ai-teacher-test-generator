@@ -6,12 +6,13 @@ test.skip(!supabaseUrl.includes("e2e-test"), "requires a build with the placehol
 
 const TEST_ID = "33333333-3333-4333-8333-333333333333";
 const teacher = { id: "teacher-1", aud: "authenticated", role: "authenticated", email: "teacher@example.com", app_metadata: {}, user_metadata: { display_name: "Учитель" }, created_at: "2026-10-01T00:00:00Z" };
+const LINK = "44444444-4444-4444-8444-444444444444";
 const shot = process.env.COUNTER_SHOTS;
 const longTitle = "Суммативное оценивание за раздел «Обыкновенные дроби и действия с ними», 5 класс, второе полугодие, вариант для подготовки к контрольной работе по математике";
 
 type State = {
-  /** Students in the order they submit by the link on the screen. */
-  students: string[]; members: number; title?: string; locale?: string; link?: object;
+  /** Students who submitted by the link on the screen, and by the test's other links. */
+  students: string[]; others?: string[]; unbound?: string[]; fullLoads?: number; members: number; title?: string; locale?: string; link?: object;
   status?: number; offline?: boolean; hold?: Promise<void>; polls: string[]; classCalls: number;
 };
 const make = (changes: Partial<State>): State => ({ students: [], members: 25, polls: [], classCalls: 0, ...changes });
@@ -28,19 +29,25 @@ async function openBoard(page: Page, state: State) {
   const question = { id: "q", type: "multiple_choice", question: "1/2 + 1/2", options: ["1", "2"], correct_answer: "1", explanation: "", skill_tag: "дроби" };
   await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: { id: TEST_ID, owner_id: teacher.id, title: state.title ?? "Дроби", topic: "", language: "russian", grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z", variants: { "Variant A": { title: "", instructions: "", questions: [question] } } } } }));
   await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [
-    { id: "l1", token: "t", url: "https://ai-teacher.example.com/s/0123456789abcdef0123456789abcdef", variant_name: "Variant A", class_id: "7A", is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z", ...state.link },
+    { id: LINK, token: "t", url: "https://ai-teacher.example.com/s/0123456789abcdef0123456789abcdef", variant_name: "Variant A", class_id: "7A", is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z", ...state.link },
+    ...(state.others ? [{ id: "99999999-9999-4999-8999-999999999999", token: "u", url: "https://ai-teacher.example.com/s/other", variant_name: "Variant B", class_id: "7A", is_active: false, settings: {}, created_at: "2026-10-20T10:00:00Z" }] : []),
   ] } }));
   await page.route("**/api/classes", route => {
     state.classCalls++;
-    return route.fulfill({ json: { classes: [{ id: "7A", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: Array.from({ length: state.members }, (_, i) => ({ id: `m${i}`, email: `s${i + 1}@school.kz`, student_id: `s${i + 1}`, name: `Фамилия${i + 1}`, created_at: "" })) }] } });
+    return route.fulfill({ json: { classes: [{ id: "7A", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: Array.from({ length: state.members }, (_, i) => ({ id: `m${i}`, email: `s${i + 1}@school.kz`, student_id: state.unbound?.includes(`s${i + 1}`) ? null : `s${i + 1}`, name: `Фамилия${i + 1}`, created_at: "" })) }] } });
   });
   await page.route(`**/api/tests/${TEST_ID}/attempts**`, async route => {
-    const link = new URL(route.request().url()).searchParams.get("link");
-    if (!link) return route.fulfill({ json: { attempts: [], summary: { count: 0, graded_count: 0, pending_review: 0, average: 0 }, page: 0, page_size: 50, total_pages: 0, has_more: false } });
-    state.polls.push(link);
+    const query = new URL(route.request().url()).searchParams;
+    const link = query.get("link"), all = [...state.students, ...state.others ?? []];
+    if (query.get("all")) {
+      state.fullLoads = (state.fullLoads ?? 0) + 1;
+      return route.fulfill({ json: { attempts: all.map(id => ({ id: `a-${id}`, link_id: LINK, student_id: id, student_name: `Фамилия-${id}`, student_email: `${id}@school.kz` })) } });
+    }
+    if (query.get("submitters") !== "true") return route.fulfill({ json: { attempts: [], summary: { count: 0, graded_count: 0, pending_review: 0, average: 0 }, page: 0, page_size: 50, total_pages: 0, has_more: false } });
+    state.polls.push(link ?? "any");
     if (state.hold) await state.hold;
     if (state.offline) return route.abort("internetdisconnected");
-    return route.fulfill(state.status ? { status: state.status, json: { error: "Teacher sign-in required." } } : { json: { students: state.students } }).catch(() => undefined);
+    return route.fulfill(state.status ? { status: state.status, json: { error: "Teacher sign-in required." } } : { json: { students: link ? state.students : all } }).catch(() => undefined);
   });
   await page.goto(`/tests/${TEST_ID}?tab=share`);
   await page.locator(".tabs button").nth(1).click();
@@ -48,11 +55,13 @@ async function openBoard(page: Page, state: State) {
   return page.getByRole("dialog");
 }
 const counter = (page: Page) => page.locator(".qr-count");
-/** One more poll: the clock is moved until the request goes out, then the answer is shown. */
-async function nextPoll(page: Page, state: State, wait = 12_100) {
+/**
+ * One more poll. The wait starts only when the page has dealt with the last answer, which takes real time, so the
+ * clock goes in small steps; the lengths of the waits are checked in live-count.test.mjs.
+ */
+async function nextPoll(page: Page, state: State) {
   const before = state.polls.length;
-  await page.clock.runFor(wait);
-  await expect.poll(() => state.polls.length).toBe(before + 1);
+  await expect.poll(async () => { await page.clock.runFor(500); return state.polls.length; }, { intervals: [20], timeout: 15_000 }).toBe(before + 1);
 }
 async function setHidden(page: Page, hidden: boolean) {
   await page.evaluate(value => {
@@ -61,17 +70,19 @@ async function setHidden(page: Page, hidden: boolean) {
   }, hidden);
 }
 
-test("the counter shows distinct students of this link, updates by itself and ends calmly", async ({ page }) => {
+test("the counter shows distinct students of the class, updates by itself and ends calmly", async ({ page }) => {
   const state = make({ students: [...first(17), "s1", "s2", "removed"] });
   const dialog = await openBoard(page, state);
   await expect(counter(page)).toHaveText("Сдали: 17 из 25");
   await expect(counter(page)).toHaveAttribute("role", "status");
-  expect(state.polls).toEqual(["l1"]);
+  expect(state.polls).toEqual(["any"]);
   await expect(dialog).not.toContainText(/Фамилия|school\.kz/);
 
   // An unchanged number is not announced again: the text node stays untouched.
   await page.evaluate(() => { new MutationObserver(list => { document.body.dataset.changes = String(Number(document.body.dataset.changes || 0) + list.length); }).observe(document.querySelector(".qr-count")!, { childList: true, characterData: true, subtree: true }); });
   const classCalls = state.classCalls;
+  await page.clock.runFor(11_000);
+  expect(state.polls).toHaveLength(1); // not more often than every twelve seconds
   await nextPoll(page, state);
   await nextPoll(page, state);
   expect(await page.evaluate(() => document.body.dataset.changes)).toBeUndefined();
@@ -153,10 +164,52 @@ for (const [name, failure] of [["a lost connection", { offline: true }], ["an en
     await page.clock.runFor(20_000);
     expect(state.polls).toHaveLength(asked);
     Object.assign(state, { offline: false, status: 0, students: first(12) });
-    await nextPoll(page, state, 5_000);
+    await nextPoll(page, state);
     await expect(counter(page)).toHaveText("Сдали: 12 из 25");
   });
 }
+
+test("two links of one class, or a link replaced in the lesson, count together as in the list of who has not submitted", async ({ page }) => {
+  const state = make({ students: first(10), others: ["s11", "s12"], members: 14 });
+  await openBoard(page, state);
+  await expect(counter(page)).toHaveText("Сдали: 12 из 14");
+  state.students = first(10).concat("s13");
+  await nextPoll(page, state);
+  await expect(counter(page)).toHaveText("Сдали: 13 из 14");
+  state.others!.push("s14");
+  await nextPoll(page, state);
+  await expect(counter(page).locator("b")).toHaveText("Сдали: 14 из 14");
+  await expect(counter(page).getByText("Все сдали", { exact: true })).toBeVisible();
+  expect(state.fullLoads).toBeUndefined();
+});
+
+test("a student not tied to the class yet is recognised by email, looked up once", async ({ page }) => {
+  const state = make({ students: first(2), others: ["s3", "stranger"], unbound: ["s3", "s4"], members: 4 });
+  const dialog = await openBoard(page, state);
+  await expect(counter(page)).toHaveText("Сдали: 3 из 4");
+  await expect(dialog).not.toContainText(/Фамилия|school\.kz/);
+  await nextPoll(page, state);
+  // The last one is tied to the class by opening its link: nothing is looked up again.
+  Object.assign(state, { students: ["s1", "s2", "s4"], unbound: ["s3"] });
+  await nextPoll(page, state);
+  await expect(counter(page).locator("b")).toHaveText("Сдали: 4 из 4");
+  expect(state.fullLoads).toBe(1);
+});
+
+test("a phone on its side scrolls to the whole code under a long title", async ({ page }) => {
+  await page.setViewportSize({ width: 915, height: 412 });
+  const dialog = await openBoard(page, make({ students: first(17), title: longTitle }));
+  await expect(counter(page)).toHaveText("Сдали: 17 из 25");
+  if (shot) await page.screenshot({ path: `${shot}/phone-side-top.png` });
+  const code = dialog.locator(".qr-code");
+  await code.evaluate(node => node.scrollIntoView({ block: "center" }));
+  await expect(code).toBeInViewport({ ratio: 1 });
+  expect((await code.boundingBox())!.width).toBeGreaterThanOrEqual(210); // 52% of the height, as before the counter
+  if (shot) await page.screenshot({ path: `${shot}/phone-side-code.png` });
+  await dialog.getByRole("button", { name: "Закрыть" }).scrollIntoViewIfNeeded();
+  await expect(dialog.getByRole("button", { name: "Закрыть" })).toBeInViewport({ ratio: 1 });
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+});
 
 test("without any answer the code still works and no number is made up", async ({ page }) => {
   const state = make({ status: 503 });
@@ -170,9 +223,10 @@ test("without any answer the code still works and no number is made up", async (
 });
 
 test("a link without a class shows only the number, with an email list its size; an expired link counts too", async ({ page }) => {
-  const state = make({ students: first(6), link: { class_id: null, settings: { allowed_students: [], deadline_at: "2026-01-01T00:00:00.000Z" } } });
+  const state = make({ students: first(6), others: ["s30", "s31"], link: { class_id: null, settings: { allowed_students: [], deadline_at: "2026-01-01T00:00:00.000Z" } } });
   await openBoard(page, state);
-  await expect(counter(page)).toHaveText("Сдали: 6");
+  await expect(counter(page)).toHaveText("Сдали: 6"); // two more came by another link
+  expect(state.polls).toEqual([LINK]);
   const classCalls = state.classCalls;
   await nextPoll(page, state);
   expect(state.classCalls).toBe(classCalls);

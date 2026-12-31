@@ -462,7 +462,7 @@ export const en: Dictionary = {
     qrSubmitted: (submitted: number | string, total: number | null) => `Submitted: ${submitted}${total === null ? "" : `\u00a0of\u00a0${total}`}`,
     qrAllSubmitted: "Everyone has submitted",
     qrCountStale: "The number can't be updated right now. It may be out of date.",
-    qrFailed: "Could not draw the QR code. Show the link below instead.",
+    qrFailed: "Could not draw the QR code. Show the class the link itself.",
     copied: "Link copied.",
     copyFailed: "Could not copy the link.",
     closeLink: "Close",
