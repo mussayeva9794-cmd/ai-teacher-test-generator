@@ -16,15 +16,23 @@ const taskKey = (q: Question) => JSON.stringify([
   (q.variables ?? []).map(({ name, min, max, step }) => [name, min, max, step]), q.unit, q.tolerance, q.answer_kind, q.dictation_mode,
 ], (_, value) => typeof value === "string" ? value.replace(/\s+/g, " ").trim() : value);
 
-/** The questions the board review shows, of every variant together, each task once, hardest first. A written work has nothing to pick from. */
+/** The sizes a teacher can choose besides "all" (which stops at MAX_QUESTIONS): none for a test that is short anyway. */
+export const mistakeCounts = (total: number) => [5, 10, 15, 20].filter((count) => count < total);
+
+/**
+ * The questions the board review shows, of every variant together, each task once, hardest first. Those without a percentage
+ * come last, and at the very end those without a single confirmed mistake. A written work has nothing to pick from.
+ */
 export function mistakeQuestions(variants: TestRow["variants"], attempts: AnalyticsAttempt[]): QuestionRef[] {
   const seen = new Set<string>();
   const items = Object.entries(variants).flatMap(([variant, { questions }]) => {
     const byId = new Map(questions.map((question) => [question.id, question]));
     // The board fills a problem with example numbers; the test needs the original.
-    return boardItems(analyzeVariant(variant, attempts, questions), questions, attempts)
-      .map(({ percent, question: { id } }) => ({ percent, variant, id, question: byId.get(id)! }));
-  }).sort((a, b) => (a.percent ?? 100) - (b.percent ?? 100));
+    const data = analyzeVariant(variant, attempts, questions);
+    const averages = new Map(data.questions.map(({ id, average }) => [id, average ?? 1]));
+    return boardItems(data, questions, attempts).map(({ percent, changed, question: { id } }) => (
+      { place: percent ?? (!changed && averages.get(id)! < 1 ? 100 : 101), variant, id, question: byId.get(id)! }));
+  }).sort((a, b) => a.place - b.place);
   if (items.every(({ question }) => isWrittenType(question.type))) return [];
   return items.flatMap(({ variant, id, question }) => {
     const key = taskKey(question);

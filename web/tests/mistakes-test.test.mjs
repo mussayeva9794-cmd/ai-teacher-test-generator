@@ -5,7 +5,7 @@ import { analyzeVariant } from "../lib/analytics.ts";
 import { grade, isValidVariant, personalizedVariant } from "../lib/assessment.ts";
 import { boardItems, questionVersions } from "../lib/board-review.ts";
 import { dictionaries } from "../lib/i18n/dictionaries/index.ts";
-import { mistakeQuestions, mistakesTest, readQuestionRefs } from "../lib/mistakes-test.ts";
+import { mistakeCounts, mistakeQuestions, mistakesTest, readQuestionRefs } from "../lib/mistakes-test.ts";
 
 const base = { explanation: "Why", skill_tag: "s", correct_answer: "" };
 const choice = (id, question, extra = {}) => ({ ...base, id, type: "multiple_choice", question, options: ["yes", "no"], correct_answer: "yes", ...extra });
@@ -93,13 +93,35 @@ test("only a list of 1 to 50 questions is accepted", () => {
   for (const bad of [undefined, null, "A", {}, [], Array(51).fill(ref), [null], ["A"], [{ variant: "A" }], [{ variant: "A", id: 1 }]]) assert.equal(readQuestionRefs(bad), null);
 });
 
-test("the line before the button counts correctly in every language", () => {
-  const line = (locale, ...args) => dictionaries[locale].testPage.mistakesLead(...args);
-  for (const [n, text] of [[1, "войдёт 1 вопрос."], [3, "войдут 3 вопроса."], [11, "войдут 11 вопросов."], [21, "войдёт 21 вопрос."]]) assert.ok(line("ru", n, n, true).endsWith(text), line("ru", n, n, true));
-  assert.ok(line("en", 1, 1, true).endsWith("1 question."));
+test("confirmed mistakes come before the unconfirmed, so a chosen number takes them first", () => {
+  const short = id => ({ ...base, id, type: "short_answer", question: id, correct_answer: "Astana" });
+  const old = { A: variant([short("waiting"), choice("edited", "old wording"), short("partly"), choice("rare", "1"), choice("hard", "2")]) };
+  const today = { A: variant(old.A.questions.map(question => question.id === "edited" ? { ...question, question: "new wording" } : question)) };
+  const works = [
+    // Every "waiting" answer is still for the teacher; of "partly" one is empty, a mistake for certain.
+    { waiting: "city", edited: "no", partly: "city", rare: "no", hard: "no" },
+    { waiting: "town", edited: "no", partly: "", rare: "yes", hard: "no" },
+    { waiting: "Astana", edited: "no", partly: "Astana", rare: "yes", hard: "no" },
+  ];
+  const order = refs(old, { A: works }, today);
+  assert.deepEqual(order, ["A:hard", "A:rare", "A:partly", "A:waiting", "A:edited"]);
+  assert.deepEqual(order.slice(0, 3).sort(), ["A:hard", "A:partly", "A:rare"]);
+});
+
+test("the numbers offered are smaller than the total, and a short test offers none", () => {
+  assert.deepEqual([0, 1, 5, 6, 10, 11, 20, 21, 63].map(mistakeCounts),
+    [[], [], [], [5], [5], [5, 10], [5, 10, 15], [5, 10, 15, 20], [5, 10, 15, 20]]);
+});
+
+test("the texts beside the button count correctly in every language", () => {
+  const { mistakesTotal } = dictionaries.ru.testPage;
+  assert.deepEqual([1, 3, 5].map(mistakesTotal), ["В тест войдёт 1 вопрос.", "В тест войдут 3 вопроса.", "В тест войдут 5 вопросов."]);
+  assert.match(dictionaries.en.testPage.mistakesTotal(1), / 1 question\.$/);
   for (const locale of ["ru", "kk", "en"]) {
-    assert.match(line(locale, 50, 63, true), /50.*63|63.*50/);
-    assert.notEqual(line(locale, 2, 2, true), line(locale, 2, 2, false));
+    const p = dictionaries[locale].testPage;
+    assert.match(p.mistakesAll(23, 23), /^\D+\(23\)$/);
+    assert.match(p.mistakesAll(50, 63), /50.*63|63.*50/);
+    assert.notEqual(p.mistakesLead(true), p.mistakesLead(false));
   }
 });
 
@@ -148,7 +170,8 @@ test("nothing is created for others, for a bad request or for a changed test", a
   await refused(401, {}, undefined, { id: "s1", role: "student" });
   await refused(404, { found: null });
   await refused(503, { found: null, loadError: { code: "x" } });
-  for (const body of ["", "null", "[]", "{}", '{"questions":[]}']) await refused(400, {}, body);
+  const many = JSON.stringify({ questions: Array(51).fill({ variant: "Variant A", id: "q1" }) });
+  for (const body of ["", "null", "[]", "{}", '{"questions":[]}', many]) await refused(400, {}, body);
   await refused(409, {}, JSON.stringify({ questions: [{ variant: "Variant A", id: "q1" }, { variant: "Variant A", id: "gone" }] }));
 });
 

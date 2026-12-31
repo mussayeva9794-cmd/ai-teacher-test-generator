@@ -137,7 +137,7 @@ ul.my-results li > :first-child { padding: 12px 0; }
 @media (max-width: 560px) { .my-figures .metric { font-size: 1.5rem; } .my-figures dt { font-size: .78rem; } }
 
 /* Class analytics */
-.heat-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #fffdfa; }
+.heat-scroll { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; background: #fffdfa; }
 .heatmap { border-collapse: separate; border-spacing: 3px; width: max-content; }
 .heatmap th, .heatmap td { padding: 6px 8px; border: 0; font-size: .8rem; text-align: center; }
 .heatmap thead th { color: var(--muted); font-weight: 800; }

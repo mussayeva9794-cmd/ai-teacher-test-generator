@@ -53,6 +53,7 @@ test("the mistakes of all variants become one new draft, once, and it opens for 
   await page.setViewportSize({ width: 360, height: 740 });
   const requests = await openAnalytics(page);
   await expect(page.getByText("В тест войдут 2 вопроса.")).toBeVisible();
+  await expect(page.getByLabel("Сколько вопросов")).toHaveCount(0);
   // The button is about the whole class: another variant on the screen changes nothing.
   await page.getByRole("button", { name: "Вариант B" }).click();
   await expect(page.getByText("В тест войдут 2 вопроса.")).toBeVisible();
@@ -64,6 +65,26 @@ test("the mistakes of all variants become one new draft, once, and it opens for 
   await expect(page.locator("textarea").first()).toHaveValue("Треть больше четверти?");
   await expect(page.getByRole("button", { name: "Опубликовать" })).toBeEnabled();
   expect(requests).toEqual([{ questions: [{ variant: "Variant B", id: "q1" }, { variant: "Variant A", id: "q2" }] }]);
+});
+
+// Twelve questions nobody solved in variant A and one half-solved in B.
+const longTest = { ...variants, "Variant A": variant(Array.from({ length: 12 }, (_, i) => choice(`q${i + 1}`, `Задание ${i + 1}`))) };
+const longWorks = [
+  attempt("a1", "Айгерим", "Variant A", Object.fromEntries(longTest["Variant A"].questions.map((_, i) => [`q${i + 1}`, 0]))),
+  attempt("b1", "Дана", "Variant B", { q1: 0, q2: 1 }), attempt("b2", "Ерлан", "Variant B", { q1: 1, q2: 1 }),
+];
+for (const [choose, sent] of [[null, 10], ["5", 5], ["Все (13)", 13]] as const) test(`the teacher sets the length: ${choose ?? "by default"} sends ${sent}`, async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const requests = await openAnalytics(page, { of: longTest, attempts: longWorks });
+  const count = page.getByLabel("Сколько вопросов");
+  await expect(count.locator("option")).toHaveText(["5", "10", "Все (13)"]);
+  await expect(count).toHaveValue("10");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+  if (choose) await count.selectOption(choose);
+  await create(page).click();
+  await expect(page).toHaveURL(new RegExp(NEW_ID));
+  const hardest = Array.from({ length: 12 }, (_, i) => ({ variant: "Variant A", id: `q${i + 1}` }));
+  expect(requests).toEqual([{ questions: [...hardest, { variant: "Variant B", id: "q1" }].slice(0, sent) }]);
 });
 
 test("a refusal is shown on the same page and the teacher can try again", async ({ page }) => {
