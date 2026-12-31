@@ -68,7 +68,7 @@ export function AnswerReview({ items, questions, kazakh }: { items: ReviewItem[]
         {item.dictation && <p><b>{t.written.grade(item.dictation.grade)}</b> · {t.written.errorsSummary(item.dictation.spelling, item.dictation.punctuation)}</p>}
         {item.dictation && !item.given && !practising && <i className="muted">{st.reviewNoAnswer}</i>}
         {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given || <i className="muted">{st.reviewNoAnswer}</i>}</p>}
-        {!practising ? solution : hasSolution(item) && <Retry key={round.n} correct={item.correct} question={retries.get(item.id) ?? null} exact={questions.get(item.id) === retries.get(item.id)}
+        {!practising ? solution : hasSolution(item) && <Retry key={round.n} correct={item.correct} question={retries.get(item.id) ?? null}
           number={i + 1} kazakh={keys} describedBy={numberId} mark={marks[item.id]} onMark={event => setMarks(all => ({ ...all, [item.id]: nextMark(all[item.id], event) }))}>{solution}</Retry>}
       </article>;
     })}
@@ -81,12 +81,12 @@ export function AnswerReview({ items, questions, kazakh }: { items: ReviewItem[]
 }
 
 type RetryProps = {
-  question: RetryQuestion | null; exact: boolean; correct: string; number: number; kazakh: boolean; describedBy: string;
+  question: RetryQuestion | null; correct: string; number: number; kazakh: boolean; describedBy: string;
   mark?: RetryMark; onMark: (event: RetryMark) => void; children: ReactNode;
 };
 
 /** A new try at one mistake. The solution stays closed until the student solves it or asks for it; without a question to check there is only that button. */
-function Retry({ question, exact, correct, number, kazakh, describedBy, mark, onMark, children }: RetryProps) {
+function Retry({ question, correct, number, kazakh, describedBy, mark, onMark, children }: RetryProps) {
   const st = useT().student;
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -95,7 +95,7 @@ function Retry({ question, exact, correct, number, kazakh, describedBy, mark, on
   const check = (event: FormEvent) => {
     event.preventDefault();
     if (!question) return;
-    const result = checkRetry(question, correct, answer, exact);
+    const result = checkRetry(question, correct, answer);
     setVerdict(result);
     if (result === "right") setOpen(true);
     if (result !== "empty") onMark(result === "right" ? "solved" : "tried");
