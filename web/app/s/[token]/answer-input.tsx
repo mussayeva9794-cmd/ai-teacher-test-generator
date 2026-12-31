@@ -18,11 +18,13 @@ type Props = {
   number: number;
   /** The test is in Kazakh: typed answers get keys for the letters a Russian keyboard lacks. */
   kazakh?: boolean;
+  /** The id of a hint shown next to the plain text field. */
+  hintId?: string;
   onAnswer: (answer: unknown) => void;
 };
 
 /** The answer controls for one question; the page owns saving and timing. */
-export function AnswerInput({ question: q, answer, number, kazakh, onAnswer }: Props) {
+export function AnswerInput({ question: q, answer, number, kazakh, hintId, onAnswer }: Props) {
   const t = useT();
   const st = t.student;
   const field = useRef<HTMLTextAreaElement>(null);
@@ -71,5 +73,5 @@ export function AnswerInput({ question: q, answer, number, kazakh, onAnswer }: P
       {q.type === "essay" && q.criteria?.length ? <details className="small"><summary>{w.criteriaTitle}</summary><ul>{q.criteria.map((item, i) => <li key={i}>{item.name} — {w.points(item.points)}</li>)}</ul></details> : null}
     </div>;
   }
-  return <div className="stack"><label className="field">{st.yourAnswer}<textarea ref={field} value={String(answer || "")} onChange={e => onAnswer(e.target.value)} placeholder={st.answerPlaceholder} /></label>{keys}</div>;
+  return <div className="stack"><label className="field">{st.yourAnswer}<textarea ref={field} aria-describedby={hintId} value={String(answer || "")} onChange={e => onAnswer(e.target.value)} placeholder={st.answerPlaceholder} /></label>{keys}</div>;
 }
