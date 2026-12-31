@@ -189,6 +189,10 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .tabs.review-tabs { display: grid; grid-template-columns: 1fr 1fr; width: 100%; border-color: var(--line); background: #f3eee8; box-shadow: none; }
 .tabs.review-tabs button { min-height: 44px; padding-inline: 8px; white-space: normal; }
 .review-reveal { justify-self: start; min-height: 44px; margin-top: 6px; }
+.retry { margin-top: 6px; }
+/* The card is narrow: both move buttons go under their item. */
+.retry .order-list li > span { width: 100%; }
+.retry-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .review-solution { display: grid; gap: 6px; }
 .review-solution[hidden] { display: none; }
 
