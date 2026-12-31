@@ -18,8 +18,8 @@ const classRow = (id: string, students: [string, string][]) => ({ id, name: id, 
 const classes = [classRow("7А", [["s1", "Ілияс Аян"], ["s2", "Ибраев Али"], ["s3", "Қасым Дана"], ["s5", "Ким Виктор"], ["s6", "Әбенова Іңкәр"]]), classRow("7Б", [["s4", "Ұзақ Ая"]])];
 const link = (id: string, class_id: string) => ({ id, token: id, url: `https://example.test/s/${id}`, variant_name: "Variant A", class_id, is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z" });
 
-async function openMarks(page: Page) {
-  const state = { fail: false };
+async function openMarks(page: Page, given = works) {
+  const state = { fail: false, works: given };
   await page.setViewportSize({ width: 360, height: 780 });
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [
     `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`,
@@ -33,7 +33,7 @@ async function openMarks(page: Page) {
   await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => {
     const all = route.request().url().includes("all=true");
     return all && state.fail ? route.fulfill({ status: 503, json: { error: "down" } })
-      : route.fulfill({ json: { attempts: all ? works : works.slice(0, 2), summary: { count: 5, graded_count: 4, pending_review: 1, average: 66.38 }, page: 0, page_size: 2, total_pages: 3, has_more: true } });
+      : route.fulfill({ json: { attempts: all ? state.works : state.works.slice(0, 2), summary: { count: 5, graded_count: 4, pending_review: 1, average: 66.38 }, page: 0, page_size: 2, total_pages: 3, has_more: true } });
   });
   await page.goto(`/tests/${TEST_ID}?tab=results`);
   return state;
@@ -46,9 +46,8 @@ test("the marks of a class are listed by the alphabet, copied and saved for Exce
   await openMarks(page);
   await toggle(page).click();
   const rows = panel(page).getByRole("listitem");
-  await expect(rows).toHaveCount(6);
+  await expect(panel(page).getByLabel("Класс или ссылка")).toHaveValue("7А");
   await expect(panel(page)).toContainText("5 (85–100%), 4 (65–84%), 3 (40–64%), 2 (0–39%)");
-  await panel(page).getByLabel("Класс или ссылка").selectOption("7А");
   const lines = ["1. Әбенова Іңкәр — Работа не сдана", "2. Ибраев Али — Ожидает проверки", "3. Ким Виктор — 3 (64%)", "4. Қасым Дана — 5 (90%)", "5. Ілияс Аян — 4 (72.5%)"];
   await expect(rows).toHaveText(lines.map(line => line.replace(" — ", "")));
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
@@ -67,6 +66,30 @@ test("the marks of a class are listed by the alphabet, copied and saved for Exce
   await panel(page).getByLabel("Класс или ссылка").selectOption("7Б");
   await expect(rows).toHaveText(["1. Ұзақ Ая2 (39%)"]);
   await expect(panel(page).getByRole("status")).toHaveCount(0);
+});
+
+test("the list starts with the class that has works and keeps the choice after a refresh", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const state = await openMarks(page, [works[3]]);
+  await toggle(page).click();
+  const choice = panel(page).getByLabel("Класс или ссылка"), rows = panel(page).getByRole("listitem");
+  await expect(choice).toHaveValue("7Б");
+  // Works of the first class arrive: the list on the screen is still that of 7Б.
+  const refresh = async (given: typeof works) => {
+    state.works = given;
+    await Promise.all([page.waitForResponse(/all=true/), page.locator(".kpi-refresh button").click()]);
+    await expect(panel(page).getByRole("button", { name: "Скопировать" })).toBeVisible();
+  };
+  await refresh(works);
+  await expect(choice).toHaveValue("7Б");
+  await expect(rows).toHaveCount(1);
+  await choice.selectOption("Все");
+  await refresh(works);
+  await expect(choice).toHaveValue("");
+  await expect(rows).toHaveCount(6);
+  await panel(page).getByRole("button", { name: "Скопировать" }).click();
+  await expect(panel(page).getByRole("status")).toBeVisible();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Оценки для журнала\nТест: Дроби\n\n1\. /);
 });
 
 test("failures are explained: nothing loaded, then nothing copied", async ({ page }) => {

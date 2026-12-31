@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
 import { formatDate } from "@/lib/i18n/format";
 import { variantLabel } from "@/lib/labels";
-import { markCsv, markGroups, markLabel, markList, markScale, markText, type MarkGroup, type MarkLink, type MarkWork } from "@/lib/mark-list";
+import { firstClass, markCsv, markGroups, markLabel, markList, markScale, markText, type MarkGroup, type MarkLink, type MarkWork } from "@/lib/mark-list";
 import { progressFileName } from "@/lib/progress-export";
 import type { ClassRow, TestRow } from "@/lib/types";
 import { useI18n } from "../../i18n-provider";
@@ -19,7 +19,7 @@ export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, 
   const [data, setData] = useState<{ works: MarkWork[]; classes: ClassRow[] } | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">("loading");
   const [retries, setRetries] = useState(0);
-  const [groupId, setGroupId] = useState("");
+  const [groupId, setGroupId] = useState<string | null>(null); // null: nothing to choose from yet; empty: all
   // Tied to the text it was about: once the list changes, the message goes.
   const [copied, setCopied] = useState({ text: "", ok: true });
   const [fileFailed, setFileFailed] = useState(false);
@@ -31,7 +31,13 @@ export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, 
     // Without the class lists nobody can be said not to have submitted; a test given to no class does not need them.
     const classes = api<{ classes: ClassRow[] }>("/api/classes").then(result => result.classes)
       .catch(cause => { if (links.some(link => link.class_id)) throw cause; return []; });
-    Promise.all([load(), classes]).then(([works, rows]) => { if (current) { setData({ works, classes: rows }); setStatus("ready"); } })
+    Promise.all([load(), classes]).then(([works, rows]) => {
+      if (!current) return;
+      const found = markGroups(links, rows, works);
+      // Chosen once, so that a later work of another class does not switch the list; again only when the choice is gone.
+      setGroupId(id => id === "" || found.some(group => group.id === id) ? id : found.length > 1 ? firstClass(found, works) : null);
+      setData({ works, classes: rows }); setStatus("ready");
+    })
       .catch(() => { if (current) setStatus("failed"); });
     return () => { current = false; };
   }, [open, revision, retries, links]);
@@ -40,8 +46,8 @@ export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, 
   const chosen = groups.find(group => group.id === groupId);
   const rows = useMemo(() => data && markList(data.works, groups, chosen, test.variants, p.topicsNoName), [data, groups, chosen, test.variants, p]);
   const groupName = ({ className, link }: MarkGroup) => link ? `${variantLabel(link.variant_name, t)} · ${date(link.created_at, "dateTime")}${p.linkNoClass}` : className || p.linkClassFallback;
-  // With a single class or link its name still belongs in the heading.
-  const named = chosen ?? (groups.length === 1 ? groups[0] : undefined);
+  // A single class or link is named in the heading too, unless some work came by a link not known here.
+  const named = chosen ?? (groups.length === 1 && data?.works.every(work => groups[0].linkIds.includes(work.link_id)) ? groups[0] : undefined);
   const text = rows ? markText(rows, [m.title, test.title.trim() && t.shareMessage.test(test.title.trim()), named ? groupName(named) : ""], t) : "";
   async function copy() {
     setCopied({ text: "", ok: true });

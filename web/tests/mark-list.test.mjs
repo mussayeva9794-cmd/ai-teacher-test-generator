@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { classReport } from "../lib/class-report.ts";
 import { dictionaries } from "../lib/i18n/dictionaries/index.ts";
-import { byAlphabet, markCsv, markGroups, markLabel, markList, markScale, markText } from "../lib/mark-list.ts";
+import { byAlphabet, firstClass, markCsv, markGroups, markLabel, markList, markScale, markText } from "../lib/mark-list.ts";
 
 const t = dictionaries.ru;
 const plain = { "Variant A": { title: "", instructions: "", questions: [] } };
@@ -42,10 +42,31 @@ test("marks and percentages are those of the class report", () => {
 test("a SOR or SOCH shows the points of its table and never a mark", () => {
   const rows = (...scores) => ({ result: { per_question: scores.map((score, i) => ({ id: `q${i}`, skill_tag: "", score, points: [5, 10, 3][i] })) } });
   const works = [work("a", "А", 72.22, rows(1, 0.8, 0)), work("b", "Б", 72, rows(null, null, null)), work("c", "В", 70, rows(null, null, null)), work("d", "Г", 70), work("e", "Д", null, rows(1, 1, null))];
-  assert.deepEqual(shown(works, { variants: sor }), ["А: 13 / 18 (72.22%)", "Б: 13 / 18 (72%)", "В: 70%", "Г: 70%", `Д: ${t.testPage.awaitingReview}`]);
+  assert.deepEqual(shown(works, { variants: sor }), ["А: 13 / 18 (72.22%)", "Б: 72%", "В: 70%", "Г: 70%", `Д: ${t.testPage.awaitingReview}`]);
   assert.equal(markCsv(list(works, { variants: sor }), t), [
-    '\ufeff"№";"Ученик";"Балл";"Максимальный балл";"Оценка (%)"', '"1";"А";"13";"18";"72,22"', '"2";"Б";"13";"18";"72"', '"3";"В";"";"";"70"', '"4";"Г";"";"";"70"', `"5";"Д";"${t.testPage.awaitingReview}";"";""`,
+    '\ufeff"№";"Ученик";"Балл";"Максимальный балл";"Оценка (%)"', '"1";"А";"13";"18";"72,22"', '"2";"Б";"";"";"72"', '"3";"В";"";"";"70"', '"4";"Г";"";"";"70"', `"5";"Д";"${t.testPage.awaitingReview}";"";""`,
   ].join("\n"));
+});
+
+test("a percentage typed by the teacher never becomes points, a mark or an empty column", () => {
+  for (const [typed, max] of [[72.5, 18], [72, 18], [39.5, 40], [50, 18]]) {
+    const works = [work("a", "А", typed, { result: { per_question: [{ id: "q1", skill_tag: "", score: null, points: max }] } }), work("b", "Б", null)];
+    // Also when the table has since been removed from the test: the stored points tell it was a SOR.
+    for (const variants of [sor, plain]) {
+      assert.deepEqual(shown(works, { variants }), [`А: ${typed}%`, `Б: ${t.testPage.awaitingReview}`]);
+      assert.equal(markText(list(works, { variants }), [], t).split("\n")[2], `1. А — ${typed}%`);
+      assert.equal(markCsv(list(works, { variants }), t), `\ufeff"№";"Ученик";"Оценка (%)"\n"1";"А";"${String(typed).replace(".", ",")}"\n"2";"Б";"${t.testPage.awaitingReview}"`);
+    }
+  }
+});
+
+test("the list starts with the first class that has a work", () => {
+  const classes = [group("7А", [member("a", "a")]), group("7Б", [member("b", "b")]), group("7В", [member("c", "c")])];
+  const links = [link("open", null), link("l1", "7А"), link("l2", "7Б"), link("l3", "7В")];
+  const first = (works, from = links) => firstClass(markGroups(from, classes, works), works);
+  assert.equal(first([work("c", "В", 70, { link_id: "l3" }), work("b", "Б", 70, { link_id: "open" })]), "7Б");
+  assert.equal(first([work("z", "Я", 70, { link_id: "open" })]), "7А");
+  assert.equal(first([], [links[0], link("open2", null)]), "");
 });
 
 test("a class lists all its students once, by any link; those without a work have not submitted", () => {

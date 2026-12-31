@@ -42,13 +42,10 @@ export function markGroups(links: MarkLink[], classes: ClassRow[], works: MarkWo
   ];
 }
 
-/** The points of a SOR/SOCH, as in its table. A percentage typed by the teacher gives points only when it is that of a whole number of them. */
-function tablePoints(work: MarkWork, percentage: number): Points | null {
-  const rows = work.result?.per_question ?? [];
-  if (!rows.length || rows.some((row) => row.points === undefined)) return null;
-  const max = rows.reduce((sum, row) => sum + row.points!, 0);
-  const earned = Math.round(percentage * max / 100);
-  return pointsOf(rows, percentage) ?? (max > 0 && Math.abs(earned / max * 100 - percentage) <= 0.5 ? { earned, max } : null);
+/** The class to start with: the first one with a submitted work, else the first one; empty when no link is for a class. */
+export function firstClass(groups: MarkGroup[], works: MarkWork[]): string {
+  const classes = groups.filter((group) => !group.link);
+  return (classes.find((group) => markList(works, groups, group, {}, "").some((row) => row.state !== "missing")) ?? classes[0])?.id ?? "";
 }
 
 /** One row per student: everyone who submitted by a link of the group or is on its list; without a group, by any link or list. */
@@ -66,8 +63,10 @@ export function markList(works: MarkWork[], groups: MarkGroup[], chosen: MarkGro
     // A student has one work per test, so a listed one who used another link has submitted it for this class as well.
     ...[...latest.values()].filter((work) => !chosen || chosen.linkIds.includes(work.link_id) || listed.has(work.student_id) || listed.has(emailOf(work))).map((work) => {
       const percentage = typeof work.percentage === "number" && Number.isFinite(work.percentage) ? work.percentage : null;
-      const points = percentage === null ? null : tablePoints(work, percentage);
-      const grade = percentage === null || points || variants[work.variant_name]?.assessment ? null : schoolGrade(percentage);
+      const scores = work.result?.per_question ?? [];
+      // Points come only from the stored scores: a percentage typed by the teacher says nothing certain about them.
+      const points = percentage !== null && scores.length && scores.every((row) => row.points !== undefined) ? pointsOf(scores, percentage) : null;
+      const grade = percentage === null || scores.some((row) => row.points !== undefined) || variants[work.variant_name]?.assessment ? null : schoolGrade(percentage);
       return { key: work.student_id, name: work.student_name, email: work.student_email, state: percentage === null ? "waiting" as const : "done" as const, percentage, grade, points };
     }),
     ...[...members].filter(([email, { student_id }]) => !accounts.has(email) && !(student_id && accounts.has(student_id))).map(([email, member]) =>
@@ -92,9 +91,9 @@ export const markText = (rows: MarkRow[], heading: string[], t: Dictionary) => [
   heading.filter(Boolean).join("\n"), rows.map((row, i) => `${i + 1}. ${row.name} — ${markLabel(row, t)}`).join("\n"),
 ].join("\n\n");
 
-/** A file for Excel like that of the class progress. A decimal comma: with Russian or Kazakh settings Excel reads 12.5 as a date. */
+/** A file for Excel like that of the class progress, without columns that would be empty. A decimal comma: with Russian or Kazakh settings Excel reads 12.5 as a date. */
 export function markCsv(rows: MarkRow[], t: Dictionary): string {
-  const points = rows.some((row) => row.points), grades = !points || rows.some((row) => row.grade);
+  const points = rows.some((row) => row.points), grades = rows.some((row) => row.grade);
   const number = (value: number | null | undefined) => value == null ? "" : String(value).replace(".", ",");
   const [, , , percent, grade] = t.testPage.csvHeaders;
   return `\ufeff${[

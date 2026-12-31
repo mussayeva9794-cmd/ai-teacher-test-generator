@@ -732,7 +732,7 @@ export const en: Dictionary = {
   markList: {
     title: "Grades for the journal",
     group: "Class or link",
-    all: "All classes and links",
+    all: "All",
     scale: (scale: string) => `The scale is the same as in the “Results summary”: ${scale}. The final grade is yours to decide.`,
     pointsNote: "SOR and SOCh are shown in points, not as a grade. Where there is only a percentage, the exact points are not known.",
     maxPoints: "Maximum points",
