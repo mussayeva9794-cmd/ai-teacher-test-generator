@@ -223,3 +223,34 @@ test("a question added while a save is in flight stays unsaved, not lost", async
   await expect(page.getByText("Есть несохранённые изменения")).toBeVisible();
 });
 
+
+test("ready questions pasted from Word are previewed, added to the open variant and saved", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const { saves } = await openTeacherTest(page);
+  await page.getByRole("button", { name: "Вариант B" }).click();
+  await page.getByRole("button", { name: "Вставить готовые вопросы" }).click();
+  const field = page.getByLabel("Текст с вопросами"), panel = page.locator(".paste-questions");
+  const bad = "2. Сколько будет 2 + 2?\nA) 3\nB) 4";
+  await expect(field).toBeFocused();
+  await field.fill(`1. Столица Казахстана?\r\nА) Алматы\r\nБ) Шымкент\r\nВ) Астана\r\nОтвет: В\r\n${bad}\n\n3) Чётные числа?\n*A) 2\nB) 3\n*C) 4`);
+  await expect(panel.getByRole("status")).toHaveText("Распознано 2 вопроса. Не распознано: 1 фрагмент. Исправьте текст.");
+  await expect(panel.locator(".error li")).toHaveText("2. Сколько будет 2 + 2?Отметьте хотя бы один правильный ответ.");
+  await expect(panel.locator("ol ul li")).toHaveText(["Алматы", "Шымкент", "Астана Правильный ответ", "2 Правильный ответ", "3", "4 Правильный ответ"]);
+  await panel.getByRole("button", { name: "Добавить 2 вопроса" }).click();
+  await expect(page.locator(".page-notice")).toContainText("Вариант B: добавлено 2 вопроса. Проверьте и сохраните тест. Нераспознанный текст остался");
+  await expect(field).toHaveValue(bad);
+  await expect(field).toBeFocused();
+  await field.fill(bad.replace("B)", "*B)"));
+  await panel.getByRole("button", { name: "Добавить 1 вопрос" }).click();
+  await expect(page.locator(".question-editor").nth(4).getByLabel("Формулировка")).toBeFocused();
+  expect(saves).toHaveLength(0);
+  await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0].variants["Variant A"].questions).toHaveLength(2);
+  const common = { id: expect.stringMatching(/^manual-/), explanation: "", skill_tag: "" };
+  expect(saves[0].variants["Variant B"].questions.slice(2)).toEqual([
+    { ...common, type: "multiple_choice", question: "Столица Казахстана?", options: ["Алматы", "Шымкент", "Астана"], correct_answer: "Астана" },
+    { ...common, type: "multiple_select", question: "Чётные числа?", options: ["2", "3", "4"], correct_answer: "", correct_answers: ["2", "4"] },
+    { ...common, type: "multiple_choice", question: "Сколько будет 2 + 2?", options: ["3", "4"], correct_answer: "4" },
+  ]);
+});

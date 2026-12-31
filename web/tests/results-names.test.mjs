@@ -18,6 +18,7 @@ registerHooks({
   },
 });
 const { GET } = await import("../app/api/tests/[id]/attempts/route.ts");
+const { questionVersions } = await import("../lib/board-review.ts");
 const { rosterNames } = await import("../lib/roster-names.ts");
 const { isMissingRosterNameSchema } = await import("../lib/schema-compat.ts");
 
@@ -76,6 +77,19 @@ test("the typed name in the link's class is shown before the profile name", asyn
   const { attempts } = await (await GET(request, context)).json();
   assert.equal(attempts[0].student_name, "Серикова Айгерим");
   assert.equal(attempts[0].student_email, "s1@school.kz");
+});
+
+test("all results say which version of each question a work had, without its key", async () => {
+  const question = { id: "q1", type: "short_answer", question: "Capital?", correct_answer: "Astana", explanation: "", skill_tag: "" };
+  globalThis.resultsMocks = { db: fakeDb((table) => ({
+    web_tests: { data: { id: "t1" }, error: null },
+    web_attempts: { data: [attempt], error: null, count: 1 },
+    web_share_links: { data: [{ id: "l1", variant_snapshot: { title: "T", instructions: "", questions: [question] } }], error: null },
+    web_class_members: { data: [], error: null },
+  })[table]) };
+  const { attempts } = await (await GET({ nextUrl: new URL("?all=true", request.nextUrl) }, context)).json();
+  assert.deepEqual(attempts[0].versions, questionVersions([question]));
+  assert.doesNotMatch(JSON.stringify(attempts), /Astana|variant_snapshot/);
 });
 
 test("roster names are read page by page, not cut at the first 1000 rows", async () => {
