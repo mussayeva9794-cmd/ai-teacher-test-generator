@@ -289,7 +289,7 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .take-questions h3 { margin: 0; outline: none; overflow-wrap: anywhere; }
 .take-questions .take-tests, .take-questions .take-list { padding: 0; list-style: none; }
 /* Room for the focus ring, which the scrolling box would cut off. */
-.take-questions .take-tests { max-height: 460px; overflow: auto; margin: -7px; padding: 7px; }
+.take-questions .take-tests { max-height: 460px; overflow: auto; scroll-padding-block: 7px; margin: -7px; padding: 7px; }
 .take-tests .option { width: 100%; text-align: left; color: inherit; }
 .take-tests .option > :first-child { flex: 1; min-width: 0; }
 .take-tests .option .small { display: block; }

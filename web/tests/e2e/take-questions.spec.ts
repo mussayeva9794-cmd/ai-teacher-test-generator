@@ -232,6 +232,32 @@ for (const width of [360, 390]) {
   });
 }
 
+for (const [width, height] of [[390, 844], [1280, 800]]) {
+  test(`the focus ring is whole while the keyboard scrolls the test list at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    const { panel } = await openTest(page, { tests: Array.from({ length: 13 }, (_, i) => row(`t${i}`, `Тест ${i + 1}`)) });
+    await openPanel(page);
+    const list = panel.locator(".take-tests"), items = list.getByRole("button");
+    await expect(items).toHaveCount(13);
+    expect(await list.evaluate(node => node.scrollHeight - node.clientHeight)).toBeGreaterThan(100);
+    const ringFits = async (index: number) => {
+      await expect(items.nth(index)).toBeFocused();
+      // The ring is 3 px wide and 3 px away from the row.
+      const [box, item] = [(await list.boundingBox())!, (await items.nth(index).boundingBox())!];
+      expect(item.y - box.y).toBeGreaterThanOrEqual(6);
+      expect(box.y + box.height - item.y - item.height).toBeGreaterThanOrEqual(6);
+    };
+    await panel.getByLabel("Найти тест").focus();
+    for (let i = 0; i < 13; i++) {
+      await page.keyboard.press("Tab");
+      // Browsers let the keyboard stop at a scrolling box itself.
+      if (!i && await list.evaluate(node => node === document.activeElement)) await page.keyboard.press("Tab");
+      await ringFits(i);
+    }
+    for (let i = 11; i >= 0; i--) { await page.keyboard.press("Shift+Tab"); await ringFits(i); }
+  });
+}
+
 // Set to a folder to look at the panel.
 const shots = process.env.TAKE_SHOTS;
 for (const [locale, width, name] of [["ru", 390, "Дроби"], ["ru", 1280, "Дроби"], ["kk", 390, "Дроби"]] as const) {
