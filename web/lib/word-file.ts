@@ -5,13 +5,13 @@ import { variantLabel } from "./labels";
 import { safeFileText } from "./file-name";
 import { docx, paragraph, table, textRun, writingLines } from "./docx";
 import { formulaRun } from "./docx-math";
+import { mathParts } from "./math-parts";
 import { WRITING_LINES, choiceLabel, matchChoices, rubricRows, scrambledItems } from "./print-sheet";
 
 // The Word version of the print page (app/tests/[id]/print): the same texts in the same order.
 
-/** Text with $...$ formulas, as in MathText. Outside the question "$5 or $10" is money, so a formula there must look like LaTeX. */
-const rich = (text: string, isQuestion = false) => text.split(/(\$[^$\n]+\$)/g).map((part, i) =>
-  i % 2 && (isQuestion || /[\\^]|_(?![_\s$])/.test(part)) ? formulaRun(part.slice(1, -1)) : part && textRun(part)).join("");
+/** Text with $...$ formulas, as in MathText. */
+const rich = (text: string) => mathParts(text).map((part, i) => i % 2 ? formulaRun(part) : part && textRun(part)).join("");
 const line = (text: string, style?: string) => paragraph(rich(text), style);
 
 function questionBody(question: Question, s: Dictionary): string {
@@ -54,7 +54,7 @@ export function wordFile(title: string, sheets: { name: string; variant: TestVar
     line(title, "Heading1"),
     ...[pr.name, pr.className, pr.date].map(field => line(`${field}: ${"_".repeat(36)}`)),
     variant.instructions && line(variant.instructions, "Instructions"),
-    ...variant.questions.map((question, n) => paragraph(textRun(`${n + 1}. `) + rich(question.question, true), "Question") + questionBody(question, s)),
+    ...variant.questions.map((question, n) => paragraph(textRun(`${n + 1}. `) + rich(question.question), "Question") + questionBody(question, s)),
   ].join(""));
   const keys = sheets.map(({ name, variant, answers }) => answers &&
     line(pr.keyFor(variantLabel(name, s)), "Heading2") +

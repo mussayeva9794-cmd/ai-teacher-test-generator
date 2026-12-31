@@ -59,15 +59,15 @@ export function AnswerReview({ items, questions, kazakh }: { items: ReviewItem[]
       // Everything that gives the answer away, the marks inside a dictation included.
       const solution = <>
         {item.dictation ? item.given && <DictationMarks record={item.dictation} given={item.given} />
-          : kind !== "right" && item.correct && <p><span className="muted">{st.reviewCorrect}: </span><b>{item.correct}</b></p>}
-        {item.explanation && <p className="muted small">{item.explanation}</p>}
+          : kind !== "right" && item.correct && <p><span className="muted">{st.reviewCorrect}: </span><b><MathText text={item.correct} /></b></p>}
+        {item.explanation && <p className="muted small"><MathText text={item.explanation} /></p>}
       </>;
       return <article className={`panel review-item review-${kind}`} key={item.id}>
         <div className="row"><span className="eyebrow" id={numberId}>{st.questionOf(i + 1, items.length)}</span><span className="review-verdict">{label}</span></div>
         <p className="review-question"><MathText text={item.question} /></p>
         {item.dictation && <p><b>{t.written.grade(item.dictation.grade)}</b> · {t.written.errorsSummary(item.dictation.spelling, item.dictation.punctuation)}</p>}
         {item.dictation && !item.given && !practising && <i className="muted">{st.reviewNoAnswer}</i>}
-        {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given || <i className="muted">{st.reviewNoAnswer}</i>}</p>}
+        {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given ? item.dictation ? item.given : <MathText text={item.given} /> : <i className="muted">{st.reviewNoAnswer}</i>}</p>}
         {!practising ? solution : hasSolution(item) && <Retry key={round.n} correct={item.correct} question={retries.get(item.id) ?? null} unitHint={asksForUnit(retries.get(item.id), questions.get(item.id), item.correct)}
           number={i + 1} kazakh={keys} describedBy={numberId} mark={marks[item.id]} onMark={event => setMarks(all => ({ ...all, [item.id]: nextMark(all[item.id], event) }))}>{solution}</Retry>}
       </article>;
