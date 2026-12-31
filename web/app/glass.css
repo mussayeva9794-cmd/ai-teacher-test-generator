@@ -315,6 +315,9 @@ a.panel:hover { transform: translateY(-3px); border-color: #d9b8b3; box-shadow: 
 .result-row[open] > summary .result-name::before { transform: rotate(90deg); }
 @media (hover: hover) and (pointer: fine) { .result-row > summary:hover { background: #fff7f4; } }
 .result-detail { padding: 4px 10px 18px 34px; }
+.journal-question { contain: inline-size; overflow-wrap: anywhere; }
+/* A wide formula scrolls in its own line; the padding keeps tall fractions from being cut. */
+.journal-question > p { margin: -2px 0 -8px; padding: 6px 0 8px; overflow-x: auto; }
 
 @media (max-width: 760px) {
   .save-bar { top: 6px; flex-direction: row; align-items: center; flex-wrap: wrap; }

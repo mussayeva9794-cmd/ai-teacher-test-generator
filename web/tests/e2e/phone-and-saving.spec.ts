@@ -34,6 +34,7 @@ const pageWidth = (page: Page) => page.evaluate(() => document.documentElement.s
 
 test("a failed save or link is announced on the screen the teacher is looking at", async ({ page }) => {
   await open(page, "/tests/t1");
+  const wording = await page.getByLabel("Формулировка").last().inputValue();
   await page.getByLabel("Формулировка").last().fill("Новый вопрос");
   await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
   await page.getByRole("button", { name: "Сохранить" }).click();
@@ -43,6 +44,8 @@ test("a failed save or link is announced on the screen the teacher is looking at
   await page.locator(".page-notice").getByRole("button", { name: "Закрыть" }).click();
   await expect(alert).toHaveCount(0);
 
+  // With unsaved edits a link would be stopped by the failed save, see journal-and-links.spec.ts.
+  await page.getByLabel("Формулировка").last().fill(wording);
   await page.getByRole("button", { name: "Поделиться" }).click();
   page.once("dialog", dialog => void dialog.accept());
   await page.getByRole("button", { name: "Создать и скопировать ссылку" }).click();
