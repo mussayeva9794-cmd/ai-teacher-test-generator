@@ -35,6 +35,7 @@ test("every language names each team, place and button differently, without symb
     const texts = [p.teamsPlay, p.teamsCount, p.teamsHint, p.teamsStart, p.teamsCancel, p.teamsFinish, p.teamsLeave, p.teamsAgain, p.teamPlus("X"), p.teamMinus("X"), p.teamsWinner("X"), p.teamsTie("X, Y"),
       ...[1, 2, 3, 4].flatMap(n => [p.teamName(n), p.teamPlace(n)])];
     assert.equal(new Set(texts).size, texts.length, locale);
-    for (const text of texts) assert.match(text, /^[\p{L}\p{N} .,:?-]+$/u, locale);
+    assert.ok(p.teamPlus("X").startsWith("+1") && p.teamMinus("X").startsWith("−1"), "the name contains the text on the button");
+    for (const text of texts) assert.match(text, /^[\p{L}\p{N} .,:?+−-]+$/u, locale);
   }
 });

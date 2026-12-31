@@ -36,7 +36,12 @@ export function BoardReview({ t, variant, opener, onClose, ...given }: Props) {
   // Focus returns only once the layer is gone: leaving full screen would drop it.
   useEffect(() => () => opener.current?.focus(), [opener]);
   // From the last to the first: every right answer when they fit on the screen, otherwise from the first one down.
-  useEffect(() => { if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" })); }, [shown]);
+  useEffect(() => {
+    // The score header differs in height with the teams and the screen; in a low window its top part is scrolled away.
+    const header = teams && dialog.current!.querySelector<HTMLElement>(".board-bar");
+    if (header) dialog.current!.style.scrollPaddingTop = `${header.offsetHeight + parseFloat(getComputedStyle(header).top) + 12}px`;
+    if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" }));
+  }, [shown]);
   // After the effect above: a question whose answer is already open starts from its wording too.
   useEffect(() => {
     dialog.current?.scrollTo(0, 0);
