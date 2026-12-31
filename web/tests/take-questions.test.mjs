@@ -36,11 +36,34 @@ test("each variant offers every task once; written questions and empty variants 
 
 test("ticks keep the order of the test and those from other tests", () => {
   const items = ["a", "b", "c"].map(key => ({ key, from: "s" })), other = { key: "x", from: "o" };
-  const keys = list => list.map(({ key }) => key).join("");
-  const two = toggleTaken(toggleTaken([other], items, "c"), items, "a");
+  const [a, b, c] = items, keys = list => list.map(({ key }) => key).join("");
+  const two = toggleTaken(toggleTaken([other], items, c), items, a);
   assert.equal(keys(two), "xac");
-  assert.equal(keys(toggleTaken(two, items, "a")), "xc");
-  assert.equal(keys(toggleTaken(two, items, "b")), "xabc");
+  assert.equal(keys(toggleTaken(two, items, a)), "xc");
+  assert.equal(keys(toggleTaken(two, items, b)), "xabc");
+});
+
+test("the copy taken is the one ticked on screen, not the same task in another variant", () => {
+  const groups = sourceQuestions({ id: "s", variants: {
+    "Variant A": variant([choice("1", "One", { explanation: "A" }), choice("2", "Two")]),
+    "Variant C": variant([choice("1", "One", { explanation: "C", options: ["no", "yes"] })]),
+  } });
+  const all = groups.flatMap(({ items }) => items), [[one, two], [hard]] = groups.map(({ items }) => items);
+  assert.equal(one.key, hard.key);
+  const taken = toggleTaken([], all, one);
+  assert.equal(taken[0], one);
+  assert.equal(toggleTaken(taken, all, two)[0], one, "another tick does not swap it");
+  assert.equal(toggleTaken([], all, hard)[0], hard);
+  assert.deepEqual(toggleTaken(taken, all, hard), [], "the shared tick can be taken off in either variant");
+});
+
+test("ticking in one test leaves the same task taken from another test as it is", () => {
+  const [mine] = sourceQuestions({ id: "first", variants: { "Variant A": variant([choice("1", "One", { explanation: "First" })]) } })[0].items;
+  const items = sourceQuestions({ id: "second", variants: { "Variant A": variant([choice("1", "One"), choice("2", "Two")]) } })[0].items;
+  const taken = toggleTaken([mine], items, items[1]);
+  assert.equal(taken[0], mine);
+  assert.equal(taken[1], items[1]);
+  assert.deepEqual(toggleTaken(taken, items, items[0]), [items[1]]);
 });
 
 test("a copy is independent, keeps formula and variables, and drops the reference to the old material", () => {

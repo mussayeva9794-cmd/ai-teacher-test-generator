@@ -285,9 +285,11 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .paste-questions textarea { font-size: 1rem; font-weight: 400; line-height: 1.5; }
 
 /* Questions taken from the teacher's other tests; the button to add them stays in sight */
-.take-questions h3 { margin: 0; outline: none; }
+.take-questions .stack { grid-template-columns: minmax(0, 1fr); }
+.take-questions h3 { margin: 0; outline: none; overflow-wrap: anywhere; }
 .take-questions .take-tests, .take-questions .take-list { padding: 0; list-style: none; }
-.take-tests { max-height: 460px; overflow: auto; }
+/* Room for the focus ring, which the scrolling box would cut off. */
+.take-questions .take-tests { max-height: 460px; overflow: auto; margin: -7px; padding: 7px; }
 .take-tests .option { width: 100%; text-align: left; color: inherit; }
 .take-tests .option > :first-child { flex: 1; min-width: 0; }
 .take-tests .option .small { display: block; }
@@ -295,7 +297,7 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .take-list .option { align-items: start; margin-bottom: 8px; }
 .take-list div.small { display: grid; gap: 8px; padding-left: 14px; }
 .take-list .option > span { min-width: 0; }
-.take-list .option input { flex: none; width: 18px; height: 18px; margin: 3px 0; }
+.take-list .option input { flex: none; width: 18px; height: 18px; margin: 3px 0; scroll-margin: 180px 0 160px; /* clear of both sticky bars */ }
 .take-add { position: sticky; bottom: 10px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 16px; background: var(--glass-solid); box-shadow: var(--glass-shadow); }
 
 /* Results summary for the teacher's report */

@@ -31,11 +31,16 @@ export function sourceQuestions({ id: from, variants }: Pick<TestRow, "id" | "va
   }).filter(({ items }) => items.length);
 }
 
-/** Ticks or unticks a task. The questions of one test stay in its order, whatever order they were ticked in. */
-export function toggleTaken(taken: TakenQuestion[], items: TakenQuestion[], key: string): TakenQuestion[] {
-  const has = (list: TakenQuestion[], wanted: string) => list.some(item => item.key === wanted);
-  const own = new Map(items.filter(item => has(taken, item.key) !== (item.key === key)).map(item => [item.key, item]));
-  return [...taken.filter(item => !has(items, item.key)), ...own.values()];
+/**
+ * Ticks or unticks the question on screen. A task ticked before stays the copy the teacher saw then, also when `all`,
+ * the questions of this test, holds it again. They follow the order of the test, whatever order they were ticked in.
+ */
+export function toggleTaken(taken: TakenQuestion[], all: TakenQuestion[], item: TakenQuestion): TakenQuestion[] {
+  const held = new Map(taken.map(other => [other.key, other]));
+  if (!held.delete(item.key)) held.set(item.key, item);
+  const elsewhere = [...held.values()].filter(({ from }) => from !== item.from);
+  const here = [...new Set(all.map(({ key }) => key))].flatMap(key => held.get(key) ?? []).filter(({ from }) => from === item.from);
+  return [...elsewhere, ...here];
 }
 
 /** Independent copies for the target test. The reference points into the material of the old test, so it stays behind. */

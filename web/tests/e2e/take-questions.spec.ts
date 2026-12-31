@@ -30,6 +30,8 @@ const fractions = {
       choice("medium-1", "Сколько четвертей в целом?", ["2", "4"], "4"),
       { id: "medium-2", type: "ordering", question: "Расставьте по возрастанию", items: ["1/8", "1/4", "1/2"], correct_answer: "", explanation: "", skill_tag: "" },
     ]),
+    "Variant C": variant([choice("hard-1", "Чему равна треть от 27?", ["9", "3"], "9")]),
+    "Variant D": variant(Array.from({ length: 8 }, (_, i) => choice(`mixed-${i + 1}`, `Чему равно ${i + 2}/2?`, [`${i + 2}`, `${(i + 2) / 2}`], `${(i + 2) / 2}`))),
   },
 };
 const motion = { ...row(MOTION, "Қозғалыс", { language: "kazakh" }), variants: { "Variant A": variant([speed]) } };
@@ -94,7 +96,7 @@ test("questions of two tests are ticked, added to the open variant and saved as 
   await panel.getByRole("button", { name: "Выбрать другой тест" }).click();
   await expect(panel.locator(".take-tests li").first()).toContainText("Выбрано: 2");
   await panel.getByRole("button", { name: "Қозғалыс" }).click();
-  await expect(panel.locator(".notice")).toHaveText("Язык этого теста: Қазақша. Вопросы добавятся как есть, без перевода.");
+  await expect(panel.locator(".notice")).toHaveText("Выбранный тест на другом языке: Қазақша. Вопросы добавятся как есть, без перевода.");
   await expect(panel.locator(".take-list li li")).toHaveText(["v*t м", "v: 5–20; t: 2–9"]);
   await panel.getByRole("checkbox").check();
   // Leaving for another tab of the page does not lose the ticks.
@@ -187,6 +189,48 @@ test("a written work does not offer questions from tests", async ({ page }) => {
   const { panel } = await openTest(page, { questions: [{ id: "d", type: "dictation", dictation_mode: "dictation", question: "Напишите", correct_answer: "Кот спит.", explanation: "", skill_tag: "" }] });
   await expect(panel).toHaveCount(0);
 });
+
+for (const width of [360, 390]) {
+  test(`four variants and a long title without spaces fit ${width} px, and the focus stays in sight`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 740 });
+    const name = "Дроби_5_класс_четверть_".repeat(5);
+    const source = { ...fractions, title: name };
+    const { panel } = await openTest(page, { tests: [target, { ...library[3], title: name }], source: route => route.fulfill({ json: { test: source } }) });
+    await openPanel(page);
+    const test = panel.locator(".take-tests button");
+    await expect(test).toBeInViewport({ ratio: 1 });
+    // The scrolling list leaves room for the ring around a focused test.
+    const [list, item] = [(await panel.locator(".take-tests").boundingBox())!, (await test.boundingBox())!];
+    for (const gap of [item.x - list.x, item.y - list.y, list.x + list.width - item.x - item.width]) expect(gap).toBeGreaterThanOrEqual(6);
+    await noSideScroll(page);
+    await test.click();
+    await expect(panel.getByRole("checkbox")).toHaveCount(3);
+    await noSideScroll(page);
+    const right = await panel.evaluate(node => node.getBoundingClientRect().right);
+    for (const part of [panel.locator(".take-add"), panel.locator(".take-add button"), panel.locator("h3"), panel.locator(".tabs")]) {
+      const box = (await part.boundingBox())!;
+      expect(box.x + box.width).toBeLessThanOrEqual(right);
+    }
+    expect(await panel.locator("h3").evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(0);
+    const last = panel.getByRole("button", { name: "Вариант D" });
+    await last.click();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await expect(last).toHaveAttribute("aria-pressed", "true");
+    await expect(panel.getByRole("checkbox")).toHaveCount(8);
+    await noSideScroll(page);
+    await last.focus();
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press("Tab");
+      const box = panel.getByRole("checkbox").nth(i);
+      await expect(box).toBeFocused();
+      const [check, bar] = [(await box.boundingBox())!, (await panel.locator(".take-add").boundingBox())!];
+      expect(check.y + check.height).toBeLessThanOrEqual(bar.y);
+    }
+    await page.keyboard.press("Space");
+    await panel.getByRole("button", { name: "Добавить 1 вопрос" }).click();
+    await expect(page.locator(".question-editor")).toHaveCount(2);
+  });
+}
 
 // Set to a folder to look at the panel.
 const shots = process.env.TAKE_SHOTS;

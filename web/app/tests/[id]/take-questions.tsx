@@ -92,10 +92,11 @@ export function TakeQuestions({ test, variantName, taken, onTaken, disabled, onA
         const ticked = items.filter(({ key }) => chosen.some(item => item.key === key)).length;
         return <button type="button" key={variant} className={variant === group.variant ? "active" : ""} aria-pressed={variant === group.variant} onClick={() => setView(variant)}>{variantLabel(variant, t)}{ticked > 0 && <span className="tab-count">{ticked}</span>}</button>;
       })}</div>}
-      {group && <ul className="take-list">{group.items.map(({ key, question }) => {
+      {group && <ul className="take-list">{group.items.map(item => {
+        const { key, question } = item;
         const already = present.has(key);
         return <li key={key}>
-          <label className="option"><input type="checkbox" disabled={already} checked={!already && chosen.some(item => item.key === key)} onChange={() => onTaken(toggleTaken(taken, groups.flatMap(({ items }) => items), key))} />
+          <label className="option"><input type="checkbox" disabled={already} checked={!already && chosen.some(other => other.key === key)} onChange={() => onTaken(toggleTaken(taken, groups.flatMap(({ items }) => items), item))} />
             <span><MathText text={question.question} />{already && <> <span className="pill">{p.present}</span></>}</span></label>
           <Answer question={question} />
         </li>;

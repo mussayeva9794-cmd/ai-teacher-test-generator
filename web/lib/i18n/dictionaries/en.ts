@@ -848,7 +848,7 @@ export const en: Dictionary = {
     choose: "Choose a test",
     empty: "You have no other tests with questions yet. They will appear here once you create them.",
     back: "Choose another test",
-    otherLanguage: (language) => `The language of this test: ${language}. Questions are added as they are, without translation.`,
+    otherLanguage: (language) => `The chosen test is in another language: ${language}. Questions are added as they are, without translation.`,
     failed: "Could not load the questions of the test.",
     retry: "Try again",
     noQuestions: "This test has no questions you can take.",
