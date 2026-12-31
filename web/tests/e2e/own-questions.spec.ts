@@ -100,8 +100,7 @@ test("the draft comes back after Back, a link and a reload, only to its teacher,
   await page.getByLabel("Класс", { exact: true }).fill("7 класс");
   await field.fill(good + bad);
   const asked: string[] = [];
-  let agree = true;
-  page.on("dialog", dialog => { if (dialog.type() === "confirm") asked.push(dialog.message()); return agree ? dialog.accept() : dialog.dismiss(); });
+  page.on("dialog", dialog => { if (dialog.type() === "confirm") asked.push(dialog.message()); return dialog.accept(); });
   const restored = async () => {
     await expect(field).toHaveValue(good + bad);
     await expect(title).toHaveValue("Повторение");
@@ -126,13 +125,10 @@ test("the draft comes back after Back, a link and a reload, only to its teacher,
   await expect(field).toHaveValue("");
 
   await field.fill(good);
-  agree = false;
-  await page.getByRole("button", { name: "Выйти" }).click();
-  expect(asked).toEqual(["Вставленные вопросы не сохранены. Уйти со страницы?"]);
-  await expect(field).toHaveValue(good);
-  agree = true;
+  await expect.poll(() => page.evaluate(() => window.sessionStorage.getItem("mugalim_own_questions"))).toContain("Астана");
   await page.getByRole("button", { name: "Выйти" }).click();
   await expect(page).toHaveURL(/\/$/);
+  expect(asked).toEqual([]);
   expect(await page.evaluate(() => window.sessionStorage.getItem("mugalim_own_questions"))).toBeNull();
 });
 

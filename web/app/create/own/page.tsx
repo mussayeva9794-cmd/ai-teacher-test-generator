@@ -28,8 +28,7 @@ export default function CreateOwnPage() {
   const unsaved = Boolean(text.trim());
   const [owner, setOwner] = useState("");
   const kept = useRef(false); // whether the draft below holds what is on the page
-  const canSignOut = () => !unsaved || window.confirm(o.confirmLeave);
-  const canLeave = () => kept.current || canSignOut();
+  const canLeave = () => kept.current || !unsaved || window.confirm(o.confirmLeave);
   // Back and a reload bring the draft back; it is read after the first render, which must match the server's.
   useEffect(() => {
     void browserClient().auth.getSession().then(({ data }) => {
@@ -43,6 +42,14 @@ export default function CreateOwnPage() {
   useEffect(() => {
     if (owner && !busy) kept.current = saveOwnDraft(owner, { title, language: chosenLanguage, gradeLevel, text });
   }, [owner, busy, title, chosenLanguage, gradeLevel, text]);
+  // The draft goes when its teacher signs out; without it, leaving asks first again.
+  useEffect(() => {
+    if (!owner) return;
+    const { data } = browserClient().auth.onAuthStateChange(event => {
+      if (event === "SIGNED_OUT") { clearOwnDraft(); kept.current = false; setOwner(""); }
+    });
+    return () => data.subscription.unsubscribe();
+  }, [owner]);
   // Closing the tab does lose the draft.
   useEffect(() => {
     if (!unsaved) return;
@@ -61,7 +68,7 @@ export default function CreateOwnPage() {
       setError(message === "Could not save the work." ? o.createFailed : serverMessage(t, message, o.createFailed)); setBusy(false);
     }
   }
-  return <div className="wrap"><TeacherHeader current="create" canLeave={canLeave} canSignOut={canSignOut} />
+  return <div className="wrap"><TeacherHeader current="create" canLeave={canLeave} />
     <section className="page-head"><div className="eyebrow">{o.eyebrow}</div><h1>{o.title}</h1><p className="muted">{o.lead}</p><p className="small"><Link href="/create" onClick={event => { if (!canLeave()) event.preventDefault(); }}>{w.backToAi}</Link></p></section>
     <form onSubmit={create} className="grid cols-2 page-enter" style={{ alignItems: "start" }}><div className="panel stack">
       <label className="field">{w.workTitle}<input required maxLength={180} placeholder={o.titlePlaceholder} value={title} onChange={e => setTitle(e.target.value)} /></label>

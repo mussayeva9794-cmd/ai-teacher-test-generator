@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { clearOwnDraft } from "@/lib/own-draft";
 import { browserClient } from "@/lib/supabase";
 import { Brand } from "./brand";
 import { useT } from "./i18n-provider";
@@ -22,11 +21,9 @@ const ITEMS: [Section, string][] = [
  * One teacher menu for every teacher page. `canLeave` lets a page with
  * unsaved edits ask before navigating away.
  */
-export function TeacherHeader({ current, canLeave, canSignOut = canLeave, limited = false }: {
+export function TeacherHeader({ current, canLeave, limited = false }: {
   current?: Section;
   canLeave?: () => boolean;
-  /** Asked instead of `canLeave` when signing out loses more than leaving. */
-  canSignOut?: () => boolean;
   /** Signed-in non-teachers see only the sign-out button. */
   limited?: boolean;
 }) {
@@ -34,9 +31,8 @@ export function TeacherHeader({ current, canLeave, canSignOut = canLeave, limite
   const t = useT();
   const guard = (event: React.MouseEvent) => { if (canLeave && !canLeave()) event.preventDefault(); };
   async function signOut() {
-    if (canSignOut && !canSignOut()) return;
+    if (canLeave && !canLeave()) return;
     await browserClient().auth.signOut();
-    clearOwnDraft();
     router.replace("/");
   }
   return <header className="topbar teacher-topbar">
