@@ -90,6 +90,8 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .student-preview .page-head { padding-top: 28px; }
 .review-actions { flex-wrap: wrap; margin-top: 14px; }
 .review-actions p { margin: 0; }
+.review-actions p:first-child { flex: 1 1 300px; }
+.board-note { margin: 12px 0 0; }
 .board { flex-direction: column; padding: 0; background: var(--paper); font-size: clamp(1.15rem, 2.1vw, 2.4rem); line-height: 1.4; outline: none; scroll-padding: 120px 0 140px; }
 .board-bar { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px clamp(16px, 4vw, 64px); background: var(--surface); border-bottom: 1px solid var(--line); font-size: clamp(1rem, 1.3vw, 1.5rem); }
 .board:fullscreen .board-full { display: none; }
@@ -102,6 +104,9 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .board-list .board-right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }
 .board-mark { display: block; color: var(--good); font-size: .75em; }
 .board-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; }
+/* The buttons take one row here: an answer that fits above them leaves the wording in place. */
+@media (min-width: 561px) { .board-whole { scroll-padding-bottom: 80px; } .board-whole .board-answer p { margin: 0; } }
+.board-done { display: flex; flex-wrap: wrap; gap: 12px; }
 .board-answer { margin-top: 1em; padding-top: .8em; border-top: 2px solid var(--line); }
 @media (max-width: 560px) { .board-nav { display: grid; grid-template-columns: 1fr 1fr; } .board-nav .primary { grid-row: 1; grid-column: 1 / -1; } .board-columns { gap: .4em; } .board-columns .board-list { padding-left: 1.3em; } .board-columns li { padding-inline: .35em; } }
 .head-meta { flex-wrap: wrap; }

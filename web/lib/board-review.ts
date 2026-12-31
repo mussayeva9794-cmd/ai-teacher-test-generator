@@ -1,11 +1,22 @@
 import type { AnalyticsAttempt, HeatCell, HeatRow, VariantAnalytics } from "./analytics";
 import { instantiateProblem, seededRandom } from "./problem";
-import { questionProblem } from "./question-validation";
+import { isWrittenType, questionProblem } from "./question-validation";
 import { questionScore } from "./scoring";
 import type { Question } from "./types";
 
+export type BoardQuestion = { number: number; question: Question };
 // percent: null when some answers have no score of their own or were given to another version of the question (changed).
-export type BoardItem = { number: number; graded: number; percent: number | null; changed: boolean; question: Question; example: boolean };
+export type BoardItem = BoardQuestion & { graded: number; percent: number | null; changed: boolean; example: boolean };
+
+/** Every question of a variant for the board, in the order of the test, and the numbers of those left out: written works and unfinished ones. */
+export function boardQuestions(questions: Question[]): { items: BoardQuestion[]; skipped: number[] } {
+  const all = questions.map((question, index) => ({ number: index + 1, question }));
+  const fits = ({ question }: BoardQuestion) => !isWrittenType(question.type) && !questionProblem(question);
+  return {
+    items: all.filter(fits).map(({ number, question }) => ({ number, question: instantiateProblem(question, `board:${question.id}`) })),
+    skipped: all.filter((item) => !fits(item)).map(({ number }) => number),
+  };
+}
 
 // Everything students see or are graded by. JSON keeps this order at every level, whatever order the database returns.
 const VERSION_FIELDS = ["type", "question", "options", "pairs", "left", "right", "items", "correct_answer", "correct_answers", "formula", "variables",

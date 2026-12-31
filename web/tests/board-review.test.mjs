@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { analyzeVariant } from "../lib/analytics.ts";
 import { grade, personalizedVariant } from "../lib/assessment.ts";
-import { boardItems, questionVersions } from "../lib/board-review.ts";
+import { boardItems, boardQuestions, questionVersions } from "../lib/board-review.ts";
 
 const base = { explanation: "", skill_tag: "", correct_answer: "" };
 const choice = { ...base, id: "c", type: "multiple_choice", question: "2 + 2?", options: ["3", "4"], correct_answer: "4" };
@@ -72,4 +72,23 @@ test("short answers without a score of their own leave no percentage until all a
 
 test("a question with a mistake never shows 100%", () => {
   assert.deepEqual(shown([choice], Array.from({ length: 300 }, (_, i) => ({ c: i ? "4" : "3" }))), [["c", 99]]);
+});
+
+test("the whole test goes on the board in its own order, without written and unfinished questions", () => {
+  const source = [open, essay, choice, { ...choice, id: "blank", question: " " }, { ...many, id: "nokey", correct_answers: [] }, dictation, problem];
+  const before = structuredClone(source);
+  const { items, skipped } = boardQuestions(source);
+  assert.deepEqual(items.map(item => [item.number, item.question.id]), [[1, "o"], [3, "c"], [7, "p"]]);
+  assert.deepEqual(skipped, [2, 4, 5, 6]);
+  // Nothing about results, and the numbers of a problem agree with its answer.
+  assert.deepEqual(Object.keys(items[0]), ["number", "question"]);
+  const [v, t] = items[2].question.question.match(/\d+/g).map(Number);
+  assert.equal(items[2].question.correct_answer, String(v * t));
+  assert.deepEqual(source, before, "the edited test is left alone");
+  assert.deepEqual(boardQuestions(source), { items, skipped }, "the numbers stay the same from one drawing to the next");
+});
+
+test("a test of written or unfinished questions alone, or an empty one, has nothing for the board", () => {
+  assert.deepEqual(boardQuestions([essay, dictation, { ...open, correct_answer: "" }]), { items: [], skipped: [1, 2, 3] });
+  assert.deepEqual(boardQuestions([]), { items: [], skipped: [] });
 });
