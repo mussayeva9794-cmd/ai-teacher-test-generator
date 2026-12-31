@@ -23,7 +23,10 @@ function Sheet({ sheet, className, truncated }: { sheet: ParentSheet; className:
       <thead>
         <tr><th className="paper-title" colSpan={4}>
           {name ? <b>{name}</b> : <span className="sheet-line">{p.name}:<i /></span>}
-          <small>{[className, p.printed(date(new Date())), sheet.numbered && p.number(sheet.number)].filter(Boolean).join(" · ")}</small>
+          <small className="sheet-line">
+            <span>{[className, p.printed(date(new Date())), sheet.numbered && p.number(sheet.number)].filter(Boolean).join(" · ")}</span>
+            <span className="sheet-teacher">{p.teacher}:</span><i />
+          </small>
         </th></tr>
         <tr><th scope="col">{p.date}</th><th scope="col">{p.test}</th><th scope="col">{p.score}</th><th scope="col">{p.classAverage}</th></tr>
       </thead>
