@@ -425,6 +425,14 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
 .class-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
 
+/* Marks for the electronic journal: the mark stays close to the name on a wide screen */
+.mark-list p { margin: 0; overflow-wrap: anywhere; }
+.mark-list ol { max-width: 560px; margin: 0; padding: 0; list-style: none; }
+.mark-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.mark-list li:last-child { border-bottom: 0; }
+.mark-list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.mark-list li > :last-child { flex: none; max-width: 50%; text-align: right; }
+
 /* Result slips: on paper only the slips are left, black on white, with a thin line to cut along. */
 .slips { display: block; padding: 0 0 48px; background: var(--paper); overflow-wrap: anywhere; outline: none; }
 .slips-body { width: min(820px, 100% - 32px); margin: 20px auto; }
