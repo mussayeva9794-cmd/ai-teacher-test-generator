@@ -67,7 +67,7 @@ export function AnswerReview({ items, questions, kazakh }: { items: ReviewItem[]
         <p className="review-question"><MathText text={item.question} /></p>
         {item.dictation && <p><b>{t.written.grade(item.dictation.grade)}</b> · {t.written.errorsSummary(item.dictation.spelling, item.dictation.punctuation)}</p>}
         {item.dictation && !item.given && !practising && <i className="muted">{st.reviewNoAnswer}</i>}
-        {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given ? item.dictation ? item.given : <MathText text={item.given} /> : <i className="muted">{st.reviewNoAnswer}</i>}</p>}
+        {(practising || !item.dictation) && <p className={item.dictation && "dict-text"}><span className="muted">{st.reviewYour}: </span>{item.given ? item.typed || item.dictation ? item.given : <MathText text={item.given} /> : <i className="muted">{st.reviewNoAnswer}</i>}</p>}
         {!practising ? solution : hasSolution(item) && <Retry key={round.n} correct={item.correct} question={retries.get(item.id) ?? null} unitHint={asksForUnit(retries.get(item.id), questions.get(item.id), item.correct)}
           number={i + 1} kazakh={keys} describedBy={numberId} mark={marks[item.id]} onMark={event => setMarks(all => ({ ...all, [item.id]: nextMark(all[item.id], event) }))}>{solution}</Retry>}
       </article>;

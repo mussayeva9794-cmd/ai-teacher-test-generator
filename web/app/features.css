@@ -387,6 +387,7 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .katex { font-size: 1.08em; }
 /* A formula wider than a phone scrolls in its own place, not the whole page. */
 :is(.option > span, .match-left, .match-list li > span, .order-list li > span, .question-title, .review-item p):has(.katex) { flex: 1; contain: inline-size; overflow: auto hidden; }
+.print-sheet .print-wide { grid-template-columns: minmax(0, 1fr); }
 @media screen { :is(.print-question, .print-options li, .print-order li, .print-match li):has(.katex) { contain: inline-size; overflow: auto hidden; } }
 @media (max-width: 560px) { .variable-edit { grid-template-columns: repeat(2, minmax(0, 1fr)); } .variable-edit > .btn { grid-column: 1 / -1; } }
 @media (prefers-color-scheme: dark) { .student-shell .math-field { background: #1b1517; border-color: #4a3b3e; } }

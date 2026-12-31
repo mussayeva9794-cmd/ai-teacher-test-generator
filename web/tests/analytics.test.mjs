@@ -57,6 +57,7 @@ test("question numbers follow the test, not the order of the newest student", ()
 
 test("the student review shows answers, the key and pending checks", () => {
   const review = answerReview({ title: "T", instructions: "", questions }, { q1: "3", q2: "astana city" }, attempts[2].result);
+  assert.deepEqual(review.map(item => item.typed), [undefined, true]);
   assert.deepEqual(review.map(item => [item.given, item.correct, item.score]), [["3", "4", 0], ["astana city", "Astana", null]]);
   assert.equal(review[0].explanation, "Add");
   assert.deepEqual(answerReview({ title: "T", instructions: "", questions }, {}, null).map(item => item.given), ["", ""]);

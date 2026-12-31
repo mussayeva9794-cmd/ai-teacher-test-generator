@@ -34,6 +34,7 @@ test("a student sees formulas in the choices, and the original text is saved and
   const review = [
     { id: "q1", question: questions[0].question, given: "$\\frac{1}{2}$", correct: "$3x^2$", score: 0, explanation: "Правило $x^n$.", checked: false },
     { id: "q3", question: questions[2].question, given: "$2^3$ → $2^1$ → $2^2$", correct: "$2^1$ → $2^2$ → $2^3$", score: 0, explanation: "", checked: false },
+    { id: "typed", question: "Запишите", given: "$x^2$", correct: "$y^2$", score: 0, explanation: "", checked: false, typed: true },
   ];
   await page.route(url => url.pathname.startsWith("/api/"), route => {
     const path = new URL(route.request().url()).pathname;
@@ -84,12 +85,15 @@ test("a student sees formulas in the choices, and the original text is saved and
   await page.getByRole("button", { name: "Проверить и завершить" }).click();
   await page.getByRole("button", { name: "Да, отправить" }).click();
   const items = page.locator(".review-item");
-  await expect(items).toHaveCount(2);
+  await expect(items).toHaveCount(3);
   expect(sent).toEqual([expected]);
 
   await expect(items.nth(0).locator(".katex")).toHaveCount(4);
   await expect(items.nth(1).locator(".katex")).toHaveCount(6);
-  expect(await page.locator(".answer-review").innerText()).not.toContain("$");
+  // Dollar signs the student typed are not a formula.
+  await expect(items.nth(2)).toContainText("Ваш ответ: $x^2$");
+  await expect(items.nth(2).locator(".katex")).toHaveCount(1);
+  for (const n of [0, 1]) expect(await items.nth(n).innerText()).not.toContain("$");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
 });
 
@@ -116,5 +120,8 @@ test("the printed test, its key and the answer sheet draw the formulas", async (
   await expect(page.locator(".answer-key em .katex")).toHaveCount(1);
   for (const text of await page.locator(".print-sheet").allInnerTexts()) expect(text.replace("от $5 до $10", "")).not.toContain("$");
   await page.emulateMedia({ media: "print" });
+  // A long formula takes the whole width instead of running into the next column.
+  const columns = (n: number) => sheet.locator(".print-options").nth(n).evaluate(list => getComputedStyle(list).gridTemplateColumns.split(" ").length);
+  expect([await columns(0), await columns(1)]).toEqual([1, 2]);
   await expect(sheet.locator(".print-options .katex").first()).toBeVisible();
 });
