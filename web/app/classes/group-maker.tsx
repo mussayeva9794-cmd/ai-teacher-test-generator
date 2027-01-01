@@ -2,7 +2,7 @@
 
 import { useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { fittingValue, groupsText, splitIntoGroups, splitLimit, syncOrder, type SplitBy } from "@/lib/groups";
+import { groupsText, reshuffled, shownValue, splitIntoGroups, splitOptions, syncOrder, type SplitBy } from "@/lib/groups";
 import { shuffled } from "@/lib/student-picker";
 import { useT } from "../i18n-provider";
 import { ScreenButtons, useModal, type Student } from "./student-picker";
@@ -46,21 +46,22 @@ function GroupScreen({ className, students, split, onChange, opener, onClose }: 
   const t = useT();
   const g = t.classes.groups;
   const dialog = useRef<HTMLDivElement>(null);
-  // Tied to the text it was about: once the groups change, the message goes.
-  const [copied, setCopied] = useState({ text: "", ok: true });
+  // Tied to the split it was about: any change makes a new one, and the message goes for good.
+  const [copied, setCopied] = useState<{ split: Split | null; ok: boolean }>({ split: null, ok: true });
   const { absent, by, values } = split;
   const order = syncOrder(split.order, students.map(student => student.id));
-  const present = order.filter(id => !absent.includes(id));
-  const away = order.length - present.length;
+  const present = order.filter(id => !absent.includes(id)).length;
+  const away = order.length - present;
   const label = (id: string) => students.find(student => student.id === id)?.label ?? "";
-  const groups = splitIntoGroups(present, by, values[by]).map(ids => ids.map(label));
+  const grouped = (ids: string[]) => splitIntoGroups(ids, absent, by, values[by]);
+  const groups = grouped(order).map(ids => ids.map(label));
   const text = groupsText(className, groups, g.group);
   useModal(dialog, opener);
 
   async function copy() {
-    setCopied({ text: "", ok: true });
-    try { await navigator.clipboard.writeText(text); setCopied({ text, ok: true }); }
-    catch { setCopied({ text, ok: false }); }
+    setCopied({ split: null, ok: true });
+    try { await navigator.clipboard.writeText(text); setCopied({ split, ok: true }); }
+    catch { setCopied({ split, ok: false }); }
   }
   function onKeyDown(event: KeyboardEvent) {
     if (event.key === "Escape" && !event.altKey && !event.ctrlKey && !event.metaKey) onClose();
@@ -77,8 +78,8 @@ function GroupScreen({ className, students, split, onChange, opener, onClose }: 
         <div className="tabs" role="group" aria-label={g.by}>
           {(["count", "size"] as const).map(way => <button type="button" key={way} className={by === way ? "active" : ""} aria-pressed={by === way} onClick={() => onChange({ ...split, by: way })}>{g[way]}</button>)}
         </div>
-        {groups.length > 0 && <div className="field"><select aria-label={g[by]} value={fittingValue(present.length, by, values[by])} onChange={event => onChange({ ...split, values: { ...values, [by]: Number(event.target.value) } })}>
-          {Array.from({ length: splitLimit(present.length, by) - 1 }, (_, i) => <option key={i} value={i + 2}>{i + 2}</option>)}
+        {groups.length > 0 && <div className="field"><select aria-label={g[by]} value={shownValue(present, by, values[by])} onChange={event => onChange({ ...split, values: { ...values, [by]: Number(event.target.value) } })}>
+          {splitOptions(present, by).map(value => <option key={value} value={value}>{value}</option>)}
         </select></div>}
       </div>
       <details>
@@ -91,13 +92,13 @@ function GroupScreen({ className, students, split, onChange, opener, onClose }: 
           <ul>{names.map((name, at) => <li key={at}>{name}</li>)}</ul>
         </section>) : <p>{g.tooFew}</p>}
       </div>
-      {copied.text === text && !copied.ok && <><div className="error small" role="alert">{t.shareMessage.copyFailed}</div><label className="field">{g.open}<textarea autoFocus onFocus={event => event.target.select()} readOnly rows={8} value={text} /></label></>}
+      {copied.split === split && !copied.ok && <><div className="error small" role="alert">{t.shareMessage.copyFailed}</div><label className="field">{g.list}<textarea autoFocus onFocus={event => event.target.select()} readOnly rows={8} value={text} /></label></>}
       {groups.length > 0 && <p className="muted groups-note">{g.note}</p>}
     </div>
     {groups.length > 0 && <div className="board-bar board-nav">
-      <button type="button" className="btn primary" onClick={() => onChange({ ...split, order: shuffled(order) })}>{g.again}</button>
+      <button type="button" className="btn primary" onClick={() => onChange({ ...split, order: reshuffled(order, grouped) })}>{g.again}</button>
       <button type="button" className="btn" onClick={() => void copy()}>{t.testPage.topicsCopy}</button>
-      {copied.text === text && copied.ok && <span role="status">{t.testPage.missingCopied}</span>}
+      {copied.split === split && copied.ok && <span role="status">{t.testPage.missingCopied}</span>}
     </div>}
   </div>, document.body);
 }

@@ -411,7 +411,8 @@ export const en: Dictionary = {
       group: (n: number) => `Group ${n}`,
       again: "Shuffle again",
       tooFew: "At least 4 students must be in class to split it into groups.",
-      note: "Refreshing the page clears the groups. To keep them, copy the list.",
+      note: "Groups are not saved: they disappear when you refresh or leave the page. To keep them, copy the list.",
+      list: "List of groups",
     },
     parentSheets: {
       title: "Sheets for parents",

@@ -68,12 +68,17 @@ test("absent students leave the groups, and come back to the same places", async
   await opener.click();
   await button(words.size).click();
   const before = await names();
+  const together = () => cards.evaluateAll(parts => parts.map(part => [...part.querySelectorAll("li")].map(item => item.textContent)));
+  const pairs = await together();
   await dialog.getByText(words.markAbsent).click();
   const away = (name: string) => dialog.getByRole("checkbox", { name });
   await away("Ким Виктор").check();
   await expect(dialog.getByText(`${words.markAbsent} (1)`)).toBeVisible();
   await expect(cards.getByText("Ким Виктор")).toHaveCount(0);
   expect(await sizes()).toEqual([2, 2, 2]);
+  // Whoever still has a partner stays with them: at most one student changes places.
+  const kept = (await together()).filter(pair => pairs.some(old => pair.every(name => old.includes(name))));
+  expect(kept.length).toBeGreaterThanOrEqual(2);
   await away("Ким Виктор").uncheck();
   expect(await names()).toEqual(before);
 
@@ -153,7 +158,35 @@ test("the list is copied as text, and shown for copying by hand when the browser
   await expect(dialog.getByRole("alert")).toBeVisible();
   await expect(dialog.getByRole("textbox")).toBeFocused();
   await expect(dialog.getByRole("textbox")).toHaveValue(/^7А\nГруппа 1: .+\nГруппа 2: .+\nГруппа 3: .+$/);
+  await expect(dialog.getByLabel("Список групп")).toBeFocused();
+
+  // Any change takes the field away for good, also when the groups become the same again.
+  await dialog.getByText("Отметить отсутствующих").click();
+  const first = dialog.getByRole("checkbox").first();
+  await first.check();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await first.uncheck();
   await expect(cards).toHaveCount(3);
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(first).toBeFocused();
+  for (const change of [() => button("Сколько в группе").click(), () => number.selectOption("3"), () => button("Перемешать ещё раз").click()]) {
+    await button("Скопировать список").click();
+    await expect(dialog.getByRole("textbox")).toBeVisible();
+    await change();
+    await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  }
+});
+
+test("shuffling four students always gives other pairs", async ({ page }) => {
+  const { opener, button, cards } = await openClasses(page, [row(seven.slice(0, 4))]);
+  await opener.click();
+  const partner = async () => (await cards.filter({ hasText: "Ким Виктор" }).getByRole("listitem").allInnerTexts()).find(name => name !== "Ким Виктор");
+  for (let i = 0; i < 12; i++) {
+    const before = await partner();
+    await button("Перемешать ещё раз").click();
+    expect(await partner()).not.toBe(before);
+  }
 });
 
 test("the button stands beside the picker on active classes, and a class of three gets an explanation", async ({ page }) => {
