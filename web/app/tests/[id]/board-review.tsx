@@ -42,11 +42,12 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
     const header = teams && dialog.current!.querySelector<HTMLElement>(".board-bar");
     if (header) dialog.current!.style.scrollPaddingTop = `${header.offsetHeight + parseFloat(getComputedStyle(header).top) + 12}px`;
     if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" }));
-    // How the class answered is there to be compared: when all the options fit between the bars, none of them stays behind one.
-    const list = shown && dialog.current!.querySelector(".board-list:has(.board-split)")?.getBoundingClientRect();
+    // How the class answered is there to be compared: when the options, better still with the question, fit between the bars, nothing of them stays behind one.
+    const list = shown && dialog.current!.querySelector(".board-counted")?.getBoundingClientRect();
     if (!list) return;
     const top = dialog.current!.querySelector(".board-bar")!.getBoundingClientRect().bottom + 6, bottom = dialog.current!.querySelector(".board-nav")!.getBoundingClientRect().top - 6;
-    if (list.height <= bottom - top) dialog.current!.scrollBy(0, Math.min(list.top - top, 0) || Math.max(list.bottom - bottom, 0));
+    const start = [dialog.current!.querySelector("h2")!.getBoundingClientRect().top, list.top].find(from => list.bottom - from <= bottom - top);
+    if (start !== undefined) dialog.current!.scrollBy(0, Math.min(start - top, 0) || Math.max(list.bottom - bottom, 0));
   }, [shown]);
   // After the effect above: a question whose answer is already open starts from its wording too.
   useEffect(() => {
@@ -122,10 +123,10 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
 /** What students choose from; once the answer is shown, also how many chose each option. Lists that hold the answer in their order come shuffled until then. */
 function Choices({ question: q, shown, p, split }: { question: BoardItem["question"]; shown: boolean; p: Dictionary["testPage"]; split?: AnswerSplit }) {
   const mark = p.correct;
-  if (q.options) return <><ol className="board-list" type="A">{q.options.map((option, i) => {
+  if (q.options) return <><ol className={shown && split ? "board-list board-counted" : "board-list"} type="A">{q.options.map((option, i) => {
     const right = shown && (q.type === "multiple_select" ? q.correct_answers || [] : [q.correct_answer]).some(answer => normalized(answer) === normalized(option));
     const text = <MathText text={option} />, badge = right && <b className="board-mark">{mark}</b>;
-    return <li key={option} className={right ? "board-right" : ""}>{!shown || !split ? <>{text}{badge}</> : <div className="board-option"><div>{text}</div>{badge}
+    return <li key={option} className={right ? "board-right" : ""}>{!shown || !split ? <>{text}{badge}</> : <div className={option.includes("$") ? "board-option board-formula" : "board-option"}><div>{text}</div>{badge}
       <div className="board-split"><span>{p.boardPicked(split.options[i].count, split.of, split.options[i].percent)}</span><div className="item-bar" aria-hidden="true"><span style={{ width: `${split.options[i].percent}%` }} /></div></div></div>}</li>;
   })}</ol>
     {shown && split && (split.unanswered > 0 || q.type === "multiple_select") && <p className="board-split-note">

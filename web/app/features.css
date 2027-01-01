@@ -148,17 +148,17 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 /* The numbers stand at the right of the option or of the mark under it, or take a low row of their own when the option is too long; the bar lies along
    the bottom edge. Smaller gaps and paddings make up for both: the list is hardly taller than before the answer, so the question stays on the screen. */
 @media (min-width: 900px) {
-  .board-list:has(.board-split) { gap: .18em; }
-  .board-list li:has(.board-split) { position: relative; padding-block: .02em .25em; }
+  .board-counted { gap: .18em; }
+  .board-counted li { position: relative; padding-block: .02em .3em; }
   .board-option { display: flex; flex-wrap: wrap; align-items: center; }
   .board-right .board-option { padding-bottom: .15em; }
   .board-right .board-option > :first-child { flex: 1 0 100%; }
   .board-option .board-mark { margin-top: -.2em; }
   /* Fractions reach down to the end of their line, where letters leave room for the bar. */
-  .board-option:has(.katex) { padding-block: .1em .3em; }
-  .board-option:has(.katex) .board-mark { margin-top: 0; }
+  .board-formula { padding-block: .1em .3em; }
+  .board-formula .board-mark { margin-top: 0; }
   .board-split { display: block; margin: -.08em 0 -.17em auto; padding-left: 1.2em; font-size: .8em; line-height: 1; white-space: nowrap; }
-  .board-split .item-bar { position: absolute; inset: auto 14.5em .12em .75em; height: .32em; }
+  .board-split .item-bar { position: absolute; inset: auto 15.2em .12em .75em; height: .32em; }
   .board-body .board-split-note { margin-top: .2em; }
   .board-split-note + .board-answer { margin-top: .2em; padding-top: .55em; }
 }

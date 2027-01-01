@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { withoutHas } from "./old-browser";
 
 // New question types, the after-submission review, class analytics and AI
 // score suggestions, against mocked APIs (placeholder e2e build).
@@ -245,7 +246,8 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) for (con
   await page.getByRole("button", { name: "Разобрать на доске" }).click();
   const board = page.getByRole("dialog");
   await board.getByRole("button", { name: "Показать ответ" }).click();
-  if (explanation) await expect(board.getByText(explanation)).toBeInViewport({ ratio: 1 });
+  // Sentences that wrap leave it less room: the question and the options come first.
+  if (explanation) await expect(board.getByText(explanation)).toBeInViewport(options === capitals[2] ? undefined : { ratio: 1 });
   // What the bars at the top and the bottom cover is in the viewport for the browser, but not for the class.
   const top = await board.locator(".board-bar").first().evaluate(bar => bar.getBoundingClientRect().bottom);
   const bottom = await board.locator(".board-nav").evaluate(bar => bar.getBoundingClientRect().top);
@@ -257,10 +259,31 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) for (con
     expect(to).toBeLessThanOrEqual(bottom);
     for (const [start, end] of [counts[i], bars[i]]) { expect(start).toBeGreaterThanOrEqual(from); expect(end).toBeLessThanOrEqual(to); }
   }
-  // Two lines in every card fill this screen: the explanation would push the question up by 36 pixels even without the numbers.
-  const cut = top - (await edges("h2"))[0][0];
-  expect(cut).toBeLessThanOrEqual(explanation && width === 1920 && options === capitals[2] ? 51 : 15);
+  expect((await edges("h2"))[0][0]).toBeGreaterThanOrEqual(top);
   expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("a browser that does not know :has() shows the answer and the counts too", async ({ page }) => {
+  await withoutHas(page);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openResults(page);
+  expect(await page.evaluate(() => { try { document.querySelector("body:has(main)"); return "known"; } catch (error) { return (error as Error).name; } })).toBe("SyntaxError");
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog");
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.locator(".board-split")).toHaveCount(3);
+  // Each bar is laid out against its own card and not against the whole board.
+  const inside = await board.locator("li").evaluateAll(all => all.map(card => {
+    const own = card.getBoundingClientRect(), bar = card.querySelector(".item-bar")!.getBoundingClientRect();
+    return getComputedStyle(card).position === "relative" && bar.top > own.top && bar.bottom < own.bottom && bar.left > own.left && bar.right < own.right;
+  }));
+  expect(inside).toEqual([true, true, true]);
+  await board.getByRole("button", { name: "Скрыть ответ" }).click();
+  await expect(board.locator(".board-split")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test("the bar under a formula does not cover it", async ({ page }) => {
