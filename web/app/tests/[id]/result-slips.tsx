@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { readDictationRecord, schoolGrade } from "@/lib/dictation";
 import { testLocale } from "@/lib/i18n/config";
@@ -43,6 +43,25 @@ function SlipsView({ test, written, load, opener, onClose }: Props & { opener: R
     load().then(rows => { if (current) setWorks(rows); }).catch(() => { if (current) setFailed(true); });
     return () => { current = false; };
   }, [retries]);
+
+  return <PrintDialog title={r.title} ready={Boolean(slips?.length)} dialog={dialog} opener={opener} onClose={onClose}>
+    {failed ? <div className="error row" role="alert"><span>{p.resultsFailed}</span><button type="button" className="btn" onClick={() => { dialog.current?.focus(); setRetries(retries + 1); }}>{p.refresh}</button></div>
+      : !slips ? <p role="status">{t.common.loading}</p>
+      : !slips.length ? <p>{p.noAttempts}</p>
+      : <div className="stack no-print">
+        <label className="option"><input type="checkbox" checked={withAnswers} onChange={event => setWithAnswers(event.target.checked)} />{r.withAnswers}</label>
+        {withAnswers && <p className="notice small">{r.answersNote}</p>}
+        {pending > 0 && <p className="notice small">{r.pending(pending)}</p>}
+      </div>}
+    {slips?.map(slip => <SlipCard key={slip.id} slip={slip} title={test.title} language={test.language} variant={Object.keys(test.variants).length > 1} written={written} withAnswers={withAnswers} />)}
+  </PrintDialog>;
+}
+
+type DialogProps = { title: string; ready: boolean; dialog: RefObject<HTMLDivElement | null>; opener: RefObject<HTMLButtonElement | null>; onClose: () => void; children: ReactNode };
+
+/** A screen over the page with what will be printed; what is not for paper is marked `no-print`. */
+export function PrintDialog({ title, ready, dialog, opener, onClose, children }: DialogProps) {
+  const t = useT();
   useEffect(() => {
     // As in the student preview: the page behind stays out of reach of Tab and screen readers.
     const behind = [...document.body.children].filter(element => element !== dialog.current && !element.hasAttribute("inert"));
@@ -52,27 +71,17 @@ function SlipsView({ test, written, load, opener, onClose }: Props & { opener: R
       behind.forEach(element => element.removeAttribute("inert"));
       opener.current?.focus();
     };
-  }, [opener]);
+  }, [dialog, opener]);
 
-  return createPortal(<div className="qr-overlay slips" role="dialog" aria-modal="true" aria-label={r.title} tabIndex={-1} ref={dialog} onKeyDown={event => { if (event.key === "Escape") onClose(); }}>
+  return createPortal(<div className="qr-overlay slips" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={dialog} onKeyDown={event => { if (event.key === "Escape") onClose(); }}>
     <div className="board-bar no-print">
-      <b>{r.title}</b>
+      <b>{title}</b>
       <span className="row" style={{ marginLeft: "auto" }}>
-        <button type="button" className="btn primary" disabled={!slips?.length} onClick={() => window.print()}>{t.print.print}</button>
-        <button type="button" className="btn" onClick={onClose}>{p.qrClose}</button>
+        <button type="button" className="btn primary" disabled={!ready} onClick={() => window.print()}>{t.print.print}</button>
+        <button type="button" className="btn" onClick={onClose}>{t.testPage.qrClose}</button>
       </span>
     </div>
-    <div className="slips-body">
-      {failed ? <div className="error row" role="alert"><span>{p.resultsFailed}</span><button type="button" className="btn" onClick={() => { dialog.current?.focus(); setRetries(retries + 1); }}>{p.refresh}</button></div>
-        : !slips ? <p role="status">{t.common.loading}</p>
-        : !slips.length ? <p>{p.noAttempts}</p>
-        : <div className="stack no-print">
-          <label className="option"><input type="checkbox" checked={withAnswers} onChange={event => setWithAnswers(event.target.checked)} />{r.withAnswers}</label>
-          {withAnswers && <p className="notice small">{r.answersNote}</p>}
-          {pending > 0 && <p className="notice small">{r.pending(pending)}</p>}
-        </div>}
-      {slips?.map(slip => <SlipCard key={slip.id} slip={slip} title={test.title} language={test.language} variant={Object.keys(test.variants).length > 1} written={written} withAnswers={withAnswers} />)}
-    </div>
+    <div className="slips-body">{children}</div>
   </div>, document.body);
 }
 
