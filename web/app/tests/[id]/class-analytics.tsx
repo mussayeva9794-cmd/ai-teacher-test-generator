@@ -18,6 +18,21 @@ const tone = (value: HeatCell) => value === "absent" ? "none" : value === null ?
 // A class average is coloured by how well the class did, not by any score above zero.
 const averageTone = (value: number | null) => value === null ? "pending" : value >= 0.9 ? "right" : value < 0.4 ? "wrong" : "partly";
 
+/** How many of the questions with mistakes, given hardest first, go into a new test. */
+export function MistakesPicker({ p, mistakes, count, onCount, pooled, busy, onCreate }: { p: Dictionary["testPage"]; mistakes: QuestionRef[]; count: number; onCount: (count: number) => void; pooled: boolean; busy: boolean; onCreate: (questions: QuestionRef[]) => void }) {
+  const counts = mistakeCounts(mistakes.length);
+  // Zero stands for all of them, also when there are no more than the number chosen.
+  const size = counts.includes(count) ? count : 0;
+  const chosen = mistakes.slice(0, size || MAX_QUESTIONS);
+  return <div>
+    <div className="row" style={{ alignItems: "end", flexWrap: "wrap", justifyContent: "start" }}>
+      {counts.length > 0 && <label className="field">{p.mistakesCount}<select value={size} onChange={event => onCount(Number(event.target.value))}>{counts.map(value => <option key={value} value={value}>{value}</option>)}<option value={0}>{p.mistakesAll(Math.min(mistakes.length, MAX_QUESTIONS), mistakes.length)}</option></select></label>}
+      <button type="button" className="btn" disabled={busy} onClick={() => onCreate(chosen)}>{p.mistakesCreate}</button>
+    </div>
+    <p className="muted small" style={{ margin: "8px 0 0" }}>{p.mistakesLead(pooled)}{!counts.length && ` ${p.mistakesTotal(chosen.length)}`}</p>
+  </div>;
+}
+
 /** Heat map and question breakdown for one variant of a test; above them, for all variants together, topics to repeat and a new test from the mistakes. */
 export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t: Dictionary; test: Pick<TestRow, "title" | "variants">; attempts: AnalyticsAttempt[]; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
   const p = t.testPage;
@@ -29,22 +44,12 @@ export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t:
   const board = useMemo(() => data ? boardItems(data, test.variants[variant]?.questions || [], attempts) : [], [data, variant, attempts, test]);
   const mistakes = useMemo(() => mistakeQuestions(test.variants, attempts), [test.variants, attempts]);
   const [count, setCount] = useState(10);
-  const counts = mistakeCounts(mistakes.length);
-  // Zero stands for all of them, also when there are no more than the number chosen.
-  const size = counts.includes(count) ? count : 0;
-  const chosen = mistakes.slice(0, size || MAX_QUESTIONS);
   if (!data || !data.attempts) return <p className="muted">{p.analyticsNone}</p>;
   const hardestFirst = [...data.questions].sort((a, b) => (a.average ?? 2) - (b.average ?? 2));
   const cellText = (value: HeatCell) => value === "absent" ? p.heatAbsent : value === null ? p.heatPending : `${pct(value)}%`;
   return <div className="stack analytics">
     <TopicGroups t={t} test={test} attempts={attempts} />
-    {chosen.length > 0 && <div>
-      <div className="row" style={{ alignItems: "end", flexWrap: "wrap", justifyContent: "start" }}>
-        {counts.length > 0 && <label className="field">{p.mistakesCount}<select value={size} onChange={event => setCount(Number(event.target.value))}>{counts.map(value => <option key={value} value={value}>{value}</option>)}<option value={0}>{p.mistakesAll(Math.min(mistakes.length, MAX_QUESTIONS), mistakes.length)}</option></select></label>}
-        <button type="button" className="btn" disabled={busy} onClick={() => onMistakesTest(chosen)}>{p.mistakesCreate}</button>
-      </div>
-      <p className="muted small" style={{ margin: "8px 0 0" }}>{p.mistakesLead(Object.keys(test.variants).length > 1)}{!counts.length && ` ${p.mistakesTotal(chosen.length)}`}</p>
-    </div>}
+    {mistakes.length > 0 && <MistakesPicker p={p} mistakes={mistakes} count={count} onCount={setCount} pooled={Object.keys(test.variants).length > 1} busy={busy} onCreate={onMistakesTest} />}
     {variants.length > 1 && <div className="tabs">{variants.map(name => <button key={name} className={name === variant ? "active" : ""} onClick={() => setVariant(name)}>{variantLabel(name, t)}</button>)}</div>}
     <p className="muted small" style={{ margin: 0 }}>{p.analyticsLead}</p>
     {board.length > 0 && <button type="button" className="btn primary" style={{ justifySelf: "start" }} ref={boardButton} onClick={() => setOnBoard(board)}>{p.boardOpen}</button>}

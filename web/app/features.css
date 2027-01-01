@@ -501,6 +501,20 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .mark-list li > :first-child { min-width: 0; overflow-wrap: anywhere; }
 .mark-list li > :last-child { flex: none; max-width: 50%; text-align: right; }
 
+/* A work written on paper: how many students got each question wrong */
+.paper-review h3 { margin: 0 0 4px; } .paper-review .item-stat p { margin: 4px 0 0; }
+.progress-paper.paper-review > div { margin-top: 4mm; } .progress-paper.paper-review ol { columns: 1; } .progress-paper.paper-review .small { color: inherit; font-size: inherit; } .paper-review .item-bar { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.paper-review > .field { max-width: 320px; } .paper-review .grid > * { min-width: 0; }
+.paper-text { margin: 4px 0; overflow-wrap: anywhere; }
+.paper-text:has(.katex) { contain: inline-size; overflow: auto hidden; padding-block: .15em; }
+.paper-short:not(:has(.katex)) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.paper-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; } .paper-row > :first-child { grid-column: 1 / -1; min-width: 0; }
+.paper-count { display: grid; grid-template-columns: 48px 56px 48px; gap: 6px; }
+.paper-count > * { min-width: 0; height: 48px; padding: 0; } .paper-count .btn { display: grid; place-items: center; }
+.paper-count [aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
+.paper-count svg { width: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.paper-count input { border: 1px solid #dcd1c8; border-radius: 11px; background: white; color: var(--ink); font-weight: 700; text-align: center; }
+
 /* Result slips: on paper only the slips are left, black on white, with a thin line to cut along. */
 .slips { display: block; padding: 0 0 48px; background: var(--paper); overflow-wrap: anywhere; outline: none; }
 .slips-body { width: min(820px, 100% - 32px); margin: 20px auto; }
