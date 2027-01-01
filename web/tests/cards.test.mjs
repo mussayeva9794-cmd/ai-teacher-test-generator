@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { CARD_ROWS, breakable, cardPages, fitCards, questionCards } from "../lib/cards.ts";
-import { correctLabel } from "../lib/print-sheet.ts";
+import { correctLabel, matchChoices } from "../lib/print-sheet.ts";
 import { withProblemNumbers } from "../lib/problem.ts";
 import { dictionaries } from "../lib/i18n/dictionaries/index.ts";
 
@@ -24,16 +24,21 @@ test("choice questions carry their options, and the back names the right ones wi
   assert.deepEqual(cards[3], { number: "4", question: "Столица Казахстана", lines: [], answer: ["Астана"] });
 });
 
-test("each matching pair is a card of its own, and ordering is shown mixed with the right order on the back", () => {
+test("each matching pair is a card of its own with all the choices, and ordering is shown mixed with the right order on the back", () => {
+  const matching = q("matching", "Установите соответствие.", { pairs: [{ left: "Италия", right: "Рим" }, { left: "Франция", right: "Париж" }, { left: "Япония", right: "Токио" }] });
   const { cards } = make(
-    q("matching", "Назовите столицу", { pairs: [{ left: "Франция", right: "Париж" }, { left: "Италия", right: "Рим" }] }),
+    matching,
     q("ordering", "Этапы", { items: ["яйцо", "личинка", "куколка"] }),
   );
-  assert.deepEqual(cards.slice(0, 2), [
-    { number: "1.1", note: "Назовите столицу", question: "Франция", lines: [], answer: ["Париж"] },
-    { number: "1.2", note: "Назовите столицу", question: "Италия", lines: [], answer: ["Рим"] },
+  // The same choices in the order of the printed test on every front; the back has the letter they have there.
+  const pair = { note: "Установите соответствие.", lines: ["А) Париж", "Б) Рим", "В) Токио"] };
+  assert.deepEqual(cards.slice(0, 3), [
+    { ...pair, number: "1.1", question: "Италия", answer: ["Б) Рим"] },
+    { ...pair, number: "1.2", question: "Франция", answer: ["А) Париж"] },
+    { ...pair, number: "1.3", question: "Япония", answer: ["В) Токио"] },
   ]);
-  const { lines, answer } = cards[2];
+  assert.deepEqual(matchChoices(matching).map((choice, i) => `${"АБВ"[i]}) ${choice}`), pair.lines);
+  const { lines, answer } = cards[3];
   assert.notDeepEqual(lines.map(line => line.slice(3)), ["яйцо", "личинка", "куколка"]);
   assert.deepEqual(answer.map(line => line.slice(6)), ["яйцо", "личинка", "куколка"]);
   for (const line of answer) assert.ok(lines.includes(line.slice(3)), "the letters agree with the front");

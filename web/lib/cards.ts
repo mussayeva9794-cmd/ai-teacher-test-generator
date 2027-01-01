@@ -1,7 +1,7 @@
 import { correctText } from "./answer-format";
 import type { Dictionary } from "./i18n/dictionaries";
 import { mathParts } from "./math-parts";
-import { choiceLabel, correctLabel, scrambledItems } from "./print-sheet";
+import { choiceLabel, correctLabel, matchChoices, scrambledItems } from "./print-sheet";
 import { instantiateProblem } from "./problem";
 import { isWrittenType, questionProblem } from "./question-validation";
 import type { Question } from "./types";
@@ -36,7 +36,11 @@ export function questionCards(questions: Question[], variant: string, s: Diction
       const q = instantiateProblem(question, `print:${variant}:${question.id}`);
       const card = { number: String(number), question: q.question, lines: lettered(q.options), answer: [correctLabel(q, s.print.letters)] };
       switch (q.type) {
-        case "matching": return q.pairs!.map(({ left, right }, i) => ({ number: `${number}.${i + 1}`, note: q.question, question: left, lines: [], answer: [right] }));
+        case "matching": {
+          // "Match the items" alone does not say what is asked about the left item, so every card shows all the choices.
+          const choices = matchChoices(q);
+          return q.pairs!.map(({ left, right }, i) => ({ number: `${number}.${i + 1}`, note: q.question, question: left, lines: lettered(choices), answer: [lettered(choices)[choices.indexOf(right)]] }));
+        }
         case "ordering": {
           const shown = scrambledItems(q);
           return [{ ...card, note: s.cards.order, lines: lettered(shown), answer: q.items!.map((item, i) => `${i + 1}. ${lettered(shown)[shown.indexOf(item)]}`) }];

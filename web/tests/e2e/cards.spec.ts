@@ -90,7 +90,9 @@ test("the teacher opens the cards from the print page; questions in front, answe
   await expect(page.getByRole("status")).toContainText("Не вошли диктанты и эссе: 1 (№ 8).");
   await expect(sheets(page).nth(0).getByRole("article").nth(1)).toContainText("Выберите все правильные ответы.");
   await expect(sheets(page).nth(1).getByRole("article").nth(0)).toContainText("А) Иртыш; Б) Сырдарья; Г) Или");
-  await expect(sheets(page).nth(1).getByRole("article").nth(5)).toContainText("Мухтар Ауэзов");
+  await expect(sheets(page).nth(1).getByRole("article").nth(5)).toContainText("Б) Мухтар Ауэзов");
+  // The front of a pair shows all the choices and marks none.
+  await expect(sheets(page).nth(0).getByRole("article").nth(4).getByRole("listitem")).toHaveText(["А) Лев Толстой", "Б) Мухтар Ауэзов", "В) Народный эпос"]);
   // No answer is on a page of questions.
   await expect(sheets(page).nth(0).locator(".card-back")).toHaveCount(0);
   expect(await spills(page)).toEqual([]);
