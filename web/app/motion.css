@@ -138,6 +138,8 @@
 .page-enter { animation: rise 520ms var(--ease-out) both; }
 .empty-state { display: grid; grid-template-columns: 160px minmax(0, 1fr); align-items: center; gap: 24px; }
 @media (max-width: 560px) { .empty-state { grid-template-columns: 1fr; } .empty-state .illus { max-width: 160px; } }
+/* Busy, but still focused: the look of .btn:disabled. */
+.empty-state .btn[aria-disabled="true"] { opacity: .55; cursor: not-allowed; transform: none; }
 
 /* While AI writes the test (up to a minute): a draft that fills itself in. */
 @keyframes write-line {

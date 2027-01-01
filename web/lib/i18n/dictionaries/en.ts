@@ -165,7 +165,7 @@ export const en: Dictionary = {
     createFirst: "Create your first test",
     sample: "Try a ready-made sample",
     sampleCreating: "Creating the sample…",
-    sampleText: "The sample is a small test that appears in your library right away. You can edit or archive it like any other.",
+    sampleText: "The sample is a small test of six questions. It appears in your library right away as a draft, and you can edit it.",
     sampleFailed: "Could not create the sample. Please try again.",
     emptyTabs: {
       draft: { title: "No drafts", text: "New tests stay here until you publish them." },

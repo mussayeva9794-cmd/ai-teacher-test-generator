@@ -48,7 +48,11 @@ for (const locale of ["ru", "kk", "en"] as const) for (const [device, width] of 
     expect(await overflow(page)).toBeLessThanOrEqual(0);
 
     await sampleButton(page, locale).dblclick({ force: true });
-    await expect(page.getByRole("button", { name: d.sampleCreating })).toBeDisabled();
+    const creating = page.getByRole("button", { name: d.sampleCreating });
+    await expect(creating).toHaveAttribute("aria-disabled", "true");
+    await expect(creating).toBeFocused();
+    await expect(page.getByRole("status").filter({ hasText: d.sampleCreating })).toHaveCount(1);
+    await page.keyboard.press("Enter");
     await expect(page).toHaveURL(new RegExp(`/tests/${ID}\\?sample=1$`));
     expect(imports).toHaveLength(1);
     const { title, language } = JSON.parse(imports[0]).test;
@@ -65,21 +69,52 @@ for (const locale of ["ru", "kk", "en"] as const) for (const [device, width] of 
   });
 }
 
-test("after an error the teacher tries again, from the keyboard too", async ({ page }) => {
+test("after an error the teacher tries again from the keyboard: the focus stays on the button", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   const { imports } = await signIn(page, { replies: [503, "offline", 200] });
   await page.goto("/dashboard");
   const alert = page.locator(".error[role=alert]");
-  await sampleButton(page).click();
-  await expect(alert).toHaveText("Не удалось создать пример. Попробуйте ещё раз.");
-  await sampleButton(page).click();
-  await expect(alert).toHaveText("Нет связи с сервером. Проверьте интернет и повторите попытку.");
-  await expect(sampleButton(page)).toBeEnabled();
   await sampleButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(alert).toHaveText("Не удалось создать пример. Попробуйте ещё раз.");
+  await expect(sampleButton(page)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(alert).toHaveText("Нет связи с сервером. Проверьте интернет и повторите попытку.");
+  await expect(sampleButton(page)).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(alert).toHaveCount(0);
   await expect(page).toHaveURL(new RegExp(`/tests/${ID}`));
   expect(imports).toHaveLength(3);
+});
+
+test("a teacher who has gone to another page meanwhile stays there", async ({ page }) => {
+  const { imports } = await signIn(page);
+  let answer = () => {};
+  const held = new Promise<void>(done => { answer = done; });
+  await page.route("**/api/tests/import", async route => { await held; await route.fallback(); });
+  await page.goto("/dashboard");
+  await sampleButton(page).click();
+  await page.getByRole("link", { name: "Создать первый тест" }).click();
+  await expect(page).toHaveURL(/\/create$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(dictionaries.ru.create.title);
+  const answered = page.waitForResponse("**/api/tests/import");
+  answer();
+  await (await answered).finished();
+  await page.waitForTimeout(1000);
+  await expect(page).toHaveURL(/\/create$/);
+  expect(imports).toHaveLength(1);
+});
+
+test("once the sample is published, the hint no longer asks to publish it", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/dashboard");
+  await sampleButton(page).click();
+  const hint = page.getByText(dictionaries.ru.testPage.sampleHint);
+  await expect(hint).toBeVisible();
+  await page.getByRole("button", { name: "Опубликовать", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Опубликовать", exact: true })).toHaveCount(0);
+  await expect(page.locator(".question-editor")).toHaveCount(6);
+  await expect(hint).toHaveCount(0);
 });
 
 test("a library with tests never offers the sample: not in an empty tab, not after an empty search", async ({ page }) => {
