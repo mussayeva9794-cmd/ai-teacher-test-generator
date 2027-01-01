@@ -657,6 +657,9 @@ export const ru = {
   student: {
     defaultName: "Ученик",
     switchAccount: "Выйти / сменить аккаунт",
+    textSize: "Размер текста",
+    textSizeSign: "Аа",
+    textSizes: { normal: "Обычный", large: "Крупный", xlarge: "Очень крупный" },
     statusLoading: "Загрузка...",
     statusSaved: "Сохранено",
     statusSavedNow: "Сохранено только что",
