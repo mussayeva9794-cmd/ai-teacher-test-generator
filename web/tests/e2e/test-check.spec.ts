@@ -61,7 +61,7 @@ for (const width of [360, 1280]) {
     await expect(remarks.nth(2)).toContainText("под номером 1: 6 из 6 вопросов");
     await expect(remarks.nth(3)).toContainText("Нет объяснения: 1 из 6 вопросов.");
     await expect(remarks.nth(4)).toContainText("Не указана тема: 1 из 6 вопросов.");
-    await expect(panel).toContainText("Не проверен вопрос № 3:");
+    await expect(panel).toContainText("Вопрос № 3 проверен только на буквы из другого алфавита:");
     await expect(panel).toContainText("Факты программа не проверяет");
     await noSideScroll(page);
     for (const jump of await remarks.getByRole("button").all()) {
@@ -96,7 +96,7 @@ test("the remarks follow the edits and the open variant, and nothing stops the s
   await expect(panel.locator("li").first().getByRole("button")).toHaveText(["2", "5"]);
   await card(page, 1).getByRole("button", { name: "Удалить", exact: true }).click();
   await expect(panel.locator("li").first().getByRole("button")).toHaveText(["1", "4"]);
-  await expect(panel).toContainText("Не проверен вопрос № 2:");
+  await expect(panel).toContainText("Вопрос № 2 проверен только на буквы из другого алфавита:");
   await panel.getByRole("button", { name: "Перейти к вопросу 4" }).first().click();
   await expect(card(page, 4)).toBeFocused();
   await expect(card(page, 4).getByLabel("Формулировка")).toHaveValue("Какой город является столицей Казахстана?");
@@ -105,7 +105,7 @@ test("the remarks follow the edits and the open variant, and nothing stops the s
   expect(saves[0].variants["Variant A"].questions.find(({ id }) => id === "q6")?.skill_tag).toBe("физика");
 
   await page.getByRole("button", { name: "Вариант B", exact: true }).click();
-  await expect(panel.getByRole("status")).toHaveText("Вариант B: повторов, подсказок в вариантах ответа и пропущенных объяснений и тем не найдено.");
+  await expect(panel.getByRole("status")).toHaveText("Вариант B: повторов, подсказок в вариантах ответа, пропущенных объяснений и тем, букв из другого алфавита не найдено.");
   await expect(panel).toContainText("верны ли вопросы и ответы, решаете вы");
   await expect(panel.locator("li")).toHaveCount(0);
 });
@@ -151,8 +151,108 @@ test("written works and a single question have nothing to check", async ({ page 
   await expect(button).toBeVisible();
 });
 
+// The check is offered here only because of the letters, and it must not vanish from under the teacher.
+const typedAnswer: Question = { id: "s1", type: "short_answer", question: "Столица Казахстана?", correct_answer: "\u0041стана", explanation: "Пояснение", skill_tag: "география" };
+for (const [name, list, corrected] of [
+  ["a lone dictation", [{ ...dictation, correct_answer: "М\u0061ма мыла раму." }], "Мама мыла раму."],
+  ["a dictation with a typed answer", [{ ...typedAnswer, correct_answer: "к\u0069тап" }, dictation], "к\u0456тап"],
+  ["a single typed answer", [typedAnswer], "\u0410стана"],
+] as [string, Question[], string][]) {
+  test(`wrong letters are found and corrected in ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    const { saves, panel, button } = await open(page, [list]);
+    await button.click();
+    await expect(panel.locator("li")).toHaveCount(1);
+    await panel.getByRole("button", { name: "Исправить буквы" }).click();
+    await expect(panel.locator("li")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(page.locator(".page-notice")).toContainText("Буквы исправлены в 1 слове. Сохраните тест");
+    await expect(panel.getByRole("status")).toContainText("букв из другого алфавита не найдено.");
+    await noSideScroll(page);
+    if (shots) await page.screenshot({ path: `${shots}/letters-alone-fixed-${list[0].id}-${list.length}.png` });
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect.poll(() => saves.length).toBe(1);
+    expect(saves[0].variants["Variant A"].questions[0].correct_answer).toBe(corrected);
+    await expect(button).toBeVisible();
+  });
+}
+
+test("the check opened on another variant does not vanish after the correction", async ({ page }) => {
+  const { panel, button } = await open(page, [fine, [{ ...dictation, correct_answer: "М\u0061ма мыла раму." }], [dictation]]);
+  await button.click();
+  await page.getByRole("button", { name: "Вариант B", exact: true }).click();
+  await panel.getByRole("button", { name: "Исправить буквы" }).click();
+  await expect(panel.locator("li")).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(panel.getByRole("status")).toHaveText("Вариант B: букв из другого алфавита не найдено.");
+  await expect(page.locator(".page-notice")).toContainText("Буквы исправлены в 1 слове.");
+  // A clean dictation still has nothing to check.
+  await page.getByRole("button", { name: "Вариант C", exact: true }).click();
+  await expect(button).toHaveCount(0);
+});
+
 // Set to a folder to look at the panel.
 const shots = process.env.CHECK_SHOTS;
+
+// A Latin "i" in Kazakh words and a Cyrillic "с" in an English one: on the screen they look right.
+const mixed: Question[] = [
+  choice("m1", "Қай к\u0069тап Абайдың шығармасы?", ["Қара сөздер", "Көшпенділер", "Қан мен тер"]),
+  { id: "m2", type: "short_answer", question: "Оқуға арналған басылым қалай аталады?", correct_answer: "к\u0069тап", explanation: "Пояснение", skill_tag: "әдебиет" },
+  { ...dictation, id: "m3", correct_answer: "Б\u0069л\u0069м – бұлақ." },
+  choice("m4", "Переведите слово «кошка»", ["\u0441at", "dog", "cow"]),
+  { id: "m5", type: "short_answer", question: "Чему равна Eкин в покое? $E_{к\u0069н}$", correct_answer: "0", explanation: "Пояснение", skill_tag: "физика" },
+];
+const mixedB: Question[] = [fine[0], { id: "n2", type: "matching", question: "Сәйкестендір", correct_answer: "", pairs: [{ left: "к\u0069тап", right: "book" }, { left: "мысық", right: "cat" }], explanation: "Пояснение", skill_tag: "сөздік" }];
+
+for (const [locale, width] of [["ru", 360], ["ru", 1280], ["kk", 360], ["en", 360]] as const) {
+  test(`letters from another alphabet are named and corrected in one press: ${locale} ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { saves, panel } = await open(page, [mixed, mixedB], locale);
+    const toggle = panel.getByRole("button").first(), remark = panel.locator("li").filter({ has: page.locator(".test-check-words") });
+    await toggle.click();
+    await expect(remark).toHaveCount(1);
+    await expect(remark.locator(".test-check-jump button")).toHaveText(["1", "2", "3", "4"]);
+    if (locale === "ru") {
+      await expect(remark).toContainText("В словах есть буквы из другого алфавита");
+      await expect(remark).toContainText("Вопрос № 2: такое слово стоит в ответе, который ученик печатает сам.");
+      await expect(remark).toContainText("Вопрос № 3: такое слово стоит в тексте диктанта.");
+      await expect(remark).toContainText("№ 1: «к\u0069тап»; № 2: «к\u0069тап»; № 3: «Б\u0069л\u0069м»; № 4: «\u0441at»");
+      await expect(page.locator(".save-state")).toHaveText("Все изменения сохранены");
+    }
+    await noSideScroll(page);
+    if (shots) await panel.screenshot({ path: `${shots}/letters-found-${locale}-${width}.png` });
+    if (shots) { await remark.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/letters-found-page-${locale}-${width}.png` }); }
+
+    const fix = remark.locator(".review-actions button");
+    expect((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await fix.focus();
+    await page.keyboard.press("Enter");
+    await expect(remark).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+    const notice = page.locator(".page-notice").getByRole("status");
+    await expect(notice).toBeInViewport();
+    await expect(notice).toContainText("5");
+    await expect(page.locator(".save-state")).toHaveClass(/dirty/);
+    expect(saves).toHaveLength(0);
+    await noSideScroll(page);
+    if (shots) await page.screenshot({ path: `${shots}/letters-fixed-${locale}-${width}.png` });
+    if (locale !== "ru") return;
+
+    await expect(notice).toHaveText("Буквы исправлены в 5 словах. Сохраните тест, чтобы изменения остались.");
+    await expect(card(page, 4).getByLabel("Правильный ответ")).toHaveValue("cat");
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect.poll(() => saves.length).toBe(1);
+    const sent = saves[0].variants, [q1, q2, q3, q4, q5] = sent["Variant A"].questions;
+    expect(q1.question).toBe("Қай к\u0456тап Абайдың шығармасы?");
+    expect(q2.correct_answer).toBe("к\u0456тап");
+    expect(q3.correct_answer).toBe("Б\u0456л\u0456м – бұлақ.");
+    expect(q4).toEqual({ ...mixed[3], options: ["cat", "dog", "cow"], correct_answer: "cat" });
+    expect(q5).toEqual(mixed[4]);
+    expect(sent["Variant B"].questions).toEqual([fine[0], { ...mixedB[1], pairs: [{ left: "к\u0456тап", right: "book" }, { left: "мысық", right: "cat" }] }]);
+    await expect(page.locator(".save-state")).not.toHaveClass(/dirty/);
+  });
+}
+
 for (const [locale, width] of [["ru", 360], ["ru", 1280], ["kk", 360], ["en", 1280]] as const) {
   test(`the panel fits the screen: ${locale} ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });

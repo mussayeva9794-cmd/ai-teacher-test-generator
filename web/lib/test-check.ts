@@ -1,3 +1,4 @@
+import { fixQuestion } from "./lookalike-letters";
 import { mathParts, mathPlain } from "./math-parts";
 import { isWrittenType, questionProblem } from "./question-validation";
 import type { Question } from "./types";
@@ -6,8 +7,10 @@ import type { Question } from "./types";
 // Silence is better than a false alarm: two questions are the same only when their right answers say so too.
 
 // conflict: the same question with different right answers. place: where the right option stands, from 0.
-export type Finding = { kind: "same" | "conflict" | "longest" | "position" | "explanation" | "topic"; numbers: number[]; total: number; place?: number };
-// skipped: the numbers of written works and unfinished questions.
+// letters: words with letters of the other alphabet; those in a typed answer cost the student points.
+export type Finding = { kind: "letters" | "same" | "conflict" | "longest" | "position" | "explanation" | "topic"; numbers: number[]; total: number; place?: number; letters?: Letters };
+export type Letters = { words: { number: number; word: string }[]; short: number[]; dictation: number[] };
+// skipped: the numbers of written works and unfinished questions, where only the letters are looked at.
 export type TestCheck = { findings: Finding[]; skipped: number[] };
 
 // The right option is clearly the longest when it is both this many times and this many characters longer than any other.
@@ -110,13 +113,21 @@ function rightIsLongest(options: string[], right: number): boolean {
   return lengths[right] >= next * LONGER_TIMES && lengths[right] - next >= LONGER_BY;
 }
 
-/** Whether there is anything to check: not in a written work or a single question. */
-export const canCheck = (questions: Question[]) => questions.filter(({ type }) => !isWrittenType(type)).length > 1;
+function wrongLetters(questions: Question[]): Finding[] {
+  const found = questions.map((question, i) => ({ ...fixQuestion(question), number: i + 1 })).filter(({ words }) => words.length);
+  const typed = (type: Question["type"]) => found.filter(item => item.typed && item.question.type === type).map(({ number }) => number);
+  return found.length ? [{ kind: "letters", numbers: found.map(({ number }) => number), total: questions.length, letters: {
+    words: found.flatMap(({ number, words }) => words.map(word => ({ number, word }))), short: typed("short_answer"), dictation: typed("dictation"),
+  } }] : [];
+}
+
+/** Whether there is anything to check: in a written work or a single question, only wrong letters. */
+export const canCheck = (questions: Question[]) => questions.filter(({ type }) => !isWrittenType(type)).length > 1 || wrongLetters(questions).length > 0;
 
 export function checkTest(questions: Question[]): TestCheck {
   const all = questions.map((question, index) => ({ question, number: index + 1 }));
   const ready = all.filter(({ question }) => !isWrittenType(question.type) && !questionProblem(question));
-  const findings = repeats(ready.map(({ question }) => question), ready.map(({ number }) => number));
+  const findings = [...wrongLetters(questions), ...repeats(ready.map(({ question }) => question), ready.map(({ number }) => number))];
 
   // With two options, "yes" and "no" among them, neither length nor place says much.
   const choices = ready.filter(({ question }) => question.type === "multiple_choice" && question.options!.length > 2).map(({ question, number }) => {
