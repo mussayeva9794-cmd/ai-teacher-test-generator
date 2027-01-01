@@ -1,16 +1,16 @@
 "use client";
 
-import { Fragment, useMemo, useRef, useState } from "react";
-import { analyzeVariant, type AnalyticsAttempt, type HeatCell } from "@/lib/analytics";
+import { Fragment, useMemo, useRef, useState, type ComponentProps } from "react";
+import { analyzeVariant, type HeatCell } from "@/lib/analytics";
 import { boardItems, type BoardItem } from "@/lib/board-review";
 import { variantLabel } from "@/lib/labels";
 import { mathPlain } from "@/lib/math-parts";
 import { mistakeCounts, mistakeQuestions, type QuestionRef } from "@/lib/mistakes-test";
 import { MAX_QUESTIONS } from "@/lib/question-order";
-import type { TestRow } from "@/lib/types";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { MathText } from "../../math-text";
 import { BoardReview } from "./board-review";
+import { ItemAnalysis } from "./item-analysis";
 import { TopicGroups } from "./topic-groups";
 
 const pct = (value: number) => Math.round(value * 100);
@@ -34,7 +34,7 @@ export function MistakesPicker({ p, mistakes, count, onCount, pooled, busy, onCr
 }
 
 /** Heat map and question breakdown for one variant of a test; above them, for all variants together, topics to repeat and a new test from the mistakes. */
-export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t: Dictionary; test: Pick<TestRow, "title" | "variants">; attempts: AnalyticsAttempt[]; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
+export function ClassAnalytics({ t, test, attempts, links, classes, busy, onMistakesTest }: ComponentProps<typeof ItemAnalysis> & { t: Dictionary; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
   const p = t.testPage;
   const variants = Object.keys(test.variants).filter(name => attempts.some(attempt => attempt.variant_name === name));
   const [variant, setVariant] = useState(variants[0] || "");
@@ -63,6 +63,7 @@ export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t:
       </table>
     </div>
     <div className="heat-legend small muted" aria-hidden="true"><span><i className="heat-right" />{p.legendRight}</span><span><i className="heat-partly" />{p.legendPartly}</span><span><i className="heat-wrong" />{p.legendWrong}</span><span><i className="heat-pending" />{p.legendPending}</span></div>
+    <ItemAnalysis test={test} attempts={attempts} links={links} classes={classes} />
     <h3 style={{ margin: "12px 0 0" }}>{p.itemsTitle}</h3>
     {onBoard && <BoardReview t={t} items={onBoard} variant={variants.length > 1 ? variantLabel(variant, t) : ""} opener={boardButton} onClose={() => setOnBoard(null)} />}
     <p className="muted small" style={{ margin: 0 }}>{p.itemsLead}</p>

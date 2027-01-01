@@ -889,6 +889,16 @@ export const en: Dictionary = {
     worstNote: "This also counts answers already graded in submissions still awaiting the teacher.",
     copied: "Summary copied.",
   },
+  itemAnalysis: {
+    title: "Item analysis",
+    lead: "A table for your report: each student’s points for every question and the success rate. Each class and variant has its own table.",
+    earned: "Earned by the class",
+    possible: "Points available",
+    percent: "Success rate, %",
+    pendingNote: "… — the answer has no score of its own: the teacher scores it. Such answers are not counted as zero and are left out of the points and percentages by question. The total of an unchecked submission appears after it is checked.",
+    absentNote: "Empty cell — the question was not in this student’s version.",
+    totalNote: "Where there is only a percentage, the teacher set the overall result: the sum of points is not known.",
+  },
   markList: {
     title: "Grades for the journal",
     group: "Class or link",
