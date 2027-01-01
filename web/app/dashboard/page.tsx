@@ -18,6 +18,10 @@ import { useI18n } from "../i18n-provider";
 // Below this many tests the whole library is visible at a glance.
 const SEARCH_FROM = 5;
 
+// The running import of the sample outlives the page: a teacher who comes back meanwhile must not start another one.
+type SampleImport = { owner: string; done: Promise<{ id: string }> };
+let sampleImport: SampleImport | null = null;
+
 export default function Dashboard() {
   const router = useRouter();
   const { t, intl, date, locale } = useI18n();
@@ -31,6 +35,7 @@ export default function Dashboard() {
   const [sort, setSort] = useState<TestSort>("newest");
   const creatingSample = useRef(false); // set at once: a double click must not create two tests
   const mounted = useRef(false);
+  const teacherId = useRef("");
   const [sampleBusy, setSampleBusy] = useState(false);
   const [sampleError, setSampleError] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
@@ -45,7 +50,10 @@ export default function Dashboard() {
     let active = true;
     browserClient().auth.getSession().then(({ data }) => {
       if (!data.session) { router.replace("/login?next=/dashboard"); return; }
-      api<{ tests: TestRow[] }>("/api/tests").then(result => { if (active) setTests(result.tests); })
+      if (!active) return;
+      teacherId.current = data.session.user.id;
+      const running = sampleImport?.owner === teacherId.current ? sampleImport.done : null;
+      const listed = api<{ tests: TestRow[] }>("/api/tests").then(result => { if (active) setTests(result.tests); })
         .catch(cause => {
           if (!active) return;
           if (cause instanceof Error && cause.message === "Teacher sign-in required.") {
@@ -56,24 +64,41 @@ export default function Dashboard() {
           }
         })
         .finally(() => { if (active) setLoading(false); });
+      if (running) void followSample(listed.then(() => running), () => false);
     });
     return () => { active = false; };
   }, [router]);
 
-  async function createSample() {
-    if (creatingSample.current) return;
+  /** Waits for the import. The sample opens only if the teacher is still here and `stays`; otherwise the list shows it. */
+  async function followSample(done: SampleImport["done"], stays: () => boolean) {
     creatingSample.current = true; setSampleBusy(true); setSampleError("");
     try {
-      const { id } = await api<{ id: string }>("/api/tests/import", { method: "POST", body: sampleFile(locale) });
-      // A teacher who has gone to another page meanwhile stays there; the sample waits in the library.
-      if (mounted.current) router.push(`/tests/${id}?sample=1`);
-    }
-    catch (cause) {
+      const { id } = await done;
+      if (!mounted.current) return;
+      if (stays()) { router.push(`/tests/${id}?sample=1`); return; }
+      await api<{ tests: TestRow[] }>("/api/tests").then(result => { setTests(result.tests); setError(""); }, () => setError(d.loadFailed));
+    } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       // The teacher has not chosen any file, so the error does not speak of one.
       setSampleError(serverMessage(t, message === "Could not create the test from the file." ? "" : message, d.sampleFailed));
-      setSampleBusy(false); creatingSample.current = false;
     }
+    setSampleBusy(false); creatingSample.current = false;
+  }
+  async function createSample() {
+    if (creatingSample.current) return;
+    const current: SampleImport = { owner: teacherId.current, done: api<{ id: string }>("/api/tests/import", { method: "POST", body: sampleFile(locale) })
+      .finally(() => { if (sampleImport === current) sampleImport = null; }) };
+    sampleImport = current;
+    // The chosen page may load longer than the import takes: this page is still shown then, but the choice is made.
+    let left = false;
+    const noteLeaving = (event: MouseEvent) => {
+      const control = (event.target as Element).closest<HTMLElement>("a[href], .topbar button");
+      if (!control || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (!(control instanceof HTMLAnchorElement) || (control.origin === location.origin && control.target !== "_blank")) left = true;
+    };
+    document.addEventListener("click", noteLeaving, true);
+    try { await followSample(current.done, () => !left); }
+    finally { document.removeEventListener("click", noteLeaving, true); }
   }
 
   const searching = searchWords(query).length > 0;

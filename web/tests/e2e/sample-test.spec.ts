@@ -105,6 +105,90 @@ test("a teacher who has gone to another page meanwhile stays there", async ({ pa
   expect(imports).toHaveLength(1);
 });
 
+for (const [where, name, path] of [["empty state", "Создать первый тест", "/create"], ["header", "Классы", "/classes"]] as const) {
+  test(`a page chosen in the ${where} wins even when it loads slower than the import`, async ({ page }) => {
+    const { imports } = await signIn(page);
+    let load = () => {};
+    const held = new Promise<void>(done => { load = done; });
+    await page.route(url => url.pathname === path && url.searchParams.has("_rsc"), async route => { await held; await route.continue(); });
+    await page.goto("/dashboard");
+    const answered = page.waitForResponse("**/api/tests/import");
+    await sampleButton(page).click();
+    await page.getByRole("link", { name, exact: true }).click();
+    await (await answered).finished();
+    await page.waitForTimeout(700);
+    // Still the library: the chosen page has not loaded yet.
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(dictionaries.ru.dashboard.title);
+    load();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    expect(imports).toHaveLength(1);
+  });
+}
+
+test("a link opened in a new tab does not stop the sample from opening", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/dashboard");
+  await sampleButton(page).click();
+  await page.getByRole("link", { name: "Создать первый тест" }).click({ modifiers: ["ControlOrMeta"] });
+  await expect(page).toHaveURL(new RegExp(`/tests/${ID}`));
+});
+
+/** Starts the sample, goes to another page and comes back while the import is held. */
+async function comeBack(page: Page, { replies = [200] as Reply[], meanwhile = async () => {} } = {}) {
+  const tests: unknown[] = [];
+  const { imports } = await signIn(page, { tests, replies });
+  let answer = () => {};
+  const held = new Promise<void>(done => { answer = done; });
+  await page.route("**/api/tests/import", async route => { await held; await route.fallback(); });
+  const sent: string[] = [];
+  page.on("request", request => { if (request.url().endsWith("/api/tests/import")) sent.push(request.url()); });
+  await page.goto("/dashboard");
+  await sampleButton(page).click();
+  await page.getByRole("link", { name: "Создать первый тест" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(dictionaries.ru.create.title);
+  await meanwhile();
+  await page.goBack();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(dictionaries.ru.dashboard.title);
+  return { tests, imports, sent, answer };
+}
+const busyButton = (page: Page) => page.getByRole("button", { name: dictionaries.ru.dashboard.sampleCreating });
+
+test("a teacher who comes back during the import waits for the same sample and sees it in the list", async ({ page }) => {
+  const { tests, sent, answer } = await comeBack(page);
+  await expect(busyButton(page)).toHaveAttribute("aria-disabled", "true");
+  await busyButton(page).click({ force: true });
+  await page.waitForTimeout(300);
+  expect(sent).toHaveLength(1);
+  tests.push({ ...row(1), title: "Пример теста" });
+  answer();
+  await expect(page.getByRole("heading", { name: "Пример теста" })).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(sent).toHaveLength(1);
+});
+
+test("when the import fails after coming back, the teacher sees it and tries again", async ({ page }) => {
+  const { sent, answer } = await comeBack(page, { replies: [503, 200] });
+  await expect(busyButton(page)).toBeVisible();
+  answer();
+  await expect(page.locator(".error[role=alert]")).toHaveText("Не удалось создать пример. Попробуйте ещё раз.");
+  await sampleButton(page).click();
+  await expect(page).toHaveURL(new RegExp(`/tests/${ID}`));
+  expect(sent).toHaveLength(2);
+});
+
+test("the import of one teacher does not show to another who signs in on the same page", async ({ page }) => {
+  await comeBack(page, { meanwhile: () => page.evaluate(() => {
+    const key = Object.keys(localStorage).find(name => name.endsWith("-auth-token"))!;
+    localStorage.setItem(key, localStorage.getItem(key)!.replace("teacher-1", "teacher-2"));
+  }) });
+  await expect(sampleButton(page)).toHaveAttribute("aria-disabled", "false");
+  await expect(busyButton(page)).toHaveCount(0);
+});
+
 test("once the sample is published, the hint no longer asks to publish it", async ({ page }) => {
   await signIn(page);
   await page.goto("/dashboard");
