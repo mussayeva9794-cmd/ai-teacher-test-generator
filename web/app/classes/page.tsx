@@ -10,6 +10,7 @@ import { pickerStudents } from "@/lib/student-picker";
 import { serverMessage } from "@/lib/i18n/server-message";
 import { useI18n } from "../i18n-provider";
 import { ClassProgress } from "./class-progress";
+import { ClassTopics } from "./class-topics";
 import { StudentPicker } from "./student-picker";
 
 type Member = ClassRow["web_class_members"][number];
@@ -137,6 +138,7 @@ export default function ClassesPage() {
         {picked && <StudentPicker classId={row.id} className={row.name} students={picked} />}
         {roster.length ? <div className="stack" style={{ gap: 0 }}>{roster.map((member, index) => <div className="list-item row" key={member.id}><div>{member.name ? <><b>{member.name}</b><div className="muted small">{member.email}</div></> : <b>{member.email}</b>}<div className="muted small">{member.student_id ? c.linked : c.pending}{picked?.[index].numbered && ` · ${c.picker.student(index + 1)}`}</div></div><div className="row" style={{ gap: 8 }}><button className="btn ghost" disabled={busy || !row.is_active} onClick={() => void renameStudent(row.id, member)}>{member.full_name ? c.editName : c.addName}</button><button className="btn ghost danger" disabled={busy || !row.is_active} onClick={() => void removeStudent(row.id, member.id)}>{c.remove}</button></div></div>)}</div> : <p className="muted small">{c.emptyRoster}</p>}
         <ClassProgress classId={row.id} className={row.name} />
+        <ClassTopics classId={row.id} className={row.name} />
         {row.is_active && <div className="stack"><label className="field">{c.add}<textarea value={rosters[row.id] || ""} onChange={event => setRosters(current => ({ ...current, [row.id]: event.target.value }))} placeholder={c.addPlaceholder} /></label><div><button type="button" className="btn" disabled={busy || !(rosters[row.id] || "").trim()} onClick={() => void addStudents(row.id)}>{c.addButton}</button></div></div>}
       </article>; }) : !loadFailed && <div className="panel soft"><p className="muted">{c.none}</p></div>}
     </section>

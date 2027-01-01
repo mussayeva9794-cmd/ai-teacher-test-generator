@@ -13,15 +13,9 @@ import { ParentSheets } from "./parent-sheets";
 
 const tone = (value: number) => value >= 85 ? "right" : value >= 50 ? "partly" : "wrong";
 
-/** A class's results across tests, opened on request from the class card. */
-export function ClassProgress({ classId, className }: { classId: string; className: string }) {
-  const t = useT();
-  const c = t.classes;
-  const [data, setData] = useState<ProgressData | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [printing, setPrinting] = useState<"table" | "sheets" | null>(null);
-  const numbered = data ? numberedSheets(data) : [];
+/** The paper version that is on the page for printing, and how to print one. */
+export function usePaper<T extends string>() {
+  const [printing, setPrinting] = useState<T | null>(null);
 
   // Phones go on reading the page after print() returns, so the paper version stays until the teacher is back on the page.
   useEffect(() => {
@@ -31,6 +25,23 @@ export function ClassProgress({ classId, className }: { classId: string; classNa
     window.addEventListener("keydown", done);
     return () => { window.removeEventListener("pointerdown", done); window.removeEventListener("keydown", done); };
   }, [printing]);
+
+  function print(what: T) {
+    flushSync(() => setPrinting(what));
+    window.print();
+  }
+  return { printing, print };
+}
+
+/** A class's results across tests, opened on request from the class card. */
+export function ClassProgress({ classId, className }: { classId: string; className: string }) {
+  const t = useT();
+  const c = t.classes;
+  const [data, setData] = useState<ProgressData | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const { printing, print } = usePaper<"table" | "sheets">();
+  const numbered = data ? numberedSheets(data) : [];
 
   async function toggle() {
     if (data) { setData(null); return; }
@@ -49,11 +60,6 @@ export function ClassProgress({ classId, className }: { classId: string; classNa
       // Phones may start reading the file a little later.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch { setError(c.progressExportFailed); }
-  }
-
-  function print(what: "table" | "sheets") {
-    flushSync(() => setPrinting(what));
-    window.print();
   }
 
   return <div className="stack">
