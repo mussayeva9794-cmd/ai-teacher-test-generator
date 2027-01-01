@@ -15,6 +15,13 @@ export const scrambledItems = (question: Question) => scrambledOrder(question.it
 /** Right-hand matching items in the same sorted order students see. */
 export const matchChoices = (question: Question) => (question.pairs || []).map(pair => pair.right).sort((a, b) => a.localeCompare(b));
 
+/** The same choices for a sheet of its own: when sorting happens to give the right order, they are mixed instead. */
+export function mixedChoices(question: Question): string[] {
+  const rights = (question.pairs || []).map(pair => pair.right);
+  const choices = matchChoices(question);
+  return choices.every((choice, i) => choice === rights[i]) ? scrambledOrder(rights, question.id) : choices;
+}
+
 /** Rows for deleted tasks are left out; the screen warns that the table needs a look. */
 export const rubricRows = (variant: TestVariant) => variant.assessment!.rows.filter(row => row.task <= variant.questions.length);
 
@@ -30,15 +37,15 @@ function correctOptions(question: Question): number[] {
 }
 
 /** For each left-hand item, the letter of its pair. */
-const matchLetters = (question: Question, letters: string) => (question.pairs || []).map(pair => choiceLabel(letters, matchChoices(question).indexOf(pair.right)));
+const matchLetters = (question: Question, letters: string, choices = matchChoices(question)) => (question.pairs || []).map(pair => choiceLabel(letters, choices.indexOf(pair.right)));
 
 /** For each printed line, its position in the correct order. */
 const orderPositions = (question: Question) => scrambledItems(question).map(item => String((question.items || []).indexOf(item) + 1));
 
-/** The right answer as the teacher's key writes it. */
-export function correctLabel(question: Question, letters: string): string {
+/** The right answer as the teacher's key writes it; `choices` are the right-hand matching items as printed. */
+export function correctLabel(question: Question, letters: string, choices?: string[]): string {
   if (question.type === "problem") return question.unit ? `${question.correct_answer} ${question.unit}` : question.correct_answer;
-  if (question.type === "matching") return matchLetters(question, letters).map((letter, i) => `${i + 1} — ${letter}`).join(", ");
+  if (question.type === "matching") return matchLetters(question, letters, choices).map((letter, i) => `${i + 1} — ${letter}`).join(", ");
   if (question.type === "ordering") return orderPositions(question).join(", ");
   return correctOptions(question).map(i => `${choiceLabel(letters, i)}) ${question.options![i]}`).join("; ") || question.correct_answer;
 }
