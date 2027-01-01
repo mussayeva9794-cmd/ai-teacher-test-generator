@@ -42,6 +42,7 @@ export const hasMath = (text: string) => text.includes("$") && mathParts(text).l
 
 const SUPERSCRIPT: Record<string, string> = { ...Object.fromEntries([..."⁰¹²³⁴⁵⁶⁷⁸⁹"].map((sign, i) => [i, sign])), "+": "⁺", "-": "⁻", n: "ⁿ", "°": "°" };
 const SUBSCRIPT: Record<string, string> = { ...Object.fromEntries([..."₀₁₂₃₄₅₆₇₈₉"].map((sign, i) => [i, sign])), "+": "₊", "-": "₋" };
+export { SUBSCRIPT, SUPERSCRIPT };
 const COMMANDS: Record<string, string> = {
   ",": " ", ";": " ", ":": " ", " ": " ", "!": "", quad: " ", qquad: " ", left: "", right: "", displaystyle: "", "%": "%", "{": "{", "}": "}",
   cdot: "·", times: "×", div: "÷", pm: "±", le: "≤", leq: "≤", ge: "≥", geq: "≥", ne: "≠", neq: "≠", approx: "≈", infty: "∞", to: "→", in: "∈",

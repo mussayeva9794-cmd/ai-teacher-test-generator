@@ -27,6 +27,9 @@ const tidy = (text: string) => text.replace(/\s+/g, " ");
 const fold = (letter: string) => "ABCEH"["АВСЕН".indexOf(letter.toUpperCase())] ?? letter.toUpperCase();
 const ALPHABETS = ["ABCDEFGH", "АВСДЕFGH", "АБВГДЕЖЗ", "АӘБВГҒДЕ"].map(letters => [...letters].map(fold).join(""));
 
+// lib/docx-read.ts writes what is read here.
+export { ALPHABETS, ANSWER_INSIDE, OPTION, fold };
+
 function splitBlocks(source: string): Block[] {
   const blocks: Block[] = [];
   let gap = false, style = ""; // "1." or "1)", as in the first number

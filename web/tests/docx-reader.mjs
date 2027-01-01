@@ -31,14 +31,14 @@ export function readZip(bytes) {
   return files;
 }
 
-const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'" };
+const ENTITIES = { apos: "'", amp: "&", lt: "<", gt: ">", quot: '"', "#x27": "'" };
 const decode = text => text.replace(/&([^;]*);?/g, (all, name) => {
   assert.ok(all.endsWith(";") && name in ENTITIES, `entity ${all}`);
   return ENTITIES[name];
 });
 
 class XmlElement {
-  constructor(localName, attributes) { this.localName = localName; this.attributes = attributes; this.nodes = []; this.nextElementSibling = null; }
+  constructor(localName, attributes) { this.localName = this.tagName = localName; this.attributes = attributes; this.nodes = []; this.nextElementSibling = null; }
   get children() { return this.nodes.filter(node => typeof node !== "string"); }
   get textContent() { return this.nodes.map(node => typeof node === "string" ? node : node.textContent).join(""); }
   getAttribute(name) { return this.attributes[name] ?? null; }
