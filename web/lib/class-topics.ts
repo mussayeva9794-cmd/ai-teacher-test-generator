@@ -112,9 +112,9 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
   }
   const minStudents = Math.min(MIN_STUDENTS, members.length);
   const list = [...found].map(([key, { name, tests, answers, students }]) => {
-    // Exact and blank answers are scored at once and the others wait for the teacher, so the complete works of a half-checked test are
-    // no fair sample of the class: with more than a few incomplete ones the whole test is left out.
-    const checked = [...tests].filter(([test, parts]) => {
+    // Exact and blank answers are scored at once; the others wait for the teacher and keep no score of their own when only a total is
+    // entered. So the complete works are no fair sample of the class: with more than a few incomplete ones the whole test is left out.
+    const scored = [...tests].filter(([test, parts]) => {
       const incomplete = incompleteWorks.get(key)?.get(test) ?? 0;
       return incomplete <= (parts.size + incomplete) * MAX_INCOMPLETE;
     }).map(([, parts]) => parts);
@@ -124,7 +124,7 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
       topic: {
         name, percent: percentOf(total), tests: tests.size, answers, students: students.size,
         weak: [...students].filter(([, own]) => belowHalf(own)).map(([id]) => people.get(id)!).sort((a, b) => a.localeCompare(b, "kk")),
-        change: topicChange(checked, students.size, minStudents),
+        change: topicChange(scored, students.size, minStudents),
       },
     };
   }).sort((a, b) => a.share - b.share || a.topic.name.localeCompare(b.topic.name, "kk")).map(({ topic }) => topic);

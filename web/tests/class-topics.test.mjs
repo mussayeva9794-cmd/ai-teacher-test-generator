@@ -141,23 +141,23 @@ test("too few students or answers on either side show nothing", () => {
   assert.deepEqual(short(changeOf(25, [...first, ...last, ...sat("t3", "2026-11-10", [1, 2], 0, 8)])).slice(1), [0, 100, "2026-09-10", "2026-10-10"]);
 });
 
-test("unchecked answers are no zeros in the comparison, and an unchecked test is not the latest", () => {
+test("answers without a score are no zeros in the comparison, and a test without scores is not the latest", () => {
   const first = sat("t1", "2026-09-10", [1, 20], 1, 4), second = sat("t2", "2026-10-10", [1, 20], 3, 4);
   const waiting = crowd(20).map(({ student_id }) => work("t3", student_id, times(4, "Дроби", 0, { requires_manual_review: true }), { ...day("2026-11-10"), percentage: null }));
   assert.deepEqual(short(changeOf(20, [...first, ...second, ...waiting])), ["better", 25, 75, "2026-09-10", "2026-10-10"]);
 });
 
-test("a work with unchecked answers on the topic is left out of the comparison only", () => {
+test("a work with unscored answers on the topic is left out of the comparison only", () => {
   const open = (count) => times(count, "Дроби", 0, { requires_manual_review: true });
   const first = sat("t1", "2026-09-10", [1, 20], 4, 8);
   const partly = sat("t2", "2026-10-10", [1, 20], 2, 2).map((item) => ({ ...item, percentage: null, per_question: [...item.per_question, ...open(6)] }));
   const data = classTopics(crowd(20), [...first, ...partly]);
   assert.deepEqual([brief(judged(data)), data.unscored], [[["Дроби", 60, 2, 200, 20]], 120], "the combined figures still have the scored answers");
   assert.equal(judged(data)[0].change, undefined, "two right answers out of eight are not 100%");
-  // The order of the answers does not matter, and an unchecked first test is no better a base.
+  // The order of the answers does not matter, and a first test with unscored answers is no better a base.
   const before = first.map((item) => ({ ...item, per_question: [...open(1), ...item.per_question] }));
   assert.equal(changeOf(20, [...before, ...sat("t2", "2026-10-10", [1, 20], 8, 8)]), undefined);
-  // Unchecked answers on another topic do not matter.
+  // Unscored answers on another topic do not matter.
   const other = sat("t2", "2026-10-10", [1, 20], 8, 8).map((item) => ({ ...item, per_question: [...item.per_question, answer("Сочинение", 0, { requires_manual_review: true })] }));
   assert.deepEqual(short(changeOf(20, [...first, ...other])).slice(0, 3), ["better", 50, 100]);
 });
@@ -171,7 +171,7 @@ test("the latest attempt counts and dates the work: a test the class wrote again
   assert.equal(changeOf(20, [...first, ...sat("t1", "2026-11-10", [1, 20], 4, 4)]), undefined, "one test written twice is still one test");
 });
 
-test("a half-checked test is not compared, as its complete works are mostly the right ones", () => {
+test("a test with many unscored answers is not compared, as its complete works are mostly the right ones", () => {
   const first = sat("t1", "2026-09-10", [1, 20], 2, 4);
   // One short answer and three choices. Exact short answers are scored at once; the other eight wait, and turn out wrong.
   const exact = sat("t2", "2026-10-10", [1, 12], 3, 4);
@@ -179,6 +179,9 @@ test("a half-checked test is not compared, as its complete works are mostly the 
   const waiting = answer("Дроби", 0, { requires_manual_review: true });
   assert.equal(changeOf(20, [...first, ...exact, ...others(waiting)]), undefined);
   assert.deepEqual(short(changeOf(20, [...first, ...exact, ...others(answer("Дроби", 0))])).slice(0, 3), ["same", 50, 55]);
+  // A total from the teacher gives the short answer no score of its own, so the test stays out.
+  const totals = others(answer("Дроби", null)).map((item) => ({ ...item, percentage: 30, manually_reviewed_by: "teacher", per_question_scoring: "unscored" }));
+  assert.equal(changeOf(20, [...first, ...exact, ...totals]), undefined);
   // The same holds for the earlier test.
   const late = [...exact, ...others(waiting)].map((item) => ({ ...item, test_id: "t0", ...day("2026-08-10") }));
   assert.equal(changeOf(20, [...late, ...first]), undefined);
@@ -191,7 +194,7 @@ test("blank essays scored at once do not speak for those still waiting", () => {
   assert.equal(changeOf(20, [...first, ...blank, ...waiting]), undefined);
 });
 
-test("up to one work in ten may be unchecked, and an unchecked third test leaves the two checked ones", () => {
+test("up to one work in ten may have unscored answers, and a third test with many of them leaves the other two", () => {
   const first = sat("t1", "2026-09-10", [1, 20], 1, 4);
   const withWaiting = (count, test_id, date) => sat(test_id, date, [1, 20], 3, 4).map((item, i) => i < count ? { ...item, per_question: [...item.per_question, answer("Дроби", 0, { requires_manual_review: true })] } : item);
   const second = (count) => short(changeOf(20, [...first, ...withWaiting(count, "t2", "2026-10-10")]));
