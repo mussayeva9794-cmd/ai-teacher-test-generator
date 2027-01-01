@@ -99,3 +99,12 @@ test("the class total follows the stored percentage a teacher set by hand", () =
   const [row] = analyzeVariant("Variant A", [reviewed], questions).rows;
   assert.equal(row.total, 1);
 });
+
+test("the same ticks in another order on the screen are one wrong answer, listed as in the question", () => {
+  const many = { id: "m", type: "multiple_select", question: "Primes?", options: ["2", "3", "4", "9"], correct_answer: "", correct_answers: ["2", "3"], explanation: "", skill_tag: "" };
+  const given = [["4", "2"], ["2", "4"], ["old b", "9", "old a"], ["old a", "old b", "9"], ["3"]];
+  const works = given.map((m, i) => attempt(`m${i}`, "S", { m }, [["m", 0.5]]));
+  assert.deepEqual(analyzeVariant("Variant A", works, [many]).questions[0].wrongAnswers,
+    [{ answer: "2; 4", count: 2 }, { answer: "9; old a; old b", count: 2 }, { answer: "3", count: 1 }]);
+  assert.deepEqual(given[0], ["4", "2"], "the stored answer is left alone");
+});

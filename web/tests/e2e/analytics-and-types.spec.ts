@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+import { questionVersions } from "../../lib/board-review";
+import type { Question } from "../../lib/types";
 
 // New question types, the after-submission review, class analytics and AI
 // score suggestions, against mocked APIs (placeholder e2e build).
@@ -79,20 +81,20 @@ const attempt = (id: string, name: string, answers: Record<string, unknown>, sco
   result: { requires_manual_review: percentage === null, per_question: scores.map(([qid, score, review]) => ({ id: qid, skill_tag: "", score, requires_manual_review: Boolean(review) })) },
   integrity: null,
 });
-const attempts = [
+const works = [
   attempt("a1", "Айгерим", { q1: "4", q2: "Астана" }, [["q1", 1], ["q2", 1]], 100),
   attempt("a2", "Болат", { q1: "3", q2: "Алматы" }, [["q1", 0], ["q2", 0]], 0),
   attempt("a3", "Дана", { q1: "3", q2: "город Астана" }, [["q1", 0], ["q2", 0, true]], null),
   { ...attempt("b1", "Ерлан", {}, [["s", 0], ["m", 0], ["o", 0]], 0), variant_name: "Variant B" },
 ];
 
-async function openResults(page: Page) {
+async function openResults(page: Page, attempts: object[] = works, asked: object[] = questions) {
   const calls = { suggest: 0, reviews: [] as unknown[] };
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [authKey(), session(teacher)]);
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
   await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: {
     id: TEST_ID, owner_id: teacher.id, title: "Повторение", topic: "Повторение", language: "russian", grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z",
-    variants: { "Variant A": variant, "Variant B": lists, "Variant C": variant, "Variant D": variant },
+    variants: { "Variant A": { ...variant, questions: asked }, "Variant B": lists, "Variant C": variant, "Variant D": variant },
   } } }));
   await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [] } }));
   await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
@@ -141,6 +143,8 @@ test("the teacher goes through the hardest questions on the board without studen
   await expect(board.getByText("Правильный ответ")).toHaveCount(0);
   await board.getByRole("button", { name: "Показать ответ" }).click();
   await expect(board.getByRole("listitem").filter({ hasText: "Правильный ответ" })).toContainText("4");
+  // These works do not tell which version of the question they had.
+  await expect(board.locator(".board-chosen, .board-counted")).toHaveCount(0);
   await board.getByRole("button", { name: "Далее" }).click();
   await expect(board.getByRole("button", { name: "Далее" })).toBeDisabled();
   // One answer still waits for the teacher, so no percentage is claimed.
@@ -186,6 +190,61 @@ test("the board shows every right answer and follows a presentation clicker", as
   await expect(right).toHaveText(["один", "два", "три"]);
   await page.keyboard.press("PageUp");
   await expect(board.getByText("2 / 3")).toBeVisible();
+});
+
+test("after the answer is shown, the board tells how many students chose each option", async ({ page }) => {
+  const versions = questionVersions([...questions, ...lists.questions] as Question[]);
+  const names = ["Айгерим", "Болат", "Дана", "Ерлан", "Жанна", "Ислам", "Камила"];
+  const single = ["4", "3", "3", "3", "4", "4", ""].map((q1, i) => ({ ...attempt(`c${i}`, names[i], { q1, q2: "Алматы" }, [["q1", q1 === "4" ? 1 : 0], ["q2", 0]], 0), versions }));
+  const ticks = [["22", "18"], ["18", "3"], ["3", "18"]].map((s, i) => ({ ...attempt(`m${i}`, names[i], { s }, [["s", i ? 0.5 : 1]], 50), variant_name: "Variant B", versions }));
+  await openResults(page, [...single, ...ticks]);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog"), options = board.getByRole("listitem"), bars = board.locator(".item-bar span");
+  const show = board.getByRole("button", { name: "Показать ответ" }), hidden = /ыбрал|Ответили|Без ответа/;
+  await board.getByRole("button", { name: "Далее" }).click();
+  await expect(options).toHaveText(["3", "4", "5"]);
+  await expect(board).not.toContainText(hidden);
+  await expect(bars).toHaveCount(0);
+  await show.click();
+  await expect(options).toHaveText([/^3\s*Выбрали 3 ученика$/, /^4\s*Правильный ответ\s*Выбрали 3 ученика$/, /^5\s*Никто не выбрал$/]);
+  await expect(board.getByText("Ответили: 6 · Без ответа: 1")).toBeVisible();
+  expect(await bars.evaluateAll(list => list.map(bar => Math.round(bar.clientWidth / bar.parentElement!.clientWidth * 100)))).toEqual([50, 50, 0]);
+  await expect(board).not.toContainText(new RegExp(names.join("|")));
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await board.getByRole("button", { name: "Скрыть ответ" }).click();
+  await expect(board).not.toContainText(hidden);
+  // Typed answers stay off the board even with the answer open.
+  await page.keyboard.press("ArrowLeft");
+  await show.click();
+  await expect(board.getByText("Астана", { exact: true })).toBeVisible();
+  await expect(board).not.toContainText(/Алматы|ыбрал/);
+  await page.keyboard.press("Escape");
+  // Several answers: every tick counts.
+  await page.getByRole("button", { name: "Вариант B" }).click();
+  await expect(page.getByText("«3; 18» × 2")).toBeVisible();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  await show.click();
+  await expect(options.nth(2)).toHaveText(/Выбрали 2 ученика$/);
+  await expect(options.nth(21)).toHaveText(/Выбрал 1 ученик$/);
+});
+
+test("a formula wider than a phone scrolls by itself and leaves the counts on the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wide = `$\\frac{${Array.from({ length: 27 }, (_, i) => `a_{${i}}`).join("+")}}{b}$`;
+  const formulas = [{ ...questions[0], question: `Чему равно ${wide}?`, options: [wide, "4", "$x^2$"] }];
+  const versions = questionVersions(formulas as Question[]);
+  await openResults(page, [wide, wide, "4"].map((q1, i) => ({ ...attempt(`c${i}`, "Ученик", { q1 }, [["q1", q1 === "4" ? 1 : 0]], 0), versions })), formulas);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog"), counts = board.locator(".board-chosen > span");
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(counts).toHaveText(["Выбрали 2 ученика", "Выбрал 1 ученик", "Никто не выбрал"]);
+  for (const count of await counts.all()) await expect(count).toBeInViewport({ ratio: 1 });
+  expect(await board.locator(".board-body").evaluate(body => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  // The wide formula can be scrolled to its end; the others have nothing to scroll.
+  expect(await board.locator(".board-text").evaluateAll(list => list.map(text => text.scrollWidth > text.clientWidth))).toEqual([true, false, false]);
 });
 
 test("AI suggestions are shown for checking and only saved by the teacher", async ({ page }) => {
