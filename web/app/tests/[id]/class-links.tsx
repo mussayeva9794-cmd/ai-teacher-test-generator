@@ -1,7 +1,7 @@
 "use client";
 
 import { linksForMessage, type splitClasses } from "@/lib/class-links";
-import type { ClassRow, ShareSettings, TestRow } from "@/lib/types";
+import type { ClassRow, TestRow } from "@/lib/types";
 import { useT } from "../../i18n-provider";
 import { ShareMessage } from "./share-message";
 
@@ -13,11 +13,11 @@ export function MoreClasses({ classes, ids, onChange }: { classes: ClassRow[]; i
 }
 
 /** Which classes have a link and which do not, with one message for all the links. */
-export function ClassLinks({ test, settings, ready, missing }: { test: TestRow; settings: ShareSettings } & Pick<ReturnType<typeof splitClasses>, "ready" | "missing">) {
+export function ClassLinks({ test, ready, missing }: { test: TestRow } & Pick<ReturnType<typeof splitClasses>, "ready" | "missing">) {
   const m = useT().classLinks;
-  const link = linksForMessage(ready, settings);
+  const link = ready.length > 0 && linksForMessage(ready);
   return <div>
     {missing.length > 0 && <p className="error small"><b>{m.missing(missing.join(", "))}</b> {m.retry}</p>}
-    {ready.length > 0 && <><p className="small"><b>{m.ready(ready.map(row => row.name).join(", "))}</b></p><ShareMessage key={link.url} test={test} link={link} startOpen /></>}
+    {link && <><p className="small"><b>{m.ready(ready.map(row => row.name).join(", "))}</b></p><ShareMessage key={link.url} test={test} link={link} startOpen /></>}
   </div>;
 }

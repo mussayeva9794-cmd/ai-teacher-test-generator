@@ -4,6 +4,7 @@ import type { MessageLink } from "./share-message";
 import type { ClassRow, ShareSettings } from "./types";
 
 type Link = MessageLink & { variant_name: string; is_active: boolean; outdated?: number | null };
+type ReadyLink = { name: string; url: string; settings: ShareSettings };
 type Wanted = { variant_name: string; settings: ShareSettings };
 
 const hasStudents = (row: ClassRow) => row.is_active && row.web_class_members.length > 0;
@@ -26,17 +27,21 @@ const currentLinks = (links: Link[], classId: string) => links.filter(link => li
 
 const within = (value: number, min: number, max: number) => Math.max(min, Math.min(max, Math.floor(value) || 0));
 
+/** What the server stores of the form for a class: it corrects some values and does not use the list of emails. */
+function storedSettings(form: ShareSettings): ShareSettings {
+  return {
+    ...form, allowed_students: [], deadline_at: form.deadline_at || null, timer_minutes: within(form.timer_minutes, 0, 240),
+    one_question_at_a_time: form.one_question_at_a_time || form.strict_mode, require_fullscreen: form.strict_mode && form.require_fullscreen,
+    question_seconds: form.question_seconds >= 1 ? within(form.question_seconds, 15, 600) : 0,
+  };
+}
+
 /**
  * Whether a link for a class with these settings of the form would be stored with the given ones.
  * Anything unknown or unexpected counts as different: that only means one more link, with a warning.
  */
 export function sameSettings(form: ShareSettings, stored: Partial<ShareSettings> | null): boolean {
-  // As the server corrects what the form sends; the list of emails is not used by a link for a class.
-  const expected: Record<string, unknown> = {
-    ...form, allowed_students: [], deadline_at: form.deadline_at || null, timer_minutes: within(form.timer_minutes, 0, 240),
-    one_question_at_a_time: form.one_question_at_a_time || form.strict_mode, require_fullscreen: form.strict_mode && form.require_fullscreen,
-    question_seconds: form.question_seconds >= 1 ? within(form.question_seconds, 15, 600) : 0,
-  };
+  const expected: Record<string, unknown> = storedSettings(form);
   // What the server takes for a field that an older link does not have.
   const actual: Record<string, unknown> = {
     allowed_students: [], deadline_at: null, timer_minutes: 0, one_question_at_a_time: stored?.strict_mode === true, randomize: true,
@@ -52,11 +57,11 @@ function sameLink(links: Link[], classId: string, { variant_name, settings }: Wa
 
 /** Who has the wanted link and who does not. `made`: addresses just received, in case the list could not be loaded after that. */
 export function splitClasses(chosen: ClassRow[], links: Link[], wanted: Wanted, made: Record<string, string> = {}) {
-  const ready: { name: string; url: string }[] = [], missing: string[] = [], other: string[] = [];
+  const ready: ReadyLink[] = [], missing: string[] = [], other: string[] = [];
   for (const { id, name } of chosen) {
     const listed = links.some(link => link.url === made[id]);
-    const url = sameLink(links, id, wanted)?.url ?? (listed ? undefined : made[id]);
-    if (url) ready.push({ name, url });
+    const link = sameLink(links, id, wanted), url = link?.url ?? (listed ? undefined : made[id]);
+    if (url) ready.push({ name, url, settings: link?.settings ?? storedSettings(wanted.settings) });
     else missing.push(name);
     if (!url && currentLinks(links, id).length) other.push(name);
   }
@@ -79,6 +84,6 @@ export async function linkClasses<L extends Link>(chosen: ClassRow[], wanted: Wa
   return { links, made, failure };
 }
 
-/** All links as one for the ready message: its address becomes the lines «7А: address». */
-export const linksForMessage = (ready: { name: string; url: string }[], settings: ShareSettings): MessageLink =>
-  ({ url: ready.map(({ name, url }) => `${name}: ${url}`).join("\n"), class_id: "several", settings });
+/** All links as one for the ready message: its address becomes the lines «7А: address». The rules are those the links have. */
+export const linksForMessage = (ready: ReadyLink[]): MessageLink =>
+  ({ url: ready.map(({ name, url }) => `${name}: ${url}`).join("\n"), class_id: "several", settings: ready[0].settings });

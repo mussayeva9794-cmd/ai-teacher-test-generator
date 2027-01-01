@@ -53,7 +53,7 @@ test("three classes get a link each, in order", async () => {
   assert.deepEqual(state.asked, ["a", "b", "v"]);
   assert.equal(failure, undefined);
   const { ready, missing, other } = splitClasses(abv, links, wanted, made);
-  assert.deepEqual(ready, [{ name: "7А", url: "https://example.com/s/a-1" }, { name: "7Б", url: "https://example.com/s/b-2" }, { name: "7В", url: "https://example.com/s/v-3" }]);
+  assert.deepEqual(ready, [["7А", "a-1"], ["7Б", "b-2"], ["7В", "v-3"]].map(([name, token]) => ({ name, url: `https://example.com/s/${token}`, settings: parseSettings(settings) })));
   assert.deepEqual([missing, other], [[], []]);
   await press(state);
   assert.equal(state.asked.length, 3, "one more press makes nothing new");
@@ -128,9 +128,9 @@ test("a link closed after it was made is missing again", () => {
 });
 
 test("one message has a line for every class, in the language of the test", () => {
-  const ready = [{ name: "7А", url: "https://example.com/s/1" }, { name: "7Б", url: "https://example.com/s/2" }];
+  const ready = [{ name: "7А", url: "https://example.com/s/1", settings }, { name: "7Б", url: "https://example.com/s/2", settings }];
   for (const [language, title, timer] of [["russian", "Тест", "Время на выполнение: 40 минут"], ["kazakh", "Тест атауы", "Орындау уақыты: 40 минут"], ["english", "Test", "Time limit: 40 minutes"]]) {
-    const lines = shareMessage({ title: "Дроби", language }, linksForMessage(ready, settings)).split("\n");
+    const lines = shareMessage({ title: "Дроби", language }, linksForMessage(ready)).split("\n");
     assert.deepEqual([...lines.slice(0, 3), lines[4]], [`${title}: Дроби`, "7А: https://example.com/s/1", "7Б: https://example.com/s/2", timer]);
     assert.match(lines.at(-1), /Google/);
   }
@@ -192,4 +192,13 @@ test("an unknown field or an odd value counts as different", () => {
   for (const extra of [{ max_attempts: 2 }, { timer_minutes: "40" }, { randomize: null }, { deadline_at: "2099-12-28T13:00:00Z" }]) {
     assert.equal(sameSettings(settings, { ...store(settings), ...extra }), false, JSON.stringify(extra));
   }
+});
+
+test("the message has the stored numbers whether the link is listed or only just made", () => {
+  const typed = { ...settings, timer_minutes: 300, strict_mode: true, question_seconds: 5 }, form = { variant_name: "Variant A", settings: typed };
+  const stored = link("a", { settings: parseSettings(typed) });
+  const listed = splitClasses([classes[0]], [stored], form), made = splitClasses([classes[0]], [], form, { a: stored.url });
+  assert.deepEqual(made.ready, listed.ready);
+  assert.deepEqual(linksForMessage(made.ready).settings, parseSettings(typed));
+  assert.match(shareMessage({ title: "", language: "russian" }, linksForMessage(listed.ready)), /: 240 минут\n.*: 15 секунд\n/);
 });

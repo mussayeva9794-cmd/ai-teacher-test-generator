@@ -982,7 +982,7 @@ export const en: Dictionary = {
     saveAndCreate: "Save and create links",
     same: (names: string) => `The same link already exists and will not be created again: ${names}.`,
     other: (names: string) => `There is already a link with another variant or settings, one more will be added: ${names}.`,
-    ready: (names: string) => `Link ready: ${names}.`,
+    ready: (names: string) => `Links ready: ${names}.`,
     missing: (names: string) => `No link: ${names}.`,
     retry: "Press the button again: only the missing links will be created.",
     copied: "The message with the links is copied.",
