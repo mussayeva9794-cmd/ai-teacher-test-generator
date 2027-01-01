@@ -92,3 +92,43 @@ test("a test of written or unfinished questions alone, or an empty one, has noth
   assert.deepEqual(boardQuestions([essay, dictation, { ...open, correct_answer: "" }]), { items: [], skipped: [1, 2, 3] });
   assert.deepEqual(boardQuestions([]), { items: [], skipped: [] });
 });
+
+const choices = (...args) => board(...args)[0]?.choices;
+const given = (id, answers) => answers.map(answer => ({ [id]: answer }));
+
+test("the board counts how many students chose each option, by its text and not its place", () => {
+  assert.deepEqual(choices([choice], given("c", ["3", " 3 ", "4", ""])), { counts: [2, 1], answered: 3, unanswered: 1, partial: false });
+  const yes = { ...choice, type: "true_false", options: ["True", "False"], correct_answer: "True" };
+  assert.deepEqual(choices([yes], given("c", ["false", "True", "True"])).counts, [2, 1]);
+  // Each tick counts on its own, so the sum is more than the number of students.
+  assert.deepEqual(choices([many], given("m", [["4", "2"], ["2", "4"], ["3"], []])), { counts: [2, 1, 2], answered: 3, unanswered: 1, partial: false });
+});
+
+test("fewer than three answers are not shown: the class could guess whose they are", () => {
+  assert.equal(choices([choice], given("c", ["3", "4", "", ""])), undefined);
+  assert.equal(choices([choice], given("c", ["3", "4", "4"])).answered, 3);
+});
+
+test("typed answers never reach the board", () => {
+  const items = board([open, problem], Array.from({ length: 4 }, () => ({ o: "Rude word", p: "1" })));
+  assert.deepEqual(items.map(item => item.choices), [undefined, undefined]);
+  assert.ok(!JSON.stringify(items).includes("Rude"));
+});
+
+test("only works with exactly this question are counted", () => {
+  const works = given("c", ["3", "3", "4"]);
+  for (const edit of [{ question: "3 + 1?" }, { options: ["4", "3"] }, { options: ["3", "4", "5"] }, { correct_answer: "3" }])
+    assert.equal(choices([choice], works, { today: [{ ...choice, ...edit }] }), undefined, JSON.stringify(edit));
+  assert.equal(choices([choice], works, { versioned: false }), undefined, "an old link does not tell what it asked");
+  // Three works by a link made before an edit, three after it.
+  const attempt = (i, c, asked) => ({ id: `a${i}`, student_name: "S", variant_name: "A", answers: { c }, versions: questionVersions([asked]), percentage: 0,
+    result: { per_question: [{ id: "c", score: c === "4" ? 1 : 0, requires_manual_review: false }] } });
+  const mixed = [...["3", "3", "4"].map((c, i) => attempt(i, c, choice)), ...["3", "4", "4"].map((c, i) => attempt(i + 3, c, { ...choice, question: "1 + 3?" }))];
+  const item = attempts => boardItems(analyzeVariant("A", attempts, [choice]), [choice], attempts)[0];
+  assert.deepEqual([item(mixed).changed, item(mixed).choices], [true, { counts: [2, 1], answered: 3, unanswered: 0, partial: true }]);
+  // One student with several works is one student, with the newest answer.
+  const same = ["4", "3", "3"].map((c, i) => ({ ...attempt(i, c, choice), student_id: "s1" }));
+  assert.equal(item(same).choices, undefined);
+  const others = ["3", "3"].map((c, i) => ({ ...attempt(i + 3, c, choice), student_id: `s${i + 2}` }));
+  assert.deepEqual(item([...same, ...others]).choices, { counts: [2, 1], answered: 3, unanswered: 0, partial: false });
+});

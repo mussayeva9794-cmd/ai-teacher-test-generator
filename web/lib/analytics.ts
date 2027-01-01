@@ -1,11 +1,12 @@
 import type { Question } from "./types";
-import { shownScore } from "./scoring";
+import { normalized, shownScore } from "./scoring";
 
 // Class analytics computed in the browser from the attempts the teacher can
 // already see: a student × question heat map and per-question statistics.
 
 export type AnalyticsAttempt = {
   id: string;
+  student_id?: string;
   student_name: string;
   student_email?: string | null;
   variant_name: string;
@@ -40,13 +41,16 @@ export type VariantAnalytics = { variant: string; attempts: number; questions: Q
 const EASY = 0.9;
 const HARD = 0.4;
 
-function isEmpty(value: unknown) {
+export function isEmpty(value: unknown) {
   return value === undefined || value === null || value === "" || (Array.isArray(value) && value.length === 0) ||
     (typeof value === "object" && !Array.isArray(value) && Object.values(value as object).every((item) => !item));
 }
 
-function key(value: unknown) {
-  return Array.isArray(value) ? value.map(String).join("; ") : String(value ?? "").trim();
+/** The same ticks are the same answer, whatever order this student saw the options in: they are listed as in the question. */
+function key(value: unknown, options: string[]) {
+  if (!Array.isArray(value)) return String(value ?? "").trim();
+  const order = options.map(normalized), place = (item: string) => (order.indexOf(normalized(item)) + 1) || Infinity;
+  return value.map(String).sort((a, b) => place(a) === place(b) ? (a < b ? -1 : a > b ? 1 : 0) : place(a) - place(b)).join("; ");
 }
 
 export function analyzeVariant(variant: string, attempts: AnalyticsAttempt[], questions: Question[]): VariantAnalytics {
@@ -95,7 +99,10 @@ export function analyzeVariant(variant: string, attempts: AnalyticsAttempt[], qu
       const answer = attempt.answers?.[id];
       if (isEmpty(answer)) { unanswered += 1; return; }
       const cell = rows[row].cells[index];
-      if (question?.options && typeof cell === "number" && cell < 1) wrong.set(key(answer), (wrong.get(key(answer)) || 0) + 1);
+      if (question?.options && typeof cell === "number" && cell < 1) {
+        const given = key(answer, question.options);
+        wrong.set(given, (wrong.get(given) || 0) + 1);
+      }
     });
     return {
       id, number: numbers.get(id)!, text: question?.question || "", type: question?.type || null,

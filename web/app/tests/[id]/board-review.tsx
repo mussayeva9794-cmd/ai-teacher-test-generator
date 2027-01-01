@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { correctText } from "@/lib/answer-format";
-import type { BoardItem, BoardQuestion } from "@/lib/board-review";
+import type { BoardItem, BoardQuestion, ClassChoices } from "@/lib/board-review";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { normalized } from "@/lib/scoring";
 import { scrambledOrder } from "@/lib/scramble";
@@ -99,7 +99,7 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
         {item.topic && <p className="muted">{item.topic}</p>}
         <h2><MathText text={item.question.question} /></h2>
         {whole && item.question.type === "multiple_select" && <p className="muted">{t.student.selectAllHint}</p>}
-        <Choices question={item.question} shown={shown} mark={p.correct} />
+        <Choices question={item.question} shown={shown} p={p} choices={"choices" in item ? item.choices : undefined} />
         {shown && item.question.explanation && <div className="board-answer"><b className="board-mark">{p.explanation}</b><p><MathText text={item.question.explanation} /></p></div>}
       </> : <>
         {teams ? <TeamResult p={p} teams={teams} /> : <h2>{p.boardDone}</h2>}
@@ -114,12 +114,14 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
   </div>, document.body);
 }
 
-/** What students choose from. Lists that hold the answer in their order come shuffled until it is shown. */
-function Choices({ question: q, shown, mark }: { question: BoardItem["question"]; shown: boolean; mark: string }) {
-  if (q.options) return <ol className="board-list" type="A">{q.options.map(option => {
+/** What students choose from. Lists that hold the answer in their order come shuffled until it is shown, and only then how many students chose each option. */
+function Choices({ question: q, shown, p, choices }: { question: BoardItem["question"]; shown: boolean; p: Dictionary["testPage"]; choices?: ClassChoices }) {
+  const mark = p.correct;
+  if (q.options) return <><ol className="board-list" type="A">{q.options.map((option, i) => {
     const right = shown && (q.type === "multiple_select" ? q.correct_answers || [] : [q.correct_answer]).some(answer => normalized(answer) === normalized(option));
-    return <li key={option} className={right ? "board-right" : ""}><MathText text={option} />{right && <b className="board-mark">{mark}</b>}</li>;
-  })}</ol>;
+    return <li key={option} className={right ? "board-right" : ""}><div className={shown && choices ? "board-option" : ""}><div><MathText text={option} />{right && <b className="board-mark">{mark}</b>}</div>
+      {shown && choices && <div className="board-chosen"><div className="item-bar" aria-hidden="true"><span style={{ width: `${choices.counts[i] / choices.answered * 100}%` }} /></div><span>{p.boardChose(choices.counts[i])}</span></div>}</div></li>;
+  })}</ol>{shown && choices && <p className="muted board-counted">{p.boardAnswered(choices.answered)}{choices.unanswered > 0 && ` · ${p.itemUnanswered(choices.unanswered)}`}{choices.partial && ` · ${p.boardPartial}`}</p>}</>;
   const pairs = q.type === "matching" && q.pairs || [];
   const items = q.type === "ordering" && q.items || [];
   if (shown && (pairs.length || items.length)) return <><b className="board-mark">{mark}</b><ol className="board-list">{[...pairs.map(pair => `${pair.left} — ${pair.right}`), ...items].map(line => <li key={line} className="board-right"><MathText text={line} /></li>)}</ol></>;

@@ -139,6 +139,13 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .board-list li { padding: .3em .6em; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
 .board-list .board-right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }
 .board-mark { display: block; color: var(--good); font-size: .75em; }
+/* How many students chose the option: the bars of one question share a scale, so the text beside them has a fixed width. */
+.board-chosen { display: grid; grid-template-columns: minmax(0, 1fr) 12em; align-items: center; gap: .8em; font-size: .7em; white-space: normal; }
+.board-chosen .item-bar { height: .8em; }
+/* On a wide screen the bars stand beside the options: opening the answer does not push the question away. */
+@media (min-width: 900px) { .board-option { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 1em; } }
+.board-right .item-bar span { background: var(--good); }
+.board-body .board-counted { margin-top: .8em; font-size: .75em; }
 .board-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; }
 /* The buttons take one row here: an answer that fits above them leaves the wording in place. */
 @media (min-width: 561px) { .board-whole { scroll-padding-bottom: 80px; } .board-whole .board-answer p { margin: 0; } }
