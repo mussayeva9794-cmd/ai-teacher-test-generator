@@ -1014,7 +1014,7 @@ export const en: Dictionary = {
     lead: "A paper version of the test for classes without devices. Choose the variants and press “Print” — the print dialog can also save a PDF.",
     variants: "Variants",
     answerKey: "Add an answer sheet for the teacher",
-    answerSheet: "Add answer sheets for students (print only, not in the Word file)",
+    answerSheet: "Add answer sheets for students (print only, not in the Word and PowerPoint files)",
     sheetFor: (variant: string) => `Answer sheet — ${variant}`,
     sheetKeyFor: (variant: string) => `Answer sheet key — ${variant}`,
     markHint: "Put a cross in the box next to your answer. If you make a mistake, fill in that box and mark another one.",

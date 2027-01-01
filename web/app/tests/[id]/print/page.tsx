@@ -87,12 +87,12 @@ export default function PrintPage() {
   async function download(kind: "word" | "slides") {
     setFile("busy");
     try {
-      const [{ wordFile, wordFileName }, { slidesFile }] = await Promise.all([import("@/lib/word-file"), import("@/lib/slides-file")]);
+      const { wordFile, wordFileName } = await import("@/lib/word-file");
+      const { slidesFile } = await import("@/lib/slides-file");
       const sheets = names.map(name => ({ name, variant: printed(name), answers: withKey ? printed(name).questions.map(question => correctLabel(question, sheet.print.letters)) : null }));
       const locale = testLocale(test!.language);
       const url = URL.createObjectURL(kind === "word" ? wordFile(test!.title, sheets, locale) : slidesFile(test!, sheets, withKey, locale));
-      const name = wordFileName(test!.title, withKey ? sheet.print.keyTitle : "");
-      const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "word" ? name : name.replace(/docx$/, "pptx"); anchor.click();
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = wordFileName(test!.title, withKey ? sheet.print.keyTitle : "").replace(/docx$/, kind === "word" ? "docx" : "pptx"); anchor.click();
       // Phones may start reading the file a little later.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
       setFile("");

@@ -14,12 +14,10 @@ export type Block = { cells: string[]; bold?: boolean; color?: "tx1" | "tx2" | "
 export type Slide = { title: string; blocks: Block[]; size: number; tableTop?: number; coverSize?: number };
 
 // In points; a slide is 960 by 540. LINE and GAP, the space above a paragraph, are parts of the letter size.
-const MARGIN = 48;
-export const WIDTH = 960 - 2 * MARGIN, TOP = 72, HEIGHT = 432, LINE = 1.2, GAP = 0.35;
+export const MARGIN = 48, WIDTH = 960 - 2 * MARGIN, TOP = 72, HEIGHT = 432, LINE = 1.2, GAP = 0.35;
 const emu = (points: number) => Math.round(points * 12700);
 const fill = (color: string) => `<a:solidFill><a:schemeClr val="${color}"/></a:solidFill>`;
 const frame = (tag: string, top: number, height: number) => `<${tag}:xfrm><a:off x="${emu(MARGIN)}" y="${emu(top)}"/><a:ext cx="${emu(WIDTH)}" cy="${emu(height)}"/></${tag}:xfrm>`;
-
 const paragraph = (text: string, size: number, language: string, { bold = false, color = "tx1" }: Omit<Block, "cells"> = {}, gap = 0) =>
   `<a:p><a:pPr><a:spcBef><a:spcPts val="${Math.round(size * gap * 100)}"/></a:spcBef></a:pPr>` +
   `<a:r><a:rPr lang="${language}" sz="${size * 100}" b="${Number(bold)}">${fill(color)}</a:rPr><a:t>${xmlText(text)}</a:t></a:r></a:p>`;
@@ -38,7 +36,6 @@ function table(rows: Block[], top: number, size: number, language: string): stri
     `${frame("p", top, rows.length * size * (LINE + GAP))}<a:graphic><a:graphicData uri="${DRAWING}/table"><a:tbl><a:tblPr/><a:tblGrid>${`<a:gridCol w="${emu(WIDTH / 2)}"/>`.repeat(2)}</a:tblGrid>` +
     `${rows.map(row => `<a:tr h="${emu(size * (LINE + GAP))}">${row.cells.map(cell).join("")}</a:tr>`).join("")}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`;
 }
-
 const tree = (shapes: string) => `<p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${shapes}</p:spTree></p:cSld>`;
 const MASTER_COLORS = "<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>";
 function slideXml({ title, blocks, size, tableTop = 0, coverSize }: Slide, language: string): string {
@@ -49,7 +46,6 @@ function slideXml({ title, blocks, size, tableTop = 0, coverSize }: Slide, langu
     : titleShape(30, 30, heading) + bodyShape(TOP, rows.length ? tableTop - TOP : HEIGHT, texts) + (rows.length ? table(rows, tableTop, size, language) : "");
   return `${XML}<p:sld ${NAMESPACES}><p:cSld>${tree(shapes)}${MASTER_COLORS}</p:sld>`;
 }
-
 // The empty places of a slide the teacher adds.
 const places = titleShape(30, 30, "<a:p/>") + bodyShape(TOP, HEIGHT, "<a:p/>");
 const firstLevel = (size: number, color: string, bold: number) => `<a:lvl1pPr marL="0" indent="0"><a:buNone/><a:defRPr sz="${size * 100}" b="${bold}">${fill(color)}<a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr>`;
@@ -60,10 +56,8 @@ const LAYOUT = `${XML}<p:sldLayout ${NAMESPACES} type="tx" preserve="1"><p:cSld 
 const COLORS = { dk1: "100C08", lt1: "F7F4EF", dk2: "756D68", lt2: "E8DFD6", accent1: "951122", accent2: "267257", accent3: "B63845", accent4: "756D68", accent5: "614F43", accent6: "205B42", hlink: "951122", folHlink: "756D68" };
 const THEME = `${XML}<a:theme xmlns:a="${DRAWING}/main" name="Mugalim AI"><a:themeElements>` +
   `<a:clrScheme name="Mugalim AI">${Object.entries(COLORS).map(([name, value]) => `<a:${name}><a:srgbClr val="${value}"/></a:${name}>`).join("")}</a:clrScheme>` +
-  `<a:fontScheme name="Mugalim AI">${["major", "minor"].map(kind => `<a:${kind}Font><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:${kind}Font>`).join("")}</a:fontScheme><a:fmtScheme name="Mugalim AI"><a:fillStyleLst>${fill("phClr").repeat(3)}</a:fillStyleLst>` +
-  `<a:lnStyleLst>${[6350, 12700, 19050].map(width => `<a:ln w="${width}">${fill("phClr")}</a:ln>`).join("")}</a:lnStyleLst><a:effectStyleLst>` +
-  `${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill("phClr").repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
-
+  `<a:fontScheme name="Mugalim AI">${["major", "minor"].map(kind => `<a:${kind}Font><a:latin typeface="Arial"/><a:ea typeface=""/><a:cs typeface=""/></a:${kind}Font>`).join("")}</a:fontScheme><a:fmtScheme name="Mugalim AI"><a:fillStyleLst>${fill("phClr").repeat(3)}</a:fillStyleLst><a:lnStyleLst>${[6350, 12700, 19050].map(width => `<a:ln w="${width}">${fill("phClr")}</a:ln>`).join("")}</a:lnStyleLst>` +
+  `<a:effectStyleLst>${"<a:effectStyle><a:effectLst/></a:effectStyle>".repeat(3)}</a:effectStyleLst><a:bgFillStyleLst>${fill("phClr").repeat(3)}</a:bgFillStyleLst></a:fmtScheme></a:themeElements></a:theme>`;
 /** Relationships rId1, rId2... to the parts given as [type, target]. */
 const links = (...parts: string[][]) => `${XML}<Relationships xmlns="${PACKAGE}/relationships">${parts.map(([type, target], i) =>
   `<Relationship Id="rId${i + 1}" Type="${type.startsWith("http") ? type : `${OFFICE}/relationships/${type}`}" Target="${target}"/>`).join("")}</Relationships>`;

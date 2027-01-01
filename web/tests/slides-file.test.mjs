@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseXml, readZip } from "./docx-reader.mjs";
 import { formulaText } from "../lib/docx-math.ts";
+import { mathPlain } from "../lib/math-parts.ts";
 import { slidesFile } from "../lib/slides-file.ts";
 import { scrambledItems } from "../lib/print-sheet.ts";
 
@@ -142,9 +143,9 @@ test("long texts get smaller letters, then more slides, and lose nothing", async
   assert.equal(size(copied), 24);
   assert.equal(copied.slides.slice(1).flatMap(slide => slide.slice(1)).join(" "), `Спишите ${text}`);
   assert.equal(copied.slides[2][0], `Вопрос 1 (2/${copied.slides.length - 1})`);
-  // A word wider than the slide, and a long explanation that is left out.
+  // A word wider than the slide, and a long explanation that goes on to the next slides.
   const wide = await build([q("short_answer", "Ш".repeat(900), { correct_answer: "да", explanation: words(300) })], { withKey: true });
-  assert.ok(!wide.slides.flat().some(line => line.includes("слово")));
+  assert.ok(wide.slides.at(-1)[0].startsWith("Ответ на вопрос 1 (") && wide.slides.flat().join(" ").includes("слово299"));
   assert.equal(wide.slides.flat().join("").split("Ш").length - 1, 1800);
   // Instructions that do not fit under the title get slides of their own.
   const rules = await build([q("short_answer", "?")], { instructions: words(90) });
@@ -155,13 +156,47 @@ test("long texts get smaller letters, then more slides, and lose nothing", async
 test("a formula becomes one unambiguous line without LaTeX", async () => {
   for (const [latex, text] of [
     ["\\frac{a+b}{c}", "(a+b)/c"], ["x^2-4", "x²−4"], ["\\sqrt{b^2-4ac}", "√(b²−4ac)"], ["1\\frac{1}{2}", "1 1/2"], ["x_1", "x₁"],
-    ["\\frac{x+1}{2}\\notin\\mathbb{R}", "((x+1)/2)∉ℝ"], ["1\\frac{1}{2}\\in\\mathbb{Q}", "1 (1/2)∈ℚ"], ["\\left(\\frac{a}{b}\\right)^{2}\\in\\mathbb{R}", "(a/b)²∈ℝ"],
+    ["\\frac{x+1}{2}\\notin\\mathbb{R}", "(x+1)/2∉ℝ"], ["1\\frac{1}{2}\\in\\mathbb{Q}", "1 1/2∈ℚ"], ["\\left(\\frac{a}{b}\\right)^{2}\\in\\mathbb{R}", "(a/b)²∈ℝ"],
     ["\\lim_{x\\to0}\\frac{\\sin x}{x}", "lim_(x→0)((sin x)/x)"], ["\\displaystyle\\sum_{i=1}^{10}i", "∑_(i=1)¹⁰i"], ["\\int_0^1x\\,dx", "∫₀¹x dx"], ["\\binom{n}{k}", "(C(n, k))"],
     ["\\vec{a}", "a\u20D7"], ["\\overline{AB}", "A\u0305B\u0305"], ["\\underline{x}", "x"], ["\\underbrace{a+b}_{n}", "(a+b)_(n)"], ["\\xrightarrow{t}", "→^(t)"],
     ["\\begin{cases}x+y=1\\\\x-y=2\\end{cases}", "{x+y=1; x−y=2"], ["\\begin{pmatrix}1&2\\\\3&4\\end{pmatrix}", "(1 2; 3 4)"], ["{a+b}^{2k}", "(a+b)^(2k)"], ["\\sqrt[n]{a+b}", "ⁿ√(a+b)"],
     ["\\phantom{9}5", "5"], ["\\foo{x}", "x"], ["\\frac{", ""],
   ]) assert.equal(formulaText(latex), text, latex);
-  const { slides, files } = await build([q("multiple_choice", "$\\frac{1}{2}$ и $\\mathbb{N}$, \\frac{a}{b} \\times 2, от $5 до $10", { options: ["$\\frac{$", "C:\\temp"] })]);
-  assert.deepEqual(slides[1].slice(1), ["1/2 и ℕ, a/b × 2, от $5 до $10", "А)", "Б) C:\\temp"]);
+  const { slides, files } = await build([q("multiple_choice", "$\\frac{1}{2}$ и $\\mathbb{N}$, \\frac{a}{b} \\times 2, \\left(1/2\\right) \\sqrt[3]{x}, от $5 до $10", { options: ["$\\frac{$", "C:\\temp"] })]);
+  assert.deepEqual(slides[1].slice(1), ["1/2 и ℕ, a/b × 2, (1/2) ³√x, от $5 до $10", "А)", "Б) C:\\temp"]);
   assert.ok(!files["ppt/slides/slide2.xml"].includes("\\frac"));
+});
+
+// mathPlain refuses \mathbb, so the same formula with it at the end goes the longer way.
+const longer = latex => formulaText(`${latex},\\mathbb{R}`).replace(/,ℝ$/, "");
+
+test("a formula too complex for mathPlain keeps its meaning", () => {
+  for (const [latex, text] of [
+    ["\\sqrt{2}x\\in\\mathbb{R}", "(√2)x∈ℝ"], ["\\forall x\\geq 0:\\ \\sqrt{x}^2=x", "∀x≥0: (√x)²=x"], ["{x^2}^3\\in\\mathbb{R}", "(x²)³∈ℝ"], ["\\log_2 8\\in\\mathbb{N}", "log₂8∈ℕ"],
+    ["\\mathbb{R}\\sqrt[3]{x}y", "ℝ(³√x)y"],
+  ]) assert.equal(formulaText(latex), text, latex);
+  for (const [latex, text] of [
+    // Roots: with a factor after them, as a base, one in another, a degree that could be taken for a power.
+    ["\\sqrt{x}y", "(√x)y"], ["\\sqrt{2}2", "(√2)2"], ["\\sqrt{4}a", "(√4)a"], ["{\\sqrt2}x", "(√2)x"], ["\\sqrt{\\sqrt{2}x}y", "(√((√2)x))y"], ["{\\sqrt{x}^2}^3", "((√x)²)³"],
+    ["2\\sqrt[3]{x}", "2(³√x)"], ["x^3\\sqrt{2}", "x³(√2)"], ["\\sqrt[n]{a}^2", "(ⁿ√a)²"], ["\\sqrt2\\sin x", "(√2) sin x"], ["\\sqrt2+1", "√2+1"],
+    // Fractions: before and after a factor, as a base, a mixed number and a product.
+    ["x\\frac{a}{b}", "x(a/b)"], ["\\frac{a}{b}\\frac{c}{d}", "(a/b)(c/d)"], ["{\\frac{a}{b}}^2", "(a/b)²"], ["\\sum_{i=1}^{n}\\frac{1}{i}", "∑_(i=1)ⁿ(1/i)"],
+    ["2\\frac{1}{2}", "2 1/2"], ["2\\left(\\frac{1}{2}\\right)", "2(1/2)"], ["2\\frac{1}{2}x", "2(1/2)x"], ["\\int_0^1\\frac{1}{x}dx", "∫₀¹(1/x)dx"],
+    // Longer bases, signs over and under, an empty base, cells of a matrix.
+    ["{-x}^2", "(−x)²"], ["{x_1}^2", "(x₁)²"], ["x_1^2", "x₁²"], ["{ab}^n", "(ab)ⁿ"], ["a^{b^c}", "a^(b^(c))"], ["\\binom{n}{k}^2", "(C(n, k))²"], ["f'^2", "f′²"],
+    ["\\vec{a}^2", "a\u20D7²"], ["\\overrightarrow{AB}", "(AB)\u20D7"], ["\\overline{AB}^2", "(A\u0305B\u0305)²"], ["\\overbrace{a+b}^{n}", "(a+b)^(n)"], ["f\\circ g", "f∘g"], ["90^\\circ", "90°"],
+    ["4{}_1^1\\mathrm{H}", "4 ₁¹H"], ["\\begin{pmatrix}1&-2\\\\3&4\\end{pmatrix}", "(1, −2; 3 4)"],
+    // Names of functions.
+    ["\\sin x\\cos x", "sin x cos x"], ["x\\ln y", "x ln y"], ["\\mathrm{tg}^2x", "tg²x"], ["\\operatorname{ctg}x", "ctg x"], ["\\lg x", "lg x"], ["\\log_a b", "log_(a)b"], ["2\\mathrm{NaOH}", "2 NaOH"],
+  ]) assert.equal(longer(latex), text, latex);
+});
+
+test("both ways of writing a formula say the same", () => {
+  const same = text => text.replace(/\s/g, "").replace(/-/g, "−");
+  for (const latex of ["\\sqrt{x}y", "\\sqrt{2}2", "\\sqrt{2}|x|", "\\sqrt{x}!", "\\sqrt{x^2}", "(\\sqrt{2})^2", "\\sqrt{x+1}^2", "\\sqrt2\\cdot x", "\\sqrt{2,5}", "\\frac{a}{b}x", "\\frac{a}{b}^2", "\\left(\\frac{a}{b}\\right)^2",
+    "a:\\frac{b}{c}", "\\frac{\\frac{a}{b}}{c}", "\\frac{a}{\\frac{b}{c}}", "\\sqrt{\\frac{a}{b}}", "\\frac{1}{\\sqrt2}", "\\frac{\\sqrt2}{2}x", "-\\frac{1}{2}", "(-x)^2", "x_1^2", "x^{2n}y", "\\sin^2x", "\\sin\\frac{x}{2}", "\\log_2 8",
+    "x^{\\frac{1}{2}}", "e^{\\sqrt2}x", "\\frac{x+1}{2}(y-1)", "\\frac{1}{2}\\cdot\\frac{3}{4}", "\\frac{d}{dx}f", "3\\cdot10^{-5}", "\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}", "\\arcsin\\sqrt{x}y", "5\\,\\text{см}^2"]) {
+    assert.ok(mathPlain(`$${latex}$`), latex);
+    assert.equal(same(longer(latex)), same(mathPlain(`$${latex}$`)), latex);
+  }
 });

@@ -16,7 +16,7 @@ const variant = (letter: string) => ({
   questions: [
     { ...base, id: `${letter}1`, type: "multiple_choice", question: `${letter}: $\\frac{1}{2}+\\frac{1}{2}$ неге тең?`, options: ["1", "2 < 3"], correct_answer: "1", explanation: "Жасырын түсіндірме" },
     { ...base, id: `${letter}2`, type: "problem", question: "v = {v} м/с, t = 2 с. $\\vec{s}\\in\\mathbb{R}$ неге тең?", variables: [{ name: "v", min: 2, max: 90 }], formula: "v*2", unit: "м" },
-    { ...base, id: `${letter}3`, type: "short_answer", question: "Неліктен?", correct_answer: `Жасырын жауап ${letter}` },
+    { ...base, id: `${letter}3`, type: "short_answer", question: "Неліктен? $\\sqrt{2}x\\in\\mathbb{R}$, $\\forall x\\geq 0:\\ \\sqrt{x}^2=x$, ${x^2}^3\\in\\mathbb{R}$, $\\log_2 8\\in\\mathbb{N}$", correct_answer: `Жасырын жауап ${letter}` },
   ],
 });
 
@@ -58,6 +58,8 @@ test("with the key every question is followed by its answer, with the numbers of
   const v = (await page.locator(".print-question").filter({ hasText: "м/с" }).textContent())!.match(/v = (\d+)/)![1];
   expect(slides[3][1]).toBe(`v = ${v} м/с, t = 2 с. s\u20D7∈ℝ неге тең?`);
   expect(slides[4]).toContain(`Дұрыс жауап: ${Number(v) * 2} м`);
+  // The same conversion as in the unit tests, here with a real DOMParser.
+  expect(slides[5][1]).toBe("Неліктен? (√2)x∈ℝ, ∀x≥0: (√x)²=x, (x²)³∈ℝ, log₂8∈ℕ");
   expect(slides[6]).toContain("Дұрыс жауап: Жасырын жауап A");
   expect(all).not.toMatch(/\\[a-z]/);
 });
