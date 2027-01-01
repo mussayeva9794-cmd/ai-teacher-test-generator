@@ -15,7 +15,7 @@ export type ComparedQuestion = Place & { also: Place[]; text: string; classes: C
 
 /** Works with a graded answer each class needs before it may be called weaker, and the smallest difference worth a word. */
 export const MIN_ANSWERS = 5;
-const MIN_GAP = 20;
+export const MIN_GAP = 20;
 /**
  * The smallest noticeable difference. The fewer works and the more classes, the further apart chance alone puts them: with this
  * factor, equally strong classes give about one false question in a test of 20. 30 points for two classes of 25, 40 for five.

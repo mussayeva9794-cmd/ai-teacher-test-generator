@@ -309,6 +309,16 @@ export const en: Dictionary = {
       fewLead: (answers: number, students: number) => `It is too early to judge these topics: that takes at least ${answers} answers and at least ${students} ${students === 1 ? "student" : "students"}.`,
       none: "The submitted work has no scored answers with a topic yet.",
       print: "Print topics",
+      progress: {
+        better: "Better",
+        worse: "Worse",
+        same: "About the same",
+        unsure: "Few answers in these two tests, so it is too early to speak of a change",
+        figures: (before: number, after: number) => `was ${before}%, now ${after}%`,
+        dated: (before: number, from: string, after: number, to: string) => `was ${before}% (${from}), now ${after}% (${to})`,
+        improved: (n: number) => `What got better (${n})`,
+        note: (gap: number) => `“Was” and “now” are the first and the latest test that say enough about a topic. Only students who took both are counted. Tests where many answers on the topic have no score of their own are not compared. A difference of less than ${gap} percentage points counts as small. The tests themselves may have differed in difficulty.`,
+      },
       warmUp: {
         open: "Warm-up on the board",
         note: "Questions from the class's past tests on its weakest topics, up to 5 at a time. No student names appear on the board.",

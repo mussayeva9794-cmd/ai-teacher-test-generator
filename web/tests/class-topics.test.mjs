@@ -91,6 +91,134 @@ test("no works, no labels and broken results give nothing to show", () => {
   assert.deepEqual([data.works, judged(data), data.few, data.unlabelled], [3, [], [], true]);
 });
 
+// Change over time. Dates in works run oldest first, as the route sends them.
+const day = (date) => ({ submitted_at: `${date}T08:00:00Z` });
+const crowd = (count) => Array.from({ length: count }, (_, i) => student(i + 1));
+/** Works of students from..to on one test, each with `right` right answers out of `of`. */
+const sat = (test_id, date, [from, to], right, of, extra) => Array.from({ length: to - from + 1 }, (_, i) =>
+  work(test_id, `s${from + i}`, [...times(right, "Дроби", 1), ...times(of - right, "Дроби", 0)], { ...day(date), ...extra }));
+const changeOf = (count, works) => judged(classTopics(crowd(count), works)).find(({ name }) => name === "Дроби")?.change;
+const short = (change) => change && [change.kind, change.before, change.after, change.from.slice(0, 10), change.to.slice(0, 10)];
+
+test("a topic in two tests gets its first and latest result; the combined figures stay as they were", () => {
+  const works = [...sat("t1", "2026-09-10", [1, 20], 1, 4), ...sat("t2", "2026-10-10", [1, 20], 3, 4)];
+  const data = classTopics(crowd(20), works);
+  assert.deepEqual(brief(judged(data)), [["Дроби", 50, 2, 160, 20]]);
+  assert.deepEqual(short(data.fine[0].change), ["better", 25, 75, "2026-09-10", "2026-10-10"], "a topic off the weak list keeps its success");
+  assert.equal(short(changeOf(20, [...sat("t1", "2026-09-10", [1, 20], 3, 4), ...sat("t2", "2026-10-10", [1, 20], 1, 4)]))[0], "worse");
+  assert.equal(changeOf(20, sat("t1", "2026-09-10", [1, 20], 1, 4)), undefined, "one test has nothing to compare");
+});
+
+test("with three tests the first and the latest are compared, by when the class wrote them", () => {
+  const works = [...sat("z", "2026-09-10", [1, 20], 1, 4), ...sat("m", "2026-10-10", [1, 20], 4, 4), ...sat("a", "2026-11-10", [1, 20], 3, 4)];
+  assert.deepEqual(short(changeOf(20, works)), ["better", 25, 75, "2026-09-10", "2026-11-10"]);
+});
+
+test("a small difference is about the same, and a bigger one needs enough answers to be called a change", () => {
+  const pair = (count, before, after, of) => short(changeOf(count, [...sat("t1", "2026-09-10", [1, count], before, of), ...sat("t2", "2026-10-10", [1, count], after, of)]));
+  assert.deepEqual(pair(20, 10, 13, 20).slice(0, 3), ["same", 50, 65]);
+  assert.deepEqual(pair(20, 13, 10, 20).slice(0, 3), ["same", 65, 50]);
+  assert.equal(pair(20, 10, 14, 20)[0], "better", "20 points with 400 answers");
+  assert.equal(pair(5, 1, 2, 4)[0], "unsure", "25 points with 20 answers on each side may be chance");
+  assert.equal(pair(5, 0, 2, 4)[0], "better", "50 points with 20 answers");
+});
+
+test("only the same students are compared", () => {
+  // Eight strong students wrote the first test only; the other twelve did not change at all.
+  const works = [...sat("t1", "2026-09-10", [1, 12], 2, 4), ...sat("t1", "2026-09-10", [13, 20], 4, 4), ...sat("t2", "2026-10-10", [1, 12], 2, 4)];
+  assert.deepEqual(short(changeOf(20, works)).slice(0, 3), ["same", 50, 50]);
+  assert.equal(changeOf(20, [...sat("t1", "2026-09-10", [1, 10], 0, 4), ...sat("t2", "2026-10-10", [11, 20], 4, 4)]), undefined, "two halves of a class");
+});
+
+test("too few students or answers on either side show nothing", () => {
+  const first = sat("t1", "2026-09-10", [1, 25], 0, 8), last = sat("t2", "2026-10-10", [1, 25], 8, 8);
+  assert.equal(changeOf(25, [...first, ...last.slice(0, 2)]), undefined);
+  assert.equal(changeOf(25, [...first, ...last.slice(0, 12)]), undefined, "fewer than half of the class do not speak for it");
+  assert.equal(changeOf(25, [...first.slice(0, 2), ...last]), undefined);
+  assert.equal(short(changeOf(25, [...first, ...last.slice(0, 13)]))[0], "better");
+  assert.equal(changeOf(9, [...sat("t1", "2026-09-10", [1, 9], 0, 1), ...sat("t2", "2026-10-10", [1, 9], 1, 1)]), undefined, "nine answers");
+  // A third test only two students have handed in so far does not replace the second one.
+  assert.deepEqual(short(changeOf(25, [...first, ...last, ...sat("t3", "2026-11-10", [1, 2], 0, 8)])).slice(1), [0, 100, "2026-09-10", "2026-10-10"]);
+});
+
+test("answers without a score are no zeros in the comparison, and a test without scores is not the latest", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 1, 4), second = sat("t2", "2026-10-10", [1, 20], 3, 4);
+  const waiting = crowd(20).map(({ student_id }) => work("t3", student_id, times(4, "Дроби", 0, { requires_manual_review: true }), { ...day("2026-11-10"), percentage: null }));
+  assert.deepEqual(short(changeOf(20, [...first, ...second, ...waiting])), ["better", 25, 75, "2026-09-10", "2026-10-10"]);
+});
+
+test("a work with unscored answers on the topic is left out of the comparison only", () => {
+  const open = (count) => times(count, "Дроби", 0, { requires_manual_review: true });
+  const first = sat("t1", "2026-09-10", [1, 20], 4, 8);
+  const partly = sat("t2", "2026-10-10", [1, 20], 2, 2).map((item) => ({ ...item, percentage: null, per_question: [...item.per_question, ...open(6)] }));
+  const data = classTopics(crowd(20), [...first, ...partly]);
+  assert.deepEqual([brief(judged(data)), data.unscored], [[["Дроби", 60, 2, 200, 20]], 120], "the combined figures still have the scored answers");
+  assert.equal(judged(data)[0].change, undefined, "two right answers out of eight are not 100%");
+  // The order of the answers does not matter, and a first test with unscored answers is no better a base.
+  const before = first.map((item) => ({ ...item, per_question: [...open(1), ...item.per_question] }));
+  assert.equal(changeOf(20, [...before, ...sat("t2", "2026-10-10", [1, 20], 8, 8)]), undefined);
+  // Unscored answers on another topic do not matter.
+  const other = sat("t2", "2026-10-10", [1, 20], 8, 8).map((item) => ({ ...item, per_question: [...item.per_question, answer("Сочинение", 0, { requires_manual_review: true })] }));
+  assert.deepEqual(short(changeOf(20, [...first, ...other])).slice(0, 3), ["better", 50, 100]);
+});
+
+test("the latest attempt counts and dates the work: a test the class wrote again moves to its new date", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 0, 4), other = sat("t2", "2026-10-10", [1, 20], 2, 4), again = sat("t1", "2026-11-10", [1, 20], 4, 4);
+  assert.deepEqual(short(changeOf(20, [...first, ...other, ...again])), ["better", 50, 100, "2026-10-10", "2026-11-10"]);
+  // One student wrote the first test late: it keeps its date, and this student, who did them in the other order, is left out.
+  const late = [...first.slice(1), ...sat("t2", "2026-10-10", [1, 20], 4, 4), ...sat("t1", "2026-12-10", [1, 1], 4, 4)];
+  assert.deepEqual(short(changeOf(20, late)), ["better", 0, 100, "2026-09-10", "2026-10-10"]);
+  assert.equal(changeOf(20, [...first, ...sat("t1", "2026-11-10", [1, 20], 4, 4)]), undefined, "one test written twice is still one test");
+});
+
+test("a test with many unscored answers is not compared, as its complete works are mostly the right ones", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 2, 4);
+  // One short answer and three choices. Exact short answers are scored at once; the other eight wait, and turn out wrong.
+  const exact = sat("t2", "2026-10-10", [1, 12], 3, 4);
+  const others = (short) => crowd(20).slice(12).map(({ student_id }) => work("t2", student_id, [short, answer("Дроби", 1), ...times(2, "Дроби", 0)], day("2026-10-10")));
+  const waiting = answer("Дроби", 0, { requires_manual_review: true });
+  assert.equal(changeOf(20, [...first, ...exact, ...others(waiting)]), undefined);
+  assert.deepEqual(short(changeOf(20, [...first, ...exact, ...others(answer("Дроби", 0))])).slice(0, 3), ["same", 50, 55]);
+  // A total from the teacher gives the short answer no score of its own, so the test stays out.
+  const totals = others(answer("Дроби", null)).map((item) => ({ ...item, percentage: 30, manually_reviewed_by: "teacher", per_question_scoring: "unscored" }));
+  assert.equal(changeOf(20, [...first, ...exact, ...totals]), undefined);
+  // The same holds for the earlier test.
+  const late = [...exact, ...others(waiting)].map((item) => ({ ...item, test_id: "t0", ...day("2026-08-10") }));
+  assert.equal(changeOf(20, [...late, ...first]), undefined);
+});
+
+test("blank essays scored at once do not speak for those still waiting", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 1, 2);
+  const blank = sat("t2", "2026-10-10", [1, 11], 0, 2);
+  const waiting = crowd(20).slice(11).map(({ student_id }) => work("t2", student_id, times(2, "Дроби", null, { requires_manual_review: true }), day("2026-10-10")));
+  assert.equal(changeOf(20, [...first, ...blank, ...waiting]), undefined);
+});
+
+test("up to one work in ten may have unscored answers, and a third test with many of them leaves the other two", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 1, 4);
+  const withWaiting = (count, test_id, date) => sat(test_id, date, [1, 20], 3, 4).map((item, i) => i < count ? { ...item, per_question: [...item.per_question, answer("Дроби", 0, { requires_manual_review: true })] } : item);
+  const second = (count) => short(changeOf(20, [...first, ...withWaiting(count, "t2", "2026-10-10")]));
+  assert.deepEqual(second(1).slice(0, 3), ["better", 25, 75]);
+  assert.deepEqual(second(2).slice(0, 3), ["better", 25, 75], "exactly one in ten");
+  assert.equal(second(3), undefined);
+  assert.deepEqual(short(changeOf(20, [...first, ...sat("t2", "2026-10-10", [1, 20], 3, 4), ...withWaiting(8, "t3", "2026-11-10")])), ["better", 25, 75, "2026-09-10", "2026-10-10"]);
+});
+
+test("days are those of Kazakhstan, as on the page", () => {
+  const pair = (from, to) => short(changeOf(20, [...sat("t1", "", [1, 20], 0, 4, { submitted_at: from }), ...sat("t2", "", [1, 20], 4, 4, { submitted_at: to })]));
+  assert.equal(pair("2026-09-12T19:30:00Z", "2026-09-13T05:00:00Z"), undefined, "both on 13 September");
+  assert.equal(pair("2026-09-12T18:30:00Z", "2026-09-12T19:30:00Z")[0], "better", "12 and 13 September, though one day in UTC");
+});
+
+test("two tests on one day are not a change over time", () => {
+  assert.equal(changeOf(20, [...sat("t1", "2026-09-10", [1, 20], 0, 4), ...sat("t2", "2026-09-10", [1, 20], 4, 4, { submitted_at: "2026-09-10T09:00:00Z" })]), undefined);
+});
+
+test("points weigh the comparison as they weigh the topic", () => {
+  const heavy = (test_id, date, score) => crowd(10).map(({ student_id }) => work(test_id, student_id, [answer("Дроби", score, { points: 3 }), ...times(3, "Дроби", 0)], day(date)));
+  assert.deepEqual(short(changeOf(10, [...heavy("t1", "2026-09-10", 0), ...heavy("t2", "2026-10-10", 1)])).slice(0, 3), ["better", 0, 50]);
+});
+
 test("the number of students needed agrees with its noun", () => {
   const { ru, en } = dictionaries;
   assert.match(ru.classes.topics.fewLead(10, 1), /не меньше 1 ученика\./);
