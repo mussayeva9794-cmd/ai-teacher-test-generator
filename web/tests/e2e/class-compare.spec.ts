@@ -61,7 +61,7 @@ test("two classes: averages, the questions where they differ and what is hard fo
   await all.focus();
   await page.keyboard.press("Enter");
   await expect(compare.locator("details .item-stat")).toHaveCount(4);
-  await expect(compare.locator("details")).toContainText("не меньше 20 процентных пунктов");
+  await expect(compare.locator("details")).toContainText("для двух классов по 25 работ — от 30 процентных пунктов");
   await fits(page);
 });
 
@@ -69,7 +69,7 @@ test("five classes with a long name fit a phone, and the smallest one is not jud
   await openAnalytics(page, five);
   await expect(block(page).locator("tbody tr")).toHaveCount(5);
   const first = block(page).locator(":scope > div > .item-stat").first();
-  await expect(first).toContainText("7В: 33% (мало для вывода: оценено 3 из 3)");
+  await expect(first).toContainText("7В: 33% (мало ответов для вывода: 3)");
   await expect(first).toContainText("Разобрать ещё раз: 7Ә");
   await block(page).locator("summary").click();
   await fits(page);
@@ -83,9 +83,24 @@ test("five classes with a long name fit a phone, and the smallest one is not jud
 test("in Kazakh", async ({ page }) => {
   await openAnalytics(page, two, { locale: "kk" });
   await expect(block(page).getByRole("heading").first()).toHaveText("Сыныптарды салыстыру");
-  await expect(block(page)).toContainText("Қайта талдау керек: 7Ә");
+  await expect(block(page)).toContainText("Қай сыныппен қайта талдау керек: 7Ә");
   await fits(page);
   await shot(page, "kk-360");
+});
+
+test("only the five biggest differences stand open, and a claim about all classes is about those that had the question", async ({ page }) => {
+  const many = { ...variant, questions: Array.from({ length: 8 }, (_, i) => ({ ...variant.questions[1], id: `q${i + 1}`, question: `Вопрос на тему ${i + 1}` })) };
+  const other = { ...many, questions: many.questions.map(question => ({ ...question, question: `Другой: ${question.question}` })) };
+  const works = [...group("7А", 25, [25, 25, 25, 25, 25, 25, 25, 2]), ...group("7Ә", 25, [6, 5, 4, 3, 2, 1, 0, 2])];
+  await openAnalytics(page, [...works, ...group("7Б", 25, [25, 25, 25, 25, 25, 25, 25, 25], "Variant B")], { tests: { "Variant A": many, "Variant B": other } });
+  const open = block(page).locator(":scope > div").first();
+  await expect(open.locator(".item-stat > b")).toHaveText([7, 6, 5, 4, 3].map(n => `Вопрос ${n} (Вариант A)`));
+  await expect(open).toContainText("Показаны 5 вопросов с самой большой разницей из 7.");
+  await expect(block(page).getByRole("heading", { name: "Трудно всем: меньше 50% в каждом классе, где был этот вопрос" })).toBeVisible();
+  await block(page).locator("summary").click();
+  await expect(block(page).locator("details .item-stat").first()).toContainText("Разобрать ещё раз: 7Ә");
+  await fits(page);
+  await shot(page, "ru-360-many");
 });
 
 test("in English, with works waiting for the teacher", async ({ page }) => {

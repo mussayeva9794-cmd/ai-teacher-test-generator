@@ -31,7 +31,7 @@ test("differences come biggest first with the class to repeat; what is hard for 
   const data = compare(A, [...group("l1", 20, [20, 6, 18]), ...group("l2", 20, [10, 5, 2])]);
   assert.deepEqual(data.classes.map(({ name, works, checked }) => [name, works, checked]), [["7А", 20, 20], ["7Б", 20, 20]]);
   assert.deepEqual(brief(data.differ), [[3, 80, ["7Б"]], [1, 50, ["7Б"]]]);
-  assert.deepEqual(brief(data.everywhere), [[2, 0, ["7А", "7Б"]]]);
+  assert.deepEqual(brief(data.everywhere), [[2, 0, []]]);
   assert.deepEqual(data.differ[0].classes.map(({ name, percent }) => [name, percent]), [["7А", 90], ["7Б", 10]]);
   assert.deepEqual([data.judged, data.apart, data.outside, data.questions.length], [true, false, 0, 3]);
 });
@@ -64,9 +64,14 @@ test("small classes are shown and never called weaker", () => {
 test("the fewer the works, the bigger the difference has to be", () => {
   const gap = (n, a, b) => compare(A, [...group("l1", n, [a, n, n]), ...group("l2", n, [b, n, n])]).differ.length;
   assert.equal(gap(5, 4, 2), 0, "two students of five may be chance");
-  assert.equal(gap(5, 5, 2), 1);
-  assert.equal(gap(30, 30, 24), 1, "20 points between whole classes");
+  assert.equal(gap(5, 5, 2), 0, "nor are three");
+  assert.equal(gap(5, 5, 1), 1);
+  assert.equal(gap(30, 30, 24), 0, "20 points between whole classes may be chance too");
   assert.equal(gap(30, 30, 25), 0);
+  assert.equal(gap(30, 30, 22), 0);
+  assert.equal(gap(30, 30, 21), 1, "30 points are not");
+  assert.equal(gap(300, 300, 244), 0, "however many works, less than 20 points is not worth a word");
+  assert.equal(gap(300, 300, 240), 1);
   assert.equal(compare(A, [...group("l1", 5, [4, 5, 5]), ...group("l2", 5, [2, 5, 5])]).judged, true, "enough to say there is no clear difference");
 });
 
@@ -75,6 +80,34 @@ test("with several classes each one behind the best is named, and a small class 
   assert.deepEqual(brief(compare(A, all).differ), [[1, 60, ["7Б", "10А"]], [2, 60, ["7А", "7Б"]]]);
   const small = compare(A, [...group("l1", 20, [8, 20, 20]), ...group("l2", 20, [8, 20, 20]), ...group("l3", 2, [2, 2, 2])]);
   assert.deepEqual([small.differ, small.everywhere], [[], []], "100% in the small class: not hard for everyone");
+});
+
+test("the more classes are judged, the bigger the difference has to be; only those clearly behind are named", () => {
+  const pair = [...group("l1", 25, [23, 25, 25]), ...group("l2", 25, [15, 25, 25])];
+  assert.deepEqual(brief(compare(A, pair).differ), [[1, 32, ["7Б"]]]);
+  assert.deepEqual(compare(A, [...pair, ...group("l3", 25, [20, 25, 25])]).differ, [], "32 points among three classes may be chance");
+  assert.deepEqual(brief(compare(A, [...pair, ...group("l3", 2, [1, 2, 2])]).differ), [[1, 32, ["7Б"]]], "a class too small to judge does not count");
+  // 7А is below 50% too, but not clearly behind the others: it is not named as weaker, the question is listed as hard for all.
+  const low = compare(A, [...group("l1", 25, [11, 25, 25]), ...group("l2", 25, [1, 25, 25])]);
+  assert.deepEqual([brief(low.differ), brief(low.everywhere)], [[[1, 40, ["7Б"]]], [[1, 40, ["7Б"]]]]);
+});
+
+test("a question that stands twice in a shuffled variant does not double the students", () => {
+  const made = makeVariants(variant(question("q1", "Один"), question("q2", "Один"), question("q3"))), own = made["Variant A"].questions;
+  const shown = (n) => compare(made, [...group("l1", n, [n, n, n], {}, own), ...group("l2", n, [0, 0, n], {}, own)]);
+  const [twice] = shown(3).questions;
+  assert.equal(shown(3).questions.length, 2);
+  assert.deepEqual(twice.classes.map(({ percent, graded, taken, few }) => [percent, graded, taken, few]), [[100, 3, 3, true], [0, 3, 3, true]]);
+  assert.deepEqual(shown(3).differ, []);
+  // Six students need 61 points; counted as twelve they would need 43.
+  const six = compare(made, [...group("l1", 6, [6, 6, 6], {}, own), ...group("l2", 6, [3, 3, 6], {}, own)]);
+  assert.deepEqual(six.differ, []);
+});
+
+test("hard for everyone speaks of the classes that had the question", () => {
+  const b = [question("q1", "Другой"), question("q2", "Ещё один")];
+  const data = compare({ ...A, "Variant B": variant(...b) }, [...group("l1", 9, [1, 9, 9]), ...group("l2", 9, [1, 9, 9]), ...group("l3", 9, [9, 9], { variant_name: "Variant B" }, b)]);
+  assert.deepEqual(data.everywhere.map(({ number, classes: rows }) => [number, rows.length, data.classes.length]), [[1, 2, 3]]);
 });
 
 test("answers without a score are left out, and a few scored ones do not speak for the class", () => {
