@@ -40,7 +40,7 @@ test("a teacher checks the reminder, edits it, copies it and sends it to WhatsAp
   await remind(page, "7А").click();
   // The interface is Russian, the test is Kazakh. Nobody's email gets into the class chat.
   const field = page.getByLabel("Текст сообщения");
-  const message = (...names: string[]) => `Тест туралы еске саламыз: Бөлшектер: 1/2\nСоңғы мерзім: 28 желтоқсан, 18:00\nhttps://example.com/s/two\n\nМына ${names.length > 1 ? "оқушылардың" : "оқушының"} жұмысын күтіп отырмыз:\n${names.join("\n")}\n\nМұғалімнің сынып тізіміндегі поштаңызбен Google арқылы кіріңіз.\nБірдеңе шықпай жатса, мұғалімге жазыңыз.`;
+  const message = (...names: string[]) => `Тест туралы еске саламыз: Бөлшектер: 1/2\nСоңғы мерзім: 28 желтоқсан, 18:00\nhttps://example.com/s/two\n\nМына оқушылардың жұмысын күтіп отырмыз:\n${names.join("\n")}\n\nМұғалімнің сынып тізіміндегі поштаңызбен Google арқылы кіріңіз.\nБірдеңе шықпай жатса, мұғалімге жазыңыз.`;
   await expect(field).toHaveValue(message("Болат Ким", "Вера"));
   await expect(page.getByText("У класса несколько открытых ссылок (2). В сообщении та, что создана 21 окт., 15:00 (Вариант A).")).toBeVisible();
   await expect(page.getByText("Учеников без имени в списке класса: 1.")).toBeVisible();
@@ -60,6 +60,7 @@ test("a teacher checks the reminder, edits it, copies it and sends it to WhatsAp
   await expect(changed).toBeVisible();
   await expect(field).toHaveValue("Болат, Вера, ждём вас & ваши работы");
   await page.getByRole("button", { name: "Составить текст заново" }).click();
+  // One name is left, but a student without a name is missing too: the heading stays plural.
   await expect(field).toHaveValue(message("Вера"));
   await expect(changed).toHaveCount(0);
   // A text nobody edited follows the results; once everyone has submitted there is nothing to remind of.
@@ -68,6 +69,27 @@ test("a teacher checks the reminder, edits it, copies it and sends it to WhatsAp
   await expect(page.getByText("Сдали все ученики класса.")).toBeVisible();
   await expect(remind(page, "7А")).toHaveCount(0);
   await expect(field).toHaveCount(0);
+});
+
+test("a link with an earlier version of the test is used with a warning, and only when there is no current one", async ({ page }) => {
+  const state = {
+    links: [link("old", { outdated: 2 }), link("b-old", { class_id: "b", outdated: 0, created_at: "2026-10-22T10:00:00Z" }), link("b-new", { class_id: "b" })],
+    classes: [group("a", "7А", [member("s3", "Вера")]), group("b", "7Б", [member("b1", "Дана")])], works: [],
+  };
+  await openResults(page, state);
+  const warning = page.getByText("Кто откроет её, получит старую версию");
+  await remind(page, "7Б").click();
+  await expect(page.getByLabel("Текст сообщения")).toHaveValue(/\/s\/b-new\n/);
+  await expect(warning).toHaveCount(0);
+  await remind(page, "7Б").click();
+  await remind(page, "7А").click();
+  await expect(warning).toContainText("отличаются 2 вопроса.");
+  await expect(page.getByText("Чтобы дать изменённый тест, создайте новую ссылку на вкладке «Поделиться».")).toBeVisible();
+  await expect(page.getByLabel("Текст сообщения")).toHaveValue(/\/s\/old\n\nМына оқушының жұмысын/);
+  await expect(page.getByRole("link", { name: "Отправить в WhatsApp" })).toBeVisible();
+  // The names and the message are copied by buttons with different labels.
+  await expect(page.getByRole("button", { name: "Скопировать список: 7А" })).toHaveText("Скопировать список");
+  await expect(page.getByRole("button", { name: "Скопировать", exact: true })).toHaveCount(1);
 });
 
 test("a class whose link does not work gets an explanation instead of a reminder", async ({ page }) => {

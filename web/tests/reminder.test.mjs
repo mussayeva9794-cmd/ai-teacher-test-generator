@@ -19,6 +19,18 @@ test("the message has the title, the deadline, the link and the names in the lan
   assert.match(text(names, { settings, language: "english" }), /^A reminder about the test: Дроби\nDeadline: 28 December.* 18:00\nhttps:\S+\n\nWe are still waiting for work from:\nАружан\nБолат\n\nSign in with Google .*\nIf something isn't working, write to your teacher\.$/);
 });
 
+test("the heading counts the students, not the names written", () => {
+  const heading = (language, names, missing) => reminderText({ title: "Дроби", language }, { url, class_id: "7A", settings: {} }, names, missing).split("\n")[3];
+  // Two namesakes, or one student with a name and one without.
+  assert.equal(heading("kazakh", ["Вера"], 2), "Мына оқушылардың жұмысын күтіп отырмыз:");
+  assert.equal(heading("kazakh", ["Вера"], 1), "Мына оқушының жұмысын күтіп отырмыз:");
+  // These read the same for one and for many.
+  for (const missing of [1, 2]) {
+    assert.equal(heading("russian", ["Вера"], missing), "Кого ещё ждём:");
+    assert.equal(heading("english", ["Вера"], missing), "We are still waiting for work from:");
+  }
+});
+
 test("without a deadline, a title or names the message has no empty parts", () => {
   assert.equal(text([], { title: " \n ", settings: null }), `Напоминание: пройдите, пожалуйста, тест по ссылке.\n${url}\n\nВойдите через Google с той почтой, которая есть у учителя в списке класса.\nЕсли что-то не получается, напишите учителю.`);
   assert.ok(text(["А"], { title: " 1/2 \n + 1/3 " }).startsWith(`Напоминание о тесте: 1/2 + 1/3\n${url}\n\nКого ещё ждём:\nА\n`));

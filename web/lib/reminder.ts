@@ -37,14 +37,17 @@ export function reminderNames(missing: Member[], roster: Member[]) {
   return { names, unnamed: missing.length - all.length, shared: names.filter((name) => roster.filter(same(name)).length > 1) };
 }
 
-/** Students read it, so it is in the language of the test, like the message with the link. */
-export function reminderText(test: Pick<TestRow, "title" | "language">, link: MessageLink, names: string[]): string {
+/**
+ * Students read it, so it is in the language of the test, like the message with the link.
+ * `missing`: how many students it is for; there are fewer names when some are shared or not known.
+ */
+export function reminderText(test: Pick<TestRow, "title" | "language">, link: MessageLink, names: string[], missing = names.length): string {
   const locale = testLocale(test.language);
   const { reminder: r, shareMessage: m } = dictionaries[locale];
   const title = test.title.replace(/\s+/g, " ").trim(), deadline = link.settings?.deadline_at;
   return [
     [title ? r.about(title) : r.untitled, deadline && m.deadline(formatDate(locale, deadline, "dayTimeLong")), link.url],
-    names.length ? [r.waiting(names.length), ...names] : [],
+    names.length ? [r.waiting(missing), ...names] : [],
     [m.classAccess, r.help],
   ].map((part) => part.filter(Boolean).join("\n")).filter(Boolean).join("\n\n");
 }

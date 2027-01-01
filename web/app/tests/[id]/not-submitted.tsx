@@ -50,7 +50,7 @@ export function NotSubmitted({ t, test, links, pageClasses, attempts, count, fre
       const copy = () => navigator.clipboard.writeText(text).then(() => setCopied({ list, ok: true }), () => setCopied({ list, ok: false }));
       const group = roster!.classes.find(item => item.id === row.id)!;
       return <div key={row.id} className="list-item not-submitted">
-        <div className="row"><div><b>{row.name}</b><div className="small">{text ? p.missingCount(row.missing.length, row.total) : row.total ? p.missingNone : p.classEmpty}</div></div>{text && <button type="button" className="btn" aria-label={`${t.shareMessage.copy}: ${row.name}`} onClick={() => void copy()}>{t.shareMessage.copy}</button>}</div>
+        <div className="row"><div><b>{row.name}</b><div className="small">{text ? p.missingCount(row.missing.length, row.total) : row.total ? p.missingNone : p.classEmpty}</div></div>{text && <button type="button" className="btn" aria-label={`${p.missingCopy}: ${row.name}`} onClick={() => void copy()}>{p.missingCopy}</button>}</div>
         <div className="small" role="status">{!text || copied.list !== list ? "" : copied.ok ? p.missingCopied : t.shareMessage.copyFailed}</div>
         {text && <ul tabIndex={0} aria-label={row.name}>{row.missing.map(name => <li key={name}>{name}</li>)}</ul>}
         {text && <Reminder test={test} links={links} group={group} missing={missingMembers(group, complete!)} state={reminders[row.id]} onState={state => setReminders(all => ({ ...all, [row.id]: state }))} />}
