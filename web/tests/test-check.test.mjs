@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { demoVariant } from "../lib/demo-test.ts";
 import { dictionaries } from "../lib/i18n/dictionaries/index.ts";
-import { checkTest } from "../lib/test-check.ts";
+import { canCheck, checkTest } from "../lib/test-check.ts";
 
 let count = 0;
 const base = () => ({ id: `q${++count}`, explanation: "Потому что", skill_tag: "тема" });
@@ -102,9 +102,38 @@ test("missing explanations and topics are counted among the checked questions", 
 
 test("there is nothing to check in a written work or a single question", () => {
   const dictation = { ...base(), type: "dictation", dictation_mode: "dictation", question: "Напишите", correct_answer: "Кот спит." };
-  for (const questions of [[], [essay()], [dictation, essay()], [other(1)], [other(1), dictation]]) assert.equal(checkTest(questions), null);
+  for (const questions of [[], [essay()], [dictation, essay()], [other(1)], [other(1), dictation]]) assert.equal(canCheck(questions), false);
+  assert.equal(canCheck([other(1), short("", "")]), true);
   // A question cleared while it is rewritten does not close the panel.
   assert.deepEqual(checkTest([other(1), short("", "")]), { findings: [], skipped: [2] });
+});
+
+test("letter case that carries the meaning tells questions apart, a capital at the start does not", () => {
+  for (const [a, b] of [["CO", "Co"], ["СО", "Со"], ["Mg", "mg"], ["NO", "No"], ["CO2", "Co2"]]) {
+    silent(short(`Что обозначает ${a}?`, "вещество"), short(`Что обозначает ${b}?`, "вещество"));
+    silent(short(`${a} деген не?`, "зат"), short(`${b} деген не?`, "зат"));
+    silent(choice("Что это за запись?", ["Вещество", "Металл", "Единица"]), choice(`Запись ${a}`, ["Вещество", "Металл"]), choice(`Запись ${b}`, ["Вещество", "Металл"], "Металл"));
+  }
+  silent(short("Переведите 1 МВт в ватты", "не знаю"), short("Переведите 1 мВт в ватты", "не знаю"));
+  silent(short("1 МВт неше ватт", "көп"), short("1 мВт неше ватт", "көп"));
+  silent(claim("В печени много витамина А", "Верно"), claim("В печени много витамина а", "Неверно"));
+  // In the options and the answers too.
+  silent(choice("Выберите обозначение магния", ["Mg", "Na", "Fe"]), choice("Выберите обозначение магния", ["mg", "Na", "Fe"]));
+  silent(choice("Какая мощность больше?", ["1 МВт", "1 кВт", "1 Вт"]), choice("Какая мощность больше?", ["1 мВт", "1 кВт", "1 Вт"], "1 кВт"));
+  // Ordinary capitals.
+  same(short("В каком городе находится Байтерек?", "Астана"), short("в каком городе находится байтерек", "астана"));
+  same(short("Столица страны? Назовите её.", "Астана"), short("столица страны? назовите ее", "Астана"));
+  same(short("ҚАЗАҚСТАННЫҢ астанасы қай қала?", "Астана"), short("Қазақстанның астанасы қай қала?", "Астана"));
+  same(short("Is the Sun a star?", "Yes it is"), short("is the sun a star", "yes it is"));
+  same(short("Что обозначает формула CO?", "Угарный газ"), short("что обозначает формула CO", "угарный газ"));
+  assert.deepEqual(found([choice("Формула CO", ["Газ", "Металл", "Соль"]), choice("формула CO?", ["газ", "металл", "соль"], "металл")]), [["conflict", [1, 2]]]);
+});
+
+test("old rows with empty or broken fields do not stop the check", () => {
+  const odd = (extra) => short(`Термин ${++count}`, `ответ ${count}`, extra);
+  const { findings } = checkTest([odd({ options: null, items: null, pairs: null }), odd({ options: [null, 5], skill_tag: 7 }), odd({ options: "abc", skill_tag: null, explanation: { a: 1 } }), choice("Выбор", ["а", "б", "в"], "а", { items: null, pairs: null, correct_answers: null, explanation: 5 })]);
+  assert.deepEqual(findings.map(({ kind, numbers }) => [kind, numbers]), [["explanation", [3, 4]], ["topic", [2, 3]]]);
+  assert.deepEqual(checkTest([choice("Выбор", null, "а"), { ...base(), type: "ordering", question: "Порядок", items: null, options: null, correct_answer: "" }]), { findings: [], skipped: [1, 2] });
 });
 
 test("the demo tests, written by people, raise no alarm about answers", () => {

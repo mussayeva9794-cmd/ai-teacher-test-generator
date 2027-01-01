@@ -2,7 +2,7 @@
 
 import { useId, useMemo, useState } from "react";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
-import { checkTest, type Finding } from "@/lib/test-check";
+import { canCheck, checkTest, type Finding } from "@/lib/test-check";
 import type { Question } from "@/lib/types";
 
 // More buttons would hide the next remark; once these questions are fixed, the others take their place.
@@ -12,9 +12,8 @@ const SHOWN = 12;
 export function TestCheck({ t, questions, variant }: { t: Dictionary; questions: Question[]; variant: string }) {
   const c = t.check, id = useId();
   const [open, setOpen] = useState(false);
-  const check = useMemo(() => checkTest(questions), [questions]);
-  if (!check) return null;
-  const { findings, skipped } = check;
+  const { findings, skipped } = useMemo(() => open ? checkTest(questions) : { findings: [], skipped: [] }, [open, questions]);
+  if (!canCheck(questions)) return null;
   const text = ({ kind, numbers: { length: n }, total, place = 0 }: Finding) =>
     kind === "same" || kind === "conflict" ? c[kind] : kind === "position" ? c.position(place + 1, n, total) : c[kind](n, total);
   function goTo(number: number) {

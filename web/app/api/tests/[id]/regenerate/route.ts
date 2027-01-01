@@ -35,7 +35,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     ? test.variants[body.variant_name] : undefined;
   if (!variant || !Array.isArray(variant.questions)) return jsonError("Question not found.", 404);
   // The editor may hold unsaved edits or a question that is not saved yet, so it
-  // sends what it shows; a saved question decides the type and skill itself.
+  // sends what it shows, the topic too; a saved question decides its type itself.
   const stored = variant.questions.find((question) => question?.id === body.question_id);
   const type = stored?.type ?? (typeof body.type === "string" && (QUESTION_TYPES as readonly string[]).includes(body.type) ? body.type as QuestionType : null);
   if (!type) return jsonError("Question not found.", 404);
@@ -43,7 +43,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const saved = {
     id: body.question_id, type,
     question: stored?.question ?? "",
-    skill_tag: stored?.skill_tag ?? (typeof body.skill_tag === "string" ? body.skill_tag.slice(0, 120) : ""),
+    // A stored topic that was not edited stays whole: AI may have written a longer one than the editor takes.
+    skill_tag: typeof body.skill_tag === "string" && body.skill_tag !== stored?.skill_tag ? body.skill_tag.trim().slice(0, 120) : stored?.skill_tag ?? "",
   };
   const language = (LANGUAGES as readonly string[]).includes(test.language) ? test.language as GenerateInput["language"] : "russian";
   const difficulty = questionDifficulty(test.variants, body.variant_name, saved.id);

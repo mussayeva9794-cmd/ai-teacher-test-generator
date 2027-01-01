@@ -30,8 +30,17 @@ const EXAMPLE = /(?<!\p{L})(?:слов|предложени|реч|корен|к
 const EXACT = /[«"“„][^»"”“]+[»"”“]|\d+(?:[.,]\d+)*|[+=<>≤≥≠×÷·*/^√%°²³]|(?<=[\dA-Za-z)]\s*)[-–—−:](?=\s*[\dA-Za-z(])|(?<!\p{L})(?:\p{Lu}{2,}|[A-Za-z]|(?<!^\s*|[.?!:]\s*)\p{Lu})(?!\p{L})/gu;
 
 const lower = (text: string) => text.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ");
-/** Formulas without spaces, the rest in lower case; no full stop or question mark at the end. */
-const flat = (text: string) => mathParts(text).map((part, i) => i % 2 ? `$${part.replace(/\s+/g, "")}$` : lower(part)).join("").trim().replace(/[\s.?!:…]+$/, "");
+// Case is the meaning in "Co" and "CO", "Mg" and "mg", "МВт" and "мВт", "витамин А": tiny Latin words, short abbreviations, mixed case, single capitals.
+const CASED = /^(?:[A-Za-z]{1,2}|\p{Lu}{1,3}|.+\p{Lu}.*\p{Ll}.*|.*\p{Ll}.*\p{Lu}.*)$/u;
+/** Lower case where a capital only begins a sentence or stresses a word. `start` is what stands before the first word of a sentence. */
+const plain = (text: string) => text.replace(/\s+/g, " ").replace(/(^[^\p{L}\d]*|[.?!:][^\p{L}\d.?!:]*)?(\p{L}+)/gu, (_, start = "", word: string, at: number) => {
+  // "Is the sun a star?" begins with a word; "Mg" alone or in a Russian sentence is a sign.
+  const prose = /\p{Script=Cyrillic}/u.test(word) || !/\p{Script=Cyrillic}/u.test(text) && /(?:\p{L}+\P{L}+){2}\p{L}/u.test(text);
+  const begins = (start || !at) && prose && /^\p{L}\p{Ll}*$/u.test(word);
+  return start + (CASED.test(word) && !begins ? word : word.toLowerCase());
+}).replace(/ё/g, "е");
+/** Formulas without spaces, the rest in plain case; no full stop or question mark at the end. */
+const flat = (text: string) => mathParts(text).map((part, i) => i % 2 ? `$${part.replace(/\s+/g, "")}$` : plain(part)).join("").trim().replace(/[\s.?!:…]+$/, "");
 const list = (items: string[] = []) => items.map(flat).sort().join("\n");
 
 function answerOf({ type, correct_answer, correct_answers, items = [], pairs = [], formula, variables, unit }: Question): string {
@@ -44,9 +53,10 @@ function answerOf({ type, correct_answer, correct_answers, items = [], pairs = [
 function factsOf(question: Question) {
   const { type, options, items } = question, parts = mathParts(question.question);
   return {
-    text: flat(question.question), answer: answerOf(question), choices: list(options ?? items),
+    text: flat(question.question), answer: answerOf(question), // Other types may carry leftovers of any shape, which validation does not look at.
+    choices: list(type === "ordering" ? items : ["multiple_choice", "multiple_select", "true_false"].includes(type) ? options : []),
     exact: parts.flatMap((part, i) => i % 2 ? [part.replace(/\s+/g, "")] : part.match(EXACT) ?? []),
-    words: parts.flatMap((part, i) => i % 2 ? [] : lower(part.replace(EXACT, " ")).match(/\p{L}{2,}/gu) ?? []).filter(word => !FILLER.test(word)),
+    words: parts.flatMap((part, i) => i % 2 ? [] : plain(part.replace(EXACT, " ")).match(/\p{L}{2,}/gu) ?? []).filter(word => !FILLER.test(word)),
     // A statement to agree with, or a task with its own list, is the same only word for word.
     wordy: type === "short_answer" || type === "multiple_choice" && options!.length > 2,
     example: EXAMPLE.test(question.question),
@@ -99,10 +109,11 @@ function rightIsLongest(options: string[], right: number): boolean {
   return lengths[right] >= next * LONGER_TIMES && lengths[right] - next >= LONGER_BY;
 }
 
-/** Null when there is nothing to check: a written work or a single question. */
-export function checkTest(questions: Question[]): TestCheck | null {
+/** Not so for a written work or a single question. */
+export const canCheck = (questions: Question[]) => questions.filter(({ type }) => !isWrittenType(type)).length > 1;
+
+export function checkTest(questions: Question[]): TestCheck {
   const all = questions.map((question, index) => ({ question, number: index + 1 }));
-  if (all.filter(({ question }) => !isWrittenType(question.type)).length < 2) return null;
   const ready = all.filter(({ question }) => !isWrittenType(question.type) && !questionProblem(question));
   const findings = repeats(ready.map(({ question }) => question), ready.map(({ number }) => number));
 
@@ -119,7 +130,7 @@ export function checkTest(questions: Question[]): TestCheck | null {
   }
 
   for (const [kind, field] of [["explanation", "explanation"], ["topic", "skill_tag"]] as const) {
-    const without = ready.filter(({ question }) => !question[field]?.trim());
+    const without = ready.filter(({ question }) => typeof question[field] !== "string" || !question[field].trim());
     if (without.length) findings.push({ kind, numbers: without.map(({ number }) => number), total: ready.length });
   }
   return { findings, skipped: all.filter(item => !ready.includes(item)).map(({ number }) => number) };

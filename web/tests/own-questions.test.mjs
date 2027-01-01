@@ -7,7 +7,7 @@ const modules = new Map([
   ["@/lib/auth", "export const actorFromRequest = async () => globalThis.ownMocks.actor; export const jsonError = (message, status = 400) => Response.json({ error: message }, { status });"],
   ["@/lib/supabase", "export const userClient = (token) => globalThis.ownMocks.client(token);"],
   ["@/lib/supabase-admin", "export const adminClient = () => { throw new Error('not needed'); };"],
-  ["@/lib/groq", "export class GroqGenerationError extends Error {} export const groqErrorResponse = () => null; export const generateQuestion = async (input) => { globalThis.ownMocks.prompts.push(input); return { id: 'x', question: 'new' }; };"],
+  ["@/lib/groq", "export class GroqGenerationError extends Error {} export const groqErrorResponse = () => null; export const generateQuestion = async (input) => { globalThis.ownMocks.prompts.push(input); return { id: 'x', question: 'new', skill_tag: 'тема ИИ' }; };"],
   ["@/lib/generation-quota", "export const reserveGenerationWindow = async () => ({ status: 'allowed' }); export const releaseGenerationWindow = async () => {}; export const quotaErrorResponse = () => null;"],
 ]);
 registerHooks({
@@ -104,6 +104,29 @@ test("a question replaced by AI is about the title when there is no topic", asyn
   inserts[0].topic = "Дроби";
   assert.equal((await replace()).status, 200);
   assert.deepEqual(globalThis.ownMocks.prompts.map(({ topic }) => topic), ["Повторение", "Дроби"]);
+});
+
+test("a replaced question keeps the topic that is in the editor, saved or not", async () => {
+  const { inserts } = setup();
+  await send(base);
+  const stored = inserts[0].variants["Variant A"].questions[0];
+  const replace = async (sent, saved) => {
+    stored.skill_tag = saved;
+    globalThis.ownMocks.prompts = [];
+    const response = await replaceQuestion({ json: async () => ({ variant_name: "Variant A", question_id: "manual-1", ...sent }) }, { params: Promise.resolve({ id: "new-test" }) });
+    assert.equal(response.status, 200);
+    return [globalThis.ownMocks.prompts[0].objective, (await response.json()).question.skill_tag];
+  };
+  const twice = topic => [topic, topic];
+  assert.deepEqual(await replace({ skill_tag: " Дроби " }, ""), twice("Дроби"));
+  assert.deepEqual(await replace({ skill_tag: "Дроби" }, "Проценты"), twice("Дроби"));
+  // Cleared in the editor: AI names the topic itself.
+  assert.deepEqual(await replace({ skill_tag: "" }, "Проценты"), ["", "тема ИИ"]);
+  assert.deepEqual(await replace({ skill_tag: "  " }, "Проценты"), ["", "тема ИИ"]);
+  // Nothing usable sent: the stored one.
+  for (const sent of [{}, { skill_tag: null }, { skill_tag: { a: 1 } }]) assert.deepEqual(await replace(sent, "Проценты"), twice("Проценты"));
+  assert.deepEqual(await replace({ skill_tag: "я".repeat(500) }, ""), twice("я".repeat(120)));
+  assert.deepEqual(await replace({ skill_tag: "я".repeat(200) }, "я".repeat(200)), twice("я".repeat(200)));
 });
 
 test("long gaps in a pasted line are read quickly and change nothing", () => {

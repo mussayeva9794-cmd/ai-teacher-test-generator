@@ -110,6 +110,28 @@ test("the remarks follow the edits and the open variant, and nothing stops the s
   await expect(panel.locator("li")).toHaveCount(0);
 });
 
+test("a topic typed but not saved goes to AI with the question and stays on the new one", async ({ page }) => {
+  page.on("dialog", dialog => void dialog.accept());
+  await open(page, [flawed]);
+  const sent: Record<string, unknown>[] = [];
+  await page.route(`**/api/tests/${TEST_ID}/regenerate`, route => {
+    const body = route.request().postDataJSON();
+    sent.push(body);
+    return route.fulfill({ json: { question: { ...flawed[5], id: "q6-new", question: "Почему айсберг плавает?", skill_tag: body.skill_tag } } });
+  });
+  await card(page, 6).getByLabel("Тема вопроса").fill("Плотность");
+  await card(page, 6).getByRole("button", { name: "Заменить через ИИ" }).click();
+  await expect(card(page, 6).getByLabel("Формулировка")).toHaveValue("Почему айсберг плавает?");
+  await expect(card(page, 6).getByLabel("Тема вопроса")).toHaveValue("Плотность");
+  expect(sent).toMatchObject([{ question_id: "q6", skill_tag: "Плотность" }]);
+});
+
+test("broken fields of an old test do not break the page", async ({ page }) => {
+  const { panel, button } = await open(page, [[...fine, { id: "q3", type: "short_answer", question: "Самая высокая гора?", correct_answer: "Хан-Тенгри", options: null, items: null, explanation: null, skill_tag: 7 }]]);
+  await button.click();
+  await expect(panel.getByRole("status")).toHaveText("Вариант A: 2 замечания");
+});
+
 test("a long list of pasted questions does not hide the other remarks", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const { panel, button } = await open(page, [Array.from({ length: 50 }, (_, i) => ({ id: `p${i}`, type: "short_answer", question: `Сколько будет ${i} + 1?`, correct_answer: `${i + 1}`, explanation: "", skill_tag: "" }))]);
