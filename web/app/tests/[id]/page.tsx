@@ -13,7 +13,7 @@ import { copyPrefix } from "@/lib/question-difficulty";
 import { editorQuestion, type PasteResult } from "@/lib/paste-questions";
 import { duplicateQuestion, MAX_QUESTIONS, moveQuestion } from "@/lib/question-order";
 import { copyTaken, type TakenQuestion } from "@/lib/take-questions";
-import { testFileName, writeTestFile } from "@/lib/test-file";
+import { hasPrivateMaterial, testFileName, writeTestFile } from "@/lib/test-file";
 import { blankQuestion, QuestionEditor } from "./question-editor";
 import { PasteQuestions } from "./paste-questions";
 import { TakeQuestions } from "./take-questions";
@@ -445,19 +445,19 @@ export default function TestPage() {
   }
   /** Downloads the whole test, with its answers, as a file that another teacher opens at /create/file. */
   async function giveToColleague() {
-    if (!test || creating.current || !window.confirm(t.testFile.confirm(dirty))) return;
-    creating.current = true;
+    if (!test || creating.current || !window.confirm(t.testFile.confirm(hasPrivateMaterial(test), dirty))) return;
+    creating.current = true; setError(""); setMessage("");
     try {
       // The file holds what is on the page, so the edits are stored first, as before creating a link.
       if (dirty && !await save()) return;
-      setError(""); setMessage("");
       const text = writeTestFile(test);
       if (!text) { setError(t.testFile.failed); return; }
       const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-      const anchor = document.createElement("a"); anchor.href = url; anchor.download = testFileName(test.title, t.testFile.fileNote); anchor.click();
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = testFileName(test, t.testFile.fileNote); anchor.click();
       // Phones may start reading the file a little later.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setMessage(t.testFile.done);
+      // That older links still open the old version stays in sight.
+      setMessage(current => current === p.savedOldLinks ? `${t.testFile.done} ${current}` : t.testFile.done);
     } catch { setError(t.testFile.failed); }
     finally { creating.current = false; }
   }

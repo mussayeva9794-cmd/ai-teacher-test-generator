@@ -1155,7 +1155,7 @@ export const en: Dictionary = {
   testFile: {
     open: "Open a colleague's file",
     give: "Give to a colleague",
-    confirm: (unsaved: boolean) => `Download the test as a file for another teacher? The file contains the correct answers: send it only to a teacher, not to students.${unsaved ? " Your unsaved changes will be saved first." : ""}`,
+    confirm: (material: boolean, unsaved: boolean) => `Download the test as a file for another teacher? The file contains the correct answers: send it only to a teacher, not to students.${material ? " The file also includes your source material (text, name, link) and your essay notes." : ""}${unsaved ? " Your unsaved changes will be saved first." : ""}`,
     fileNote: "for the teacher, with answers",
     done: "The file is downloaded. It contains the correct answers: send it to a teacher, not to students. Your colleague opens it with “Create”, then “Open a colleague's file”.",
     failed: "Could not prepare the file. Check that the questions and answers are filled in in every variant and try again.",

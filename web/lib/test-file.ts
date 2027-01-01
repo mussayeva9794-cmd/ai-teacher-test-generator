@@ -37,6 +37,9 @@ const record = (fields: Record<string, Read>, defaults: object = {}): Read => va
       return field === null || field === undefined ? [] : [[name, read(field)]];
     })) } : wrong();
 
+/** The title as the database takes it; a character cut in half at the end is left out. */
+const shortTitle = (title: string) => title.trim().slice(0, 180).replace(/\p{Cs}$/u, "");
+
 const limits = record({ spelling: number, punctuation: number, total: number });
 const question = record({
   // Answers are kept in objects under the question's id, so it must not be a built-in name such as "constructor".
@@ -53,7 +56,7 @@ const variant = record({
   assessment: record({ kind: text(), rows: list(record({ task: number, criterion: text(), descriptor: text(), points: number }), 60) }),
 }, { instructions: "" });
 const fileTest = record({
-  title: value => String(text()(value)).trim().slice(0, 180) || wrong(), topic: text(180), grade_level: text(80),
+  title: value => shortTitle(String(text()(value))) || wrong(), topic: text(180), grade_level: text(80),
   language: oneOf(["russian", "kazakh", "english"]),
   variants: record(Object.fromEntries(["A", "B", "C", "D"].map(letter => [`Variant ${letter}`, variant]))),
 }, { topic: "", grade_level: "" });
@@ -71,11 +74,18 @@ export function readTestFile(source: string): { test: FileTest } | { problem: Te
   } catch { return { problem: "damaged" }; }
 }
 
+/** The source material and the teacher's own notes to an essay go into the file too, which its author should know. */
+export const hasPrivateMaterial = ({ variants }: FileTest) => Object.values(variants).some(({ source_text, sources, questions }) =>
+  Boolean(source_text?.trim() || sources?.length) || questions.some(({ type, correct_answer }) => type === "essay" && Boolean(correct_answer?.trim())));
+
+/** An old test may have no title: its topic or the title of a variant stands in for it. */
+const fileTitle = ({ title, topic, variants }: FileTest) => shortTitle([title, topic, ...Object.values(variants).map(item => item.title)].find(text => text?.trim()) ?? "");
+
 /** The text of the file, or null when the test could not be opened from it. */
 export function writeTestFile(test: FileTest): string | null {
   const file = (content: FileTest) => JSON.stringify({ format: FORMAT, version: VERSION, test: content });
-  const checked = readTestFile(file(test));
+  const checked = readTestFile(file({ ...test, title: fileTitle(test) }));
   return "test" in checked ? file(checked.test) : null;
 }
 
-export const testFileName = (title: string, note: string) => `${[...safeFileText(title)].slice(0, 100).join("").replace(/[. ]+$/, "") || "test"} (${note}).json`;
+export const testFileName = (test: FileTest, note: string) => `${[...safeFileText(fileTitle(test))].slice(0, 100).join("").replace(/[. ]+$/, "") || "test"} (${note}).json`;

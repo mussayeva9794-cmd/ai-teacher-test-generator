@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type FileChooser, type Page } from "@playwright/test";
 
 // Handing a test to a colleague as a file, against mocked APIs (placeholder e2e build).
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -48,6 +48,11 @@ async function signIn(page: Page, answers = [200]) {
 const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const give = (page: Page) => page.getByRole("button", { name: "Передать коллеге" });
 const choose = (page: Page, text: string, name = "test.json") => page.locator('input[type="file"]').setInputFiles({ name, mimeType: "", buffer: Buffer.from(text) });
+/** Opened by its address, the page is drawn by the server first: a file chosen before React takes over would be lost. */
+async function openFilePage(page: Page) {
+  await page.goto("/create/file");
+  await page.waitForFunction(() => Object.keys(document.querySelector("input[type=file]") ?? {}).some(key => key.startsWith("__reactProps")));
+}
 const alertText = (page: Page) => page.locator(".error[role=alert]");
 
 for (const [device, width] of [["phone", 360], ["desktop", 1280]] as const) {
@@ -68,6 +73,9 @@ for (const [device, width] of [["phone", 360], ["desktop", 1280]] as const) {
     expect(JSON.parse(text)).toEqual({ format: "mugalim-test", version: 1, test: content });
     expect(text).not.toMatch(/teacher-1|author@|Автор|77777777/);
 
+    // Listening from here on: a key pressed right after the subscription can be faster than the browser's switch to reporting the dialog.
+    const choosers: FileChooser[] = [];
+    page.on("filechooser", chooser => { choosers.push(chooser); });
     await page.goto("/create");
     await page.getByRole("link", { name: "Открыть файл от коллеги" }).click();
     await expect(page.getByRole("heading", { name: "Тест из файла коллеги" })).toBeVisible();
@@ -75,8 +83,9 @@ for (const [device, width] of [["phone", 360], ["desktop", 1280]] as const) {
     await expect(create).toHaveCount(0);
     // The button opens the file dialog from the keyboard too.
     await page.getByRole("button", { name: "Выбрать файл" }).focus();
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.keyboard.press("Enter")]);
-    await chooser.setFiles(await file.path());
+    await page.keyboard.press("Enter");
+    await expect.poll(() => choosers.length).toBe(1);
+    await choosers[0].setFiles(await file.path());
     const preview = page.getByRole("status").filter({ hasText: "Дроби: контрольная" });
     await expect(preview).toContainText("Математика · 5 класс · Русский");
     await expect(preview).toContainText("Вариантов: 4");
@@ -96,7 +105,7 @@ for (const [device, width] of [["phone", 360], ["desktop", 1280]] as const) {
   test(`${device}: files that are not a test are explained and create nothing`, async ({ page }) => {
     await page.setViewportSize({ width, height: 780 });
     const { imports } = await signIn(page);
-    await page.goto("/create/file");
+    await openFilePage(page);
     await expect(page.getByRole("button", { name: "Выбрать файл" })).toBeVisible();
     const good = JSON.stringify({ format: "mugalim-test", version: 1, test: content });
     for (const [text, message] of [
@@ -117,7 +126,7 @@ for (const [device, width] of [["phone", 360], ["desktop", 1280]] as const) {
 
 test("markup in a file stays text", async ({ page }) => {
   await signIn(page);
-  await page.goto("/create/file");
+  await openFilePage(page);
   await choose(page, JSON.stringify({ format: "mugalim-test", version: 1, test: { ...content, title: "<img src=x onerror=alert(1)>" } }));
   await expect(page.getByRole("heading", { name: "<img src=x onerror=alert(1)>" })).toBeVisible();
   await expect(page.locator("img[src=x]")).toHaveCount(0);
@@ -143,4 +152,21 @@ test("unsaved edits are saved first and are in the file; cancelling or a broken 
   expect(JSON.parse(readFileSync(await file.path(), "utf8")).test.variants["Variant A"].questions[0].question).toBe("Новая формулировка");
   expect(saves).toHaveLength(1);
   await expect(page.getByText("Все изменения сохранены")).toBeVisible();
+});
+
+test("source material, essay notes and older links are mentioned next to the answers", async ({ page }) => {
+  await signIn(page);
+  const essay = { ...base, id: "e1", type: "essay", question: "Напишите эссе", correct_answer: "Моя заметка", criteria: [{ name: "Тема", points: 5 }] };
+  const shared = { ...content, variants: { "Variant A": { ...variant("A"), questions: [...variant("A").questions, essay], sources: [{ label: "план.pdf" }], source_text: "Материал" } } };
+  await page.route(`**/api/tests/${OWN}`, route => route.fulfill({ json: { test: { ...shared, id: OWN, owner_id: teacher.id, status: "published", created_at: "2026-10-20T10:00:00Z" } } }));
+  await page.route(`**/api/tests/${OWN}/share`, route => route.fulfill({ json: { links: [{ id: "l1", token: "k", url: "https://example.test/s/k", variant_name: "Variant A", class_id: null, is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z", outdated: 1 }] } }));
+  await page.goto(`/tests/${OWN}`);
+  const asked: string[] = [];
+  page.on("dialog", dialog => { asked.push(dialog.message()); void dialog.accept(); });
+  await page.getByLabel("Формулировка").first().fill("Новая формулировка");
+  const [file] = await Promise.all([page.waitForEvent("download"), give(page).click()]);
+  expect(asked).toEqual(["Скачать тест файлом для другого учителя? В файле есть правильные ответы: отправляйте его только учителю, не ученикам. В файл также попадут исходный материал (текст, название, ссылка) и ваши заметки к эссе. Несохранённые изменения сначала сохранятся."]);
+  expect(readFileSync(await file.path(), "utf8")).toMatch(/Моя заметка.*план\.pdf.*Материал/);
+  await expect(page.locator(".success")).toContainText("Файл скачан. В нём есть правильные ответы");
+  await expect(page.locator(".success")).toContainText("Ссылки, созданные раньше, открывают старую версию теста: посмотрите вкладку «Поделиться».");
 });

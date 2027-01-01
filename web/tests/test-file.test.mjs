@@ -14,7 +14,7 @@ registerHooks({
     return nextResolve(specifier, context);
   },
 });
-const { MAX_TEST_FILE_BYTES, readTestFile, TEST_FILE_ERRORS, testFileName, writeTestFile } = await import("../lib/test-file.ts");
+const { hasPrivateMaterial, MAX_TEST_FILE_BYTES, readTestFile, TEST_FILE_ERRORS, testFileName, writeTestFile } = await import("../lib/test-file.ts");
 const { POST } = await import("../app/api/tests/import/route.ts");
 const { DEFAULT_NORMS } = await import("../lib/dictation.ts");
 const { WRITTEN_KINDS, writtenVariant } = await import("../lib/written-work.ts");
@@ -85,7 +85,38 @@ test("older tests without the optional texts open with empty ones", () => {
 test("a test that could not be opened again is not given out", () => {
   assert.equal(writeTestFile(one({ ...QUESTIONS[0], correct_answer: "нет такого" })), null);
   assert.equal(writeTestFile({ ...TEST, variants: {} }), null);
-  assert.equal(writeTestFile({ ...TEST, title: " " }), null);
+});
+
+test("an old test without a title takes its topic or the title of a variant", () => {
+  const name = (title, topic) => [readTestFile(writeTestFile({ ...TEST, title, topic })).test.title, testFileName({ ...TEST, title, topic }, "n")];
+  assert.deepEqual(name(" ", "Математика"), ["Математика", "Математика (n).json"]);
+  assert.deepEqual(name("", null), ["Дроби A", "Дроби A (n).json"]);
+  assert.deepEqual(name("Своё", "Математика"), ["Своё", "Своё (n).json"]);
+});
+
+test("a long title is cut without breaking a character", () => {
+  const cut = title => readTestFile(writeTestFile({ ...TEST, title })).test.title;
+  assert.equal(cut(`${"ж".repeat(179)}😀 конец`), "ж".repeat(179));
+  assert.equal(cut(`${"ж".repeat(178)}😀 конец`), `${"ж".repeat(178)}😀`);
+  assert.equal(readTestFile(file({ ...TEST, title: `${"ж".repeat(179)}😀` })).test.title, "ж".repeat(179));
+});
+
+test("the teacher is told about source material and essay notes only when the file has them", () => {
+  const essay = QUESTIONS.at(-1);
+  assert.equal(hasPrivateMaterial(one(...QUESTIONS)), false);
+  assert.equal(hasPrivateMaterial(one({ ...essay, correct_answer: " " })), false);
+  assert.equal(hasPrivateMaterial(one({ ...essay, correct_answer: "Заметка" })), true);
+  const last = extra => ({ ...TEST, variants: { "Variant A": one(QUESTIONS[0]).variants["Variant A"], "Variant D": { ...one(QUESTIONS[0]).variants["Variant A"], ...extra } } });
+  assert.deepEqual([{}, { sources: [] }, { source_text: "" }, { source_text: "Текст" }, { sources: [{ label: "план.pdf" }] }].map(extra => hasPrivateMaterial(last(extra))), [false, false, false, true, true]);
+  for (const [locale, sentence] of Object.entries({
+    ru: "В файл также попадут исходный материал (текст, название, ссылка) и ваши заметки к эссе.",
+    kk: "Файлға бастапқы материал (мәтіні, атауы, сілтемесі) және эссеге арналған жазбаларыңыз да кіреді.",
+    en: "The file also includes your source material (text, name, link) and your essay notes.",
+  })) {
+    const { confirm } = dictionaries[locale].testFile;
+    assert.equal(confirm(true, false), `${confirm(false, false)} ${sentence}`);
+    assert.ok(confirm(true, true).startsWith(`${confirm(true, false)} `) && !confirm(false, true).includes(sentence));
+  }
 });
 
 test("wrong, empty, cut, newer and huge files are told apart", () => {
@@ -128,16 +159,16 @@ test("unknown and prototype keys are dropped, not merged", () => {
 
 test("file names are safe and say that the answers are inside", () => {
   const note = dictionaries.ru.testFile.fileNote;
-  assert.equal(testFileName("Дроби: 5/6 класс.", note), "Дроби 5 6 класс (для учителя, с ответами).json");
-  assert.equal(testFileName("...", note), "test (для учителя, с ответами).json");
-  assert.ok(testFileName("Ж".repeat(180), note).length < 140);
+  assert.equal(testFileName({ ...TEST, title: "Дроби: 5/6 класс." }, note), "Дроби 5 6 класс (для учителя, с ответами).json");
+  assert.equal(testFileName({ ...TEST, title: "..." }, note), "test (для учителя, с ответами).json");
+  assert.ok(testFileName({ ...TEST, title: "Ж".repeat(180) }, note).length < 140);
 });
 
 test("each reason is explained in every language, and the teacher is warned about the answers", () => {
   for (const [locale, t] of Object.entries(dictionaries)) {
     for (const message of Object.values(TEST_FILE_ERRORS)) assert.ok(t.serverErrors[message]?.length > 30, `${locale}: ${message}`);
-    for (const text of [t.testFile.confirm(false), t.testFile.done]) assert.match(text, { ru: /правильные ответы.*не ученикам/, kk: /дұрыс жауаптар.*оқушыларға емес/, en: /correct answers.*not to students/ }[locale]);
-    assert.ok(t.testFile.confirm(true).startsWith(t.testFile.confirm(false)) && t.testFile.confirm(true) !== t.testFile.confirm(false));
+    for (const text of [t.testFile.confirm(false, false), t.testFile.done]) assert.match(text, { ru: /правильные ответы.*не ученикам/, kk: /дұрыс жауаптар.*оқушыларға емес/, en: /correct answers.*not to students/ }[locale]);
+    assert.ok(t.testFile.confirm(false, true).startsWith(`${t.testFile.confirm(false, false)} `));
     // The instructions name the buttons as they are written.
     assert.ok(t.testFile.done.includes(t.testFile.open) && t.testFile.lead.includes(t.testFile.give) && t.serverErrors[TEST_FILE_ERRORS.foreign].includes(t.testFile.give));
   }
