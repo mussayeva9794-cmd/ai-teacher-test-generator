@@ -163,6 +163,10 @@ export const en: Dictionary = {
     emptyTitle: "Nothing here yet",
     emptyText: "Create your first test, review the questions and send it to students.",
     createFirst: "Create your first test",
+    sample: "Try a ready-made sample",
+    sampleCreating: "Creating the sample…",
+    sampleText: "The sample is a small test that appears in your library right away. You can edit or archive it like any other.",
+    sampleFailed: "Could not create the sample. Please try again.",
     emptyTabs: {
       draft: { title: "No drafts", text: "New tests stay here until you publish them." },
       published: { title: "No active tests", text: "Open a draft and publish it to send it to students." },
@@ -486,6 +490,7 @@ export const en: Dictionary = {
     explanation: "Explanation",
     regenerate: "Replace with AI",
     printTest: "Print / PDF",
+    sampleHint: "This is a sample test for trying things out. Show the questions to the class with “Run on the board” or print them with “Print / PDF”. To give the test to students, press “Publish” and create a link on the “Share” tab.",
     regenerating: "Writing a new question…",
     regenerated: "Question replaced. Check it and save the test.",
     regenerateFailed: "Could not replace the question. Try again.",
