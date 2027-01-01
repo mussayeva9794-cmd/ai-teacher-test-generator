@@ -25,6 +25,8 @@ export type ClassTopicsData = { works: number; topics: ClassTopic[]; fine: Class
 export const MIN_ANSWERS = 10;
 const MIN_STUDENTS = 3;
 const MAX_HARD = 12;
+/** The largest share of works with an unscored answer on a topic with which a test is still compared. */
+const MAX_INCOMPLETE = 0.1;
 
 /** One student's scored answers on a topic in one test. */
 type Part = Points & { answers: number; at: string };
@@ -41,10 +43,10 @@ export const topicKey = (name: string) => normalized(name).replace(/[\s.,;:!?…
  * How a topic went in the first and in the latest test that say enough about the class: each needs the answers and students a topic
  * needs to be judged at all, and at least half of everyone who has answered on it (total). Undefined when there are no such two.
  */
-function topicChange(tests: Iterable<Map<string, Part>>, total: number, minStudents: number): TopicChange | undefined {
+function topicChange(tests: Map<string, Part>[], total: number, minStudents: number): TopicChange | undefined {
   const enough = (parts: Part[]) => parts.length >= minStudents && parts.length * 2 >= total && answersIn(parts) >= MIN_ANSWERS;
   // A test is dated by the middle one of the works that count, so one late or repeated work does not move it.
-  const taken = [...tests].filter((parts) => enough([...parts.values()])).map((parts) => {
+  const taken = tests.filter((parts) => enough([...parts.values()])).map((parts) => {
     const times = [...parts.values()].map(({ at }) => at).sort(byTime);
     return { parts, date: times[Math.floor(times.length / 2)] };
   }).sort((a, b) => byTime(a.date, b.date));
@@ -71,6 +73,8 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
   const people = new Map(members.flatMap(({ student_id, email }) => student_id ? [[student_id, shown.get(email)!]] : []));
   const latest = new Map(works.filter((work) => people.has(work.student_id)).map((work) => [`${work.student_id}:${work.test_id}`, work]));
   const found = new Map<string, { name: string; tests: Map<string, Map<string, Part>>; answers: number; students: Map<string, Points>; lost: Map<string, { ref: QuestionRef; sum: number }> }>();
+  // By topic and test: works with an answer on the topic that has no score of its own.
+  const incompleteWorks = new Map<string, Map<string, number>>();
   let unscored = 0, unlabelled = false, fullMarks = false;
   for (const work of latest.values()) {
     const { byHand, allRight } = teacherTotal(work, work.percentage);
@@ -99,18 +103,28 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
       const before = topic.students.get(work.student_id);
       topic.students.set(work.student_id, before ? add(before, points) : points);
     }
-    // A topic with an answer still without a score is not compared over time in this work: the scored part alone could look better or worse than the whole.
-    for (const key of incomplete) found.get(key)?.tests.get(work.test_id)?.delete(work.student_id);
+    // Such a work is not compared over time on the topic: its scored part alone could look better or worse than the whole.
+    for (const key of incomplete) {
+      found.get(key)?.tests.get(work.test_id)?.delete(work.student_id);
+      const byTest = incompleteWorks.get(key) ?? new Map<string, number>();
+      incompleteWorks.set(key, byTest.set(work.test_id, (byTest.get(work.test_id) ?? 0) + 1));
+    }
   }
   const minStudents = Math.min(MIN_STUDENTS, members.length);
-  const list = [...found.values()].map(({ name, tests, answers, students }) => {
+  const list = [...found].map(([key, { name, tests, answers, students }]) => {
+    // Exact and blank answers are scored at once and the others wait for the teacher, so the complete works of a half-checked test are
+    // no fair sample of the class: with more than a few incomplete ones the whole test is left out.
+    const checked = [...tests].filter(([test, parts]) => {
+      const incomplete = incompleteWorks.get(key)?.get(test) ?? 0;
+      return incomplete <= (parts.size + incomplete) * MAX_INCOMPLETE;
+    }).map(([, parts]) => parts);
     const total = [...students.values()].reduce(add);
     return {
       share: total.earned / total.possible,
       topic: {
         name, percent: percentOf(total), tests: tests.size, answers, students: students.size,
         weak: [...students].filter(([, own]) => belowHalf(own)).map(([id]) => people.get(id)!).sort((a, b) => a.localeCompare(b, "kk")),
-        change: topicChange(tests.values(), students.size, minStudents),
+        change: topicChange(checked, students.size, minStudents),
       },
     };
   }).sort((a, b) => a.share - b.share || a.topic.name.localeCompare(b.topic.name, "kk")).map(({ topic }) => topic);

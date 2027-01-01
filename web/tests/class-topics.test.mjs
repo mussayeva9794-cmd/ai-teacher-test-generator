@@ -157,9 +157,6 @@ test("a work with unchecked answers on the topic is left out of the comparison o
   // The order of the answers does not matter, and an unchecked first test is no better a base.
   const before = first.map((item) => ({ ...item, per_question: [...open(1), ...item.per_question] }));
   assert.equal(changeOf(20, [...before, ...sat("t2", "2026-10-10", [1, 20], 8, 8)]), undefined);
-  // Checked works are compared; the ones still waiting, here with the best marks, do not count.
-  const mixed = [...sat("t2", "2026-10-10", [1, 12], 4, 8), ...partly.slice(12)];
-  assert.deepEqual(short(changeOf(20, [...first, ...mixed])).slice(0, 3), ["same", 50, 50]);
   // Unchecked answers on another topic do not matter.
   const other = sat("t2", "2026-10-10", [1, 20], 8, 8).map((item) => ({ ...item, per_question: [...item.per_question, answer("Сочинение", 0, { requires_manual_review: true })] }));
   assert.deepEqual(short(changeOf(20, [...first, ...other])).slice(0, 3), ["better", 50, 100]);
@@ -172,6 +169,36 @@ test("the latest attempt counts and dates the work: a test the class wrote again
   const late = [...first.slice(1), ...sat("t2", "2026-10-10", [1, 20], 4, 4), ...sat("t1", "2026-12-10", [1, 1], 4, 4)];
   assert.deepEqual(short(changeOf(20, late)), ["better", 0, 100, "2026-09-10", "2026-10-10"]);
   assert.equal(changeOf(20, [...first, ...sat("t1", "2026-11-10", [1, 20], 4, 4)]), undefined, "one test written twice is still one test");
+});
+
+test("a half-checked test is not compared, as its complete works are mostly the right ones", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 2, 4);
+  // One short answer and three choices. Exact short answers are scored at once; the other eight wait, and turn out wrong.
+  const exact = sat("t2", "2026-10-10", [1, 12], 3, 4);
+  const others = (short) => crowd(20).slice(12).map(({ student_id }) => work("t2", student_id, [short, answer("Дроби", 1), ...times(2, "Дроби", 0)], day("2026-10-10")));
+  const waiting = answer("Дроби", 0, { requires_manual_review: true });
+  assert.equal(changeOf(20, [...first, ...exact, ...others(waiting)]), undefined);
+  assert.deepEqual(short(changeOf(20, [...first, ...exact, ...others(answer("Дроби", 0))])).slice(0, 3), ["same", 50, 55]);
+  // The same holds for the earlier test.
+  const late = [...exact, ...others(waiting)].map((item) => ({ ...item, test_id: "t0", ...day("2026-08-10") }));
+  assert.equal(changeOf(20, [...late, ...first]), undefined);
+});
+
+test("blank essays scored at once do not speak for those still waiting", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 1, 2);
+  const blank = sat("t2", "2026-10-10", [1, 11], 0, 2);
+  const waiting = crowd(20).slice(11).map(({ student_id }) => work("t2", student_id, times(2, "Дроби", null, { requires_manual_review: true }), day("2026-10-10")));
+  assert.equal(changeOf(20, [...first, ...blank, ...waiting]), undefined);
+});
+
+test("up to one work in ten may be unchecked, and an unchecked third test leaves the two checked ones", () => {
+  const first = sat("t1", "2026-09-10", [1, 20], 1, 4);
+  const withWaiting = (count, test_id, date) => sat(test_id, date, [1, 20], 3, 4).map((item, i) => i < count ? { ...item, per_question: [...item.per_question, answer("Дроби", 0, { requires_manual_review: true })] } : item);
+  const second = (count) => short(changeOf(20, [...first, ...withWaiting(count, "t2", "2026-10-10")]));
+  assert.deepEqual(second(1).slice(0, 3), ["better", 25, 75]);
+  assert.deepEqual(second(2).slice(0, 3), ["better", 25, 75], "exactly one in ten");
+  assert.equal(second(3), undefined);
+  assert.deepEqual(short(changeOf(20, [...first, ...sat("t2", "2026-10-10", [1, 20], 3, 4), ...withWaiting(8, "t3", "2026-11-10")])), ["better", 25, 75, "2026-09-10", "2026-10-10"]);
 });
 
 test("days are those of Kazakhstan, as on the page", () => {

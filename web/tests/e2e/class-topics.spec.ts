@@ -151,7 +151,7 @@ test("a topic in several tests says in words how it changed, and what got better
   const better = page.locator("details", { hasText: "Что стало лучше (2)" });
   await expect(better.getByRole("listitem")).toHaveText(["Масштаб: было 45%, стало 83%", `${long}: было 20%, стало 48%`]);
   await expect(page.locator("details", { hasText: "не набрал никто: 2" }).getByRole("listitem")).toHaveText([/^Масштаб: 64%.*Стало лучше: было 45%/, /учеников: 28\)$/]);
-  await expect(page.getByText("Учтены только ученики, которые писали оба теста.")).toBeVisible();
+  await expect(page.getByText("Учтены только ученики, которые писали оба теста. Тест сравнивается, когда ответы по теме в нём проверены.")).toBeVisible();
 });
 
 test("the changes are on paper too", async ({ page }) => {

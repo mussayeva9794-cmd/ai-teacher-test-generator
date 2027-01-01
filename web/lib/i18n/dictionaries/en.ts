@@ -317,7 +317,7 @@ export const en: Dictionary = {
         figures: (before: number, after: number) => `was ${before}%, now ${after}%`,
         dated: (before: number, from: string, after: number, to: string) => `was ${before}% (${from}), now ${after}% (${to})`,
         improved: (n: number) => `What got better (${n})`,
-        note: (gap: number) => `“Was” and “now” are the first and the latest test that say enough about a topic. Only students who took both are counted. A difference of less than ${gap} percentage points counts as small. The tests themselves may have differed in difficulty.`,
+        note: (gap: number) => `“Was” and “now” are the first and the latest test that say enough about a topic. Only students who took both are counted. A test is compared once its answers on the topic have been checked. A difference of less than ${gap} percentage points counts as small. The tests themselves may have differed in difficulty.`,
       },
       warmUp: {
         open: "Warm-up on the board",
