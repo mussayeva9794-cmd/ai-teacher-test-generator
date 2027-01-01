@@ -139,6 +139,9 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .board-list li { padding: .3em .6em; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
 .board-list .board-right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }
 .board-mark { display: block; color: var(--good); font-size: .75em; }
+/* A formula wider than the screen scrolls by itself: the frames, bars and counts stay in sight. */
+.board-options { grid-template-columns: minmax(0, 1fr); }
+:is(.board-text, .board-body h2, .board-answer p):has(.katex) { overflow: auto hidden; padding-block: .15em; }
 /* How many students chose the option: the bars of one question share a scale, so the text beside them has a fixed width. */
 .board-chosen { display: grid; grid-template-columns: minmax(0, 1fr) 12em; align-items: center; gap: .8em; font-size: .7em; white-space: normal; }
 .board-chosen .item-bar { height: .8em; }

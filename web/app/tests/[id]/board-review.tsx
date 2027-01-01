@@ -117,9 +117,9 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
 /** What students choose from. Lists that hold the answer in their order come shuffled until it is shown, and only then how many students chose each option. */
 function Choices({ question: q, shown, p, choices }: { question: BoardItem["question"]; shown: boolean; p: Dictionary["testPage"]; choices?: ClassChoices }) {
   const mark = p.correct;
-  if (q.options) return <><ol className="board-list" type="A">{q.options.map((option, i) => {
+  if (q.options) return <><ol className="board-list board-options" type="A">{q.options.map((option, i) => {
     const right = shown && (q.type === "multiple_select" ? q.correct_answers || [] : [q.correct_answer]).some(answer => normalized(answer) === normalized(option));
-    return <li key={option} className={right ? "board-right" : ""}><div className={shown && choices ? "board-option" : ""}><div><MathText text={option} />{right && <b className="board-mark">{mark}</b>}</div>
+    return <li key={option} className={right ? "board-right" : ""}><div className={shown && choices ? "board-option" : ""}><div><div className="board-text"><MathText text={option} /></div>{right && <b className="board-mark">{mark}</b>}</div>
       {shown && choices && <div className="board-chosen"><div className="item-bar" aria-hidden="true"><span style={{ width: `${choices.counts[i] / choices.answered * 100}%` }} /></div><span>{p.boardChose(choices.counts[i])}</span></div>}</div></li>;
   })}</ol>{shown && choices && <p className="muted board-counted">{p.boardAnswered(choices.answered)}{choices.unanswered > 0 && ` · ${p.itemUnanswered(choices.unanswered)}`}{choices.partial && ` · ${p.boardPartial}`}</p>}</>;
   const pairs = q.type === "matching" && q.pairs || [];

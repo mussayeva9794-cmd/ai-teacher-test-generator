@@ -88,13 +88,13 @@ const works = [
   { ...attempt("b1", "Ерлан", {}, [["s", 0], ["m", 0], ["o", 0]], 0), variant_name: "Variant B" },
 ];
 
-async function openResults(page: Page, attempts: object[] = works) {
+async function openResults(page: Page, attempts: object[] = works, asked: object[] = questions) {
   const calls = { suggest: 0, reviews: [] as unknown[] };
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [authKey(), session(teacher)]);
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
   await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: {
     id: TEST_ID, owner_id: teacher.id, title: "Повторение", topic: "Повторение", language: "russian", grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z",
-    variants: { "Variant A": variant, "Variant B": lists, "Variant C": variant, "Variant D": variant },
+    variants: { "Variant A": { ...variant, questions: asked }, "Variant B": lists, "Variant C": variant, "Variant D": variant },
   } } }));
   await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [] } }));
   await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
@@ -228,6 +228,23 @@ test("after the answer is shown, the board tells how many students chose each op
   await show.click();
   await expect(options.nth(2)).toHaveText(/Выбрали 2 ученика$/);
   await expect(options.nth(21)).toHaveText(/Выбрал 1 ученик$/);
+});
+
+test("a formula wider than a phone scrolls by itself and leaves the counts on the screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const wide = `$\\frac{${Array.from({ length: 27 }, (_, i) => `a_{${i}}`).join("+")}}{b}$`;
+  const formulas = [{ ...questions[0], question: `Чему равно ${wide}?`, options: [wide, "4", "$x^2$"] }];
+  const versions = questionVersions(formulas as Question[]);
+  await openResults(page, [wide, wide, "4"].map((q1, i) => ({ ...attempt(`c${i}`, "Ученик", { q1 }, [["q1", q1 === "4" ? 1 : 0]], 0), versions })), formulas);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog"), counts = board.locator(".board-chosen > span");
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(counts).toHaveText(["Выбрали 2 ученика", "Выбрал 1 ученик", "Никто не выбрал"]);
+  for (const count of await counts.all()) await expect(count).toBeInViewport({ ratio: 1 });
+  expect(await board.locator(".board-body").evaluate(body => body.scrollWidth - body.clientWidth)).toBeLessThanOrEqual(0);
+  // The wide formula can be scrolled to its end; the others have nothing to scroll.
+  expect(await board.locator(".board-text").evaluateAll(list => list.map(text => text.scrollWidth > text.clientWidth))).toEqual([true, false, false]);
 });
 
 test("AI suggestions are shown for checking and only saved by the teacher", async ({ page }) => {
