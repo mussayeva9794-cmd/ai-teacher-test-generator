@@ -114,6 +114,10 @@ export function questionProblem(value: unknown): QuestionProblem | null {
   return question.correct_answer.trim() ? null : "answer_empty";
 }
 
+// A generated test has four variants, a written work or a work on mistakes only "Variant A".
+export const hasVariantNames = (names: string[]) => (names.length === 4 || names.length === 1) &&
+  names.every(name => ["Variant A", "Variant B", "Variant C", "Variant D"].includes(name)) && (names.length === 4 || names[0] === "Variant A");
+
 export function isValidVariant(value: unknown): value is TestVariant {
   if (!value || typeof value !== "object") return false;
   const variant = value as Partial<TestVariant>;
