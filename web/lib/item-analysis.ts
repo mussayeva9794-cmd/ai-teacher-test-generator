@@ -1,41 +1,39 @@
 // The item-by-item analysis a teacher hands in after a test: points of every student for every question, for Excel and for paper.
-import { analyzeVariant, type HeatCell } from "./analytics";
-import type { ReportAttempt } from "./class-report";
+import { analyzeVariant, type AnalyticsAttempt, type HeatCell } from "./analytics";
 import { csvCell } from "./csv-export";
 import type { Dictionary } from "./i18n/dictionaries";
 import { variantLabel } from "./labels";
-import { byAlphabet } from "./mark-list";
+import { byAlphabet, inGroup, markGroups, type MarkLink, type MarkWork } from "./mark-list";
 import { pointsOf } from "./result-slips";
 import { normalized } from "./scoring";
 import type { ClassRow, TestRow } from "./types";
 
-type Work = ReportAttempt & { link_id: string };
-type Link = { id: string; class_id: string | null };
+type Work = AnalyticsAttempt & MarkWork;
 // Cells hold points. As on the heat map, null is an answer without a score of its own and "absent" a question the student did not have.
 // earned: null when the points do not give the stored percentage, as after a total typed by the teacher.
 export type ItemRow = { key: string; name: string; cells: HeatCell[]; earned: number | null; max: number | null; percentage: number | null };
-// max: a range when the points changed between links. earned, possible and percent leave out the answers without a score.
-export type ItemColumn = { id: string; number: number; text: string; topic: string; max: string; taken: number; graded: number; earned: HeatCell; possible: HeatCell; percent: HeatCell };
+// max: a range when the points changed between links. earned, possible and percent are null until every answer has a score: the few that have one do not speak for the class.
+export type ItemColumn = { id: string; number: number; text: string; topic: string; max: string; earned: HeatCell; possible: HeatCell; percent: HeatCell };
 export type ItemTable = { key: string; className: string | null; variant: string | null; dates: string[]; columns: ItemColumn[]; rows: ItemRow[]; average: number | null };
 
 const isScore = (cell: HeatCell) => typeof cell === "number";
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const round = (value: number) => Math.round(value * 100) / 100;
 
-/** A table for each class (that of the link) and each variant, with the scores and question numbers of the heat map. */
-export function itemTables(variants: TestRow["variants"], attempts: Work[], links: Link[], classes: Pick<ClassRow, "id" | "name">[], t: Dictionary): ItemTable[] {
-  const classOf = new Map(links.map((link) => [link.id, link.class_id]));
+/** A table for each class and each variant, with the scores and question numbers of the heat map. The classes are those of the mark list: a student of two classes is in both, and one of none in the last table. */
+export function itemTables(variants: TestRow["variants"], attempts: Work[], links: MarkLink[], classes: ClassRow[], t: Dictionary): ItemTable[] {
   const works = new Map(attempts.map((work) => [work.id, work]));
-  const groups = [...new Set(attempts.map((work) => classOf.get(work.link_id) ?? null))]
-    .map((id) => ({ id, name: id ? classes.find((row) => row.id === id)?.name || t.testPage.linkClassFallback : null }))
-    .sort((a, b) => Number(!a.id) - Number(!b.id) || (a.name ?? "").localeCompare(b.name ?? "", "kk", { numeric: true }));
+  const ofClasses = markGroups(links, classes, attempts).filter((group) => !group.link)
+    .map((group) => ({ id: group.id, name: group.className || t.testPage.linkClassFallback, works: attempts.filter(inGroup(group)) })).filter((group) => group.works.length);
+  const others = attempts.filter((work) => !ofClasses.some((group) => group.works.includes(work)));
+  const groups = [...ofClasses, ...(others.length ? [{ id: "", name: null, works: others }] : [])];
   const names = Object.keys(variants);
   const analytics = names.map((name) => ({ name, questions: variants[name].questions, data: analyzeVariant(name, attempts, variants[name].questions) }));
 
   return groups.flatMap((group) => analytics.flatMap(({ name, questions, data }): ItemTable[] => {
     const own = data.rows.flatMap((row) => {
       const work = works.get(row.attemptId)!;
-      if ((classOf.get(work.link_id) ?? null) !== group.id) return [];
+      if (!group.works.includes(work)) return [];
       const stored = new Map((work.result?.per_question ?? []).map((item) => [item.id, item.points ?? 1]));
       return [{ ...row, work, points: data.questions.map(({ id }) => stored.get(id) ?? 1) }];
     });
@@ -44,14 +42,14 @@ export function itemTables(variants: TestRow["variants"], attempts: Work[], link
     if (!shown.length) return [];
 
     const columns = shown.map(({ id, number, text, i }): ItemColumn => {
-      const taken = own.filter((row) => row.cells[i] !== "absent"), graded = taken.filter((row) => isScore(row.cells[i]));
-      const earned = sum(graded.map((row) => (row.cells[i] as number) * row.points[i])), possible = sum(graded.map((row) => row.points[i]));
-      const max = taken.map((row) => row.points[i]), range = [...new Set([Math.min(...max), Math.max(...max)])];
+      const taken = own.filter((row) => row.cells[i] !== "absent"), complete = taken.every((row) => isScore(row.cells[i]));
+      const earned = sum(taken.map((row) => Number(row.cells[i]) * row.points[i])), max = taken.map((row) => row.points[i]), possible = sum(max);
+      const range = [...new Set([Math.min(...max), Math.max(...max)])];
       return {
-        id, number, text, topic: questions.find((question) => question.id === id)?.skill_tag?.trim() ?? "", max: range.join("–"), taken: taken.length, graded: graded.length,
-        earned: graded.length ? round(earned) : null, possible: graded.length ? round(possible) : null,
+        id, number, text, topic: questions.find((question) => question.id === id)?.skill_tag?.trim() ?? "", max: range.join("–"),
+        earned: complete ? round(earned) : null, possible: complete ? round(possible) : null,
         // A task worth no points in the table of a СОР/СОЧ has no percentage.
-        percent: !graded.length ? null : possible ? Math.round(earned / possible * 100) : "absent",
+        percent: !complete ? null : possible ? Math.round(earned / possible * 100) : "absent",
       };
     });
     const rows = own.map(({ attemptId, student, email, total, cells, points }): ItemRow => {
@@ -95,9 +93,12 @@ export const itemNotes = ({ rows }: ItemTable, t: Dictionary): string[] => [
   rows.some((row) => row.percentage !== null && row.earned === null) && t.itemAnalysis.totalNote,
 ].filter((note) => note !== false);
 
-/** The questions with the lowest results, hardest first. As in the class report, a few scores among many answers without one do not speak for the class. */
+/** The average of the final results, apart from the table: its percentages by question also count works still being checked. */
+export const itemAverage = ({ average }: ItemTable, t: Dictionary) => average === null ? "" : `${t.itemAnalysis.average}: ${average}%`;
+
+/** The questions with the lowest results, hardest first. */
 export const hardestItems = ({ columns }: ItemTable) => columns.length < 2 ? [] : columns
-  .filter(({ percent, graded, taken }) => isScore(percent) && percent < 100 && graded * 2 >= taken)
+  .filter(({ percent }) => isScore(percent) && percent < 100)
   .sort((a, b) => (a.percent as number) - (b.percent as number) || a.number - b.number).slice(0, 5);
 
 /** All tables in one file, like the other files for Excel: semicolons, a byte order mark and a decimal comma. */
@@ -110,7 +111,8 @@ export function itemCsv(tables: ItemTable[], title: string, t: Dictionary, date:
       ["№", t.testPage.heatStudent, ...table.columns.map((column) => column.number), t.testPage.rubricPoints, t.markList.maxPoints, "%"],
       ["", t.markList.maxPoints, ...table.columns.map((column) => number(column.max)), "", "", ""],
       ...table.rows.map((row, i) => [i + 1, row.name, ...[...row.cells.map(itemText), ...itemTotals(row)].map(number)]),
-      ...itemFooter(table, t).map(([name, cells], i) => ["", name, ...cells.map(number), "", "", i === 2 ? number(itemText(table.average)) : ""]),
+      ...itemFooter(table, t).map(([name, cells]) => ["", name, ...cells.map(number), "", "", ""]),
+      ...[number(itemAverage(table, t))].filter(Boolean).map((line) => [line]),
       ...itemNotes(table, t).map((note) => [note]),
     ]),
   ].map((row) => row.map(csvCell).join(";")).join("\n")}`;

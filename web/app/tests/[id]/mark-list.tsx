@@ -13,6 +13,10 @@ import { useI18n } from "../../i18n-provider";
 export const markGroupName = ({ className, link }: MarkGroup, t: Dictionary, date: (value: string, style: "dateTime") => string) =>
   link ? `${variantLabel(link.variant_name, t)} · ${date(link.created_at, "dateTime")}${t.testPage.linkNoClass}` : className || t.testPage.linkClassFallback;
 
+/** Without the class lists nobody can be said not to have submitted; a test given to no class does not need them. */
+export const loadClasses = (links: MarkLink[]) => api<{ classes: ClassRow[] }>("/api/classes").then(result => result.classes)
+  .catch(cause => { if (links.some(link => link.class_id)) throw cause; return []; });
+
 /** The marks in alphabetical order, for the electronic journal. As in the class report, a new `revision` loads them again and old ones cannot be taken out. */
 export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, "title" | "variants">; links: MarkLink[]; revision: string; load: () => Promise<MarkWork[]> }) {
   const { t, date } = useI18n();
@@ -32,10 +36,7 @@ export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, 
     if (!open) return;
     let current = true;
     setStatus("loading"); setCopied({ text: "", ok: true }); setFileFailed(false);
-    // Without the class lists nobody can be said not to have submitted; a test given to no class does not need them.
-    const classes = api<{ classes: ClassRow[] }>("/api/classes").then(result => result.classes)
-      .catch(cause => { if (links.some(link => link.class_id)) throw cause; return []; });
-    Promise.all([load(), classes]).then(([works, rows]) => {
+    Promise.all([load(), loadClasses(links)]).then(([works, rows]) => {
       if (!current) return;
       const found = markGroups(links, rows, works);
       // Chosen once, so that a later work of another class does not switch the list; again only when the choice is gone.

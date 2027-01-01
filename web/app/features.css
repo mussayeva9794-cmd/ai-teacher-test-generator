@@ -366,9 +366,10 @@ ul.my-results li > :first-child { padding: 12px 0; }
   .item-paper th, .item-paper td { padding-block: .5mm; }
   .item-paper td { white-space: nowrap; overflow-wrap: normal; }
   .item-paper .item-points { width: 18mm; } .item-paper .item-percent { width: 12mm; }
-  .item-paper .item-class > * { font-weight: 700; break-before: avoid; } .item-paper div { break-inside: avoid; }
+  .item-paper .item-class > * { font-weight: 700; break-before: avoid; }
+  .item-paper .item-end > td { padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
   /* With more than 20 questions the sums of the class need smaller figures. */
-  .item-paper table:has(col:nth-child(22)) .item-class:not(:last-child) td { font-size: 6pt; font-weight: 400; }
+  .item-paper table:has(col:nth-child(22)) .item-class:has(+ .item-class) td { font-size: 6pt; font-weight: 400; }
   /* Sheets for parents: several to a page, with a line to cut along; one that fits on a page is never split. */
   .parent-sheet { padding-top: 5mm; break-inside: avoid; }
   .parent-sheet:first-child { padding-top: 0; }

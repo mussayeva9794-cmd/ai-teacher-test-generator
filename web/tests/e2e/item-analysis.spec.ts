@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 // The item-by-item table taken out of the class analytics, against mocked APIs (placeholder e2e build).
@@ -64,12 +64,12 @@ test("the file for Excel has a table of points for each class and variant", asyn
     '"7А · Вариант A · Сдано: 27.10.2026"',
     '"№";"Ученик";"1";"2";"3";"Балл";"Максимальный балл";"%"', '"";"Максимальный балл";"1";"2";"3";"";"";""',
     '"1";"Әбенова Іңкәр";"0";"2";"…";"…";"…";"…"', '"2";"Болат Ермек";"0,5";"2";"3";"5,5";"6";"91,67"',
-    '"";"Набрано классом";"0,5";"4";"3";"";"";""', '"";"Можно было набрать";"2";"4";"3";"";"";""', '"";"Выполнение, %";"25";"100";"100";"";"";"91,67"',
+    '"";"Набрано классом";"0,5";"4";"…";"";"";""', '"";"Можно было набрать";"2";"4";"…";"";"";""', '"";"Выполнение, %";"25";"100";"…";"";"";""', '"Средний результат проверенных работ: 91,67%"',
     expect.stringMatching(/^"… — у ответа нет отдельной оценки/), "",
     '"7Ә · Вариант B · Сдано: 27.10.2026"',
     '"№";"Ученик";"1";"2";"3";"Балл";"Максимальный балл";"%"', '"";"Максимальный балл";"1";"1";"1";"";"";""',
     '"1";"Ким Виктор";"1";"0";"1";"2";"3";"66,67"',
-    '"";"Набрано классом";"1";"0";"1";"";"";""', '"";"Можно было набрать";"1";"1";"1";"";"";""', '"";"Выполнение, %";"100";"0";"100";"";"";"66,67"',
+    '"";"Набрано классом";"1";"0";"1";"";"";""', '"";"Можно было набрать";"1";"1";"1";"";"";""', '"";"Выполнение, %";"100";"0";"100";"";"";""', '"Средний результат проверенных работ: 66,67%"',
   ]);
 });
 
@@ -81,6 +81,44 @@ test("a failed download says so and can be tried again", async ({ page }) => {
   await Promise.all([page.waitForEvent("download"), excel(page).click()]);
   await expect(block(page).getByRole("alert")).toHaveCount(0);
 });
+
+test("works checked while the analytics is open are in the file, on paper and in the heat map", async ({ page }) => {
+  const works = [...small];
+  await openAnalytics(page, works, two);
+  const heat = page.locator(".heatmap tbody tr").nth(1);
+  await expect(heat.locator(".heat-total").first()).toHaveText("—");
+  works[1] = work("a2", "Әбенова Іңкәр", [0, 1, 1], [1, 2, 3]);
+  const [download] = await Promise.all([page.waitForEvent("download"), excel(page).click()]);
+  expect(await readFile(await download.path(), "utf8")).toContain('"1";"Әбенова Іңкәр";"0";"2";"3";"5";"6";"83,33"');
+  await expect(heat.locator(".heat-total").first()).toHaveText("83%");
+  // The works of the variant on screen were reset and another work of the other one came in.
+  works.splice(0, 2, work("b2", "Новый Ученик", [1, 1, 1], [1, 1, 1], { link_id: "l2", variant_name: "Variant B" }));
+  await print(page).click();
+  await expect(page).toHaveTitle("printed");
+  await expect(page.locator(".item-paper tbody tr:not(.item-class, .item-end) th")).toHaveText(["1. Ким Виктор", "2. Новый Ученик"]);
+  await expect(page.getByText("По этому варианту ещё никто не сдал работу.")).toBeVisible();
+});
+
+for (const [what, url] of [["results", `**/api/tests/${TEST_ID}/attempts?**`], ["classes", "**/api/classes"]]) {
+  test(`when the ${what} do not load nothing comes out, and the next try works`, async ({ page }) => {
+    await openAnalytics(page, small, two);
+    let release = () => {};
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const fail = async (route: Route) => { await waiting; await route.fulfill({ status: 503, json: { error: "x" } }); };
+    await page.route(url, fail);
+    await print(page).click();
+    await expect(block(page).getByRole("status")).toBeVisible();
+    await expect(print(page)).toHaveAttribute("aria-disabled", "true");
+    release();
+    await expect(block(page).getByRole("alert")).toHaveText("Не удалось загрузить результаты.");
+    await expect(page.locator(".item-paper")).toHaveCount(0);
+    await expect(page).not.toHaveTitle("printed");
+    await page.unroute(url, fail);
+    await print(page).click();
+    await expect(page.locator(".item-paper section")).toHaveCount(2);
+    await expect(block(page).getByRole("alert")).toHaveCount(0);
+  });
+}
 
 test("on paper only the tables are left, with the hardest questions and their topics", async ({ page }) => {
   await openAnalytics(page, small, two);
@@ -94,8 +132,9 @@ test("on paper only the tables are left, with the hardest questions and their to
   await expect(first.locator(".paper-title")).toHaveText("СОР 1: Дроби · Поэлементный анализ · 7А · Вариант A · Сдано: 27.10.2026");
   await expect(first.locator("tbody tr").nth(0).locator("td")).toHaveText(["0", "2", "…", "…", "…"]);
   await expect(first.locator("tbody tr").nth(1).locator("td")).toHaveText(["0.5", "2", "3", "5.5 / 6", "91.67"]);
-  await expect(first.locator("tbody tr").last().locator("td")).toHaveText(["25", "100", "100", "", "91.67"]);
-  await expect(first).toContainText("Такие ответы не считаются нулём");
+  await expect(first.locator(".item-class").last().locator("td")).toHaveText(["25", "100", "…", "", ""]);
+  await expect(first).toContainText("Средний результат проверенных работ: 91.67%");
+  await expect(first).toContainText("и это не ноль");
   await expect(first).toContainText("Вопросы с самым низким результатомВопрос 1 (25%)");
   await expect(first).toContainText("(Обыкновенные дроби)");
   await expect(first.locator(".katex")).toHaveCount(1);
@@ -115,19 +154,21 @@ test("a large class and a long test fit the paper and repeat the header", async 
     await page.unrouteAll();
     await openAnalytics(page, large(questions, students), { "Variant A": asked(questions) });
     await print(page).click();
+    await expect(page.locator(".item-paper")).toHaveCount(1);
     const pages = await pdfPages(page, `${questions}x${students}`);
     await expect(page.locator(".item-paper table")).toHaveCount(tables);
     // No number runs into the next cell.
     await page.emulateMedia({ media: "print" });
     await page.setViewportSize({ width: 1046, height: 718 }); // A4 landscape without the 10 mm margins
-    expect(await page.locator(".item-paper td").evaluateAll(cells => cells.filter(cell => cell.scrollWidth > cell.clientWidth + 1).map(cell => cell.textContent))).toEqual([]);
+    expect(await page.locator(".item-paper tr:not(.item-end) td").evaluateAll(cells => cells.filter(cell => cell.scrollWidth > cell.clientWidth + 1).map(cell => cell.textContent))).toEqual([]);
     await page.emulateMedia({ media: null });
     const all = pages.map(sheet => sheet.text).join(" ");
     for (let k = 1; k <= students; k++) expect(all.match(new RegExp(`Айша ${k}(?!\\d)`, "g"))).toHaveLength(tables);
     for (const sheet of pages) {
       expect(sheet.landscape).toBe(true);
       expect(sheet.right).toBeLessThanOrEqual(sheet.width - 27);
-      if (sheet.text.includes("Айша")) expect(sheet.text).toMatch(/СОР 1: Дроби.*Ученик.*Максимальный балл/);
+      // The lines under the table too, when they come on a page of their own.
+      expect(sheet.text).toMatch(/СОР 1: Дроби.*7 ?А.*Ученик.*Максимальный балл/);
     }
     expect(all).toMatch(/Выполнение\s?, %/);
     expect(all).toContain("Вопросы с самым низким результатом");
