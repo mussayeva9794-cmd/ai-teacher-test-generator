@@ -343,6 +343,7 @@ ul.my-results li > :first-child { padding: 12px 0; }
   .progress-paper tr, .progress-paper li { break-inside: avoid; }
   .progress-paper th, .progress-paper td { padding: 1mm 0; border: 1px solid #999; color: inherit; font-size: inherit; text-align: center; overflow-wrap: anywhere; }
   .progress-paper tbody th, .progress-paper th:first-child { padding-inline: 1.5mm; text-align: left; font-weight: 400; }
+  .progress-paper .item-stat { padding: 2mm 0; break-inside: avoid; } .progress-paper .item-stat p { font-size: inherit; }
   .progress-paper .paper-title { padding: 0 0 3mm; border: 0; font-size: 12pt; }
   .progress-paper .paper-score { width: 7mm; } .progress-paper .paper-total { width: 19mm; }
   .progress-paper ol { columns: 2; margin: 3mm 0 0; padding-left: 2em; overflow-wrap: anywhere; }

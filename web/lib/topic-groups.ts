@@ -10,10 +10,19 @@ export type TopicGroup = { key: string; name: string; percent: number | null; qu
 export type TopicGroups = { groups: TopicGroup[]; rest: TopicGroup[]; unlabelled: boolean; fullMarks: boolean };
 
 type Work = AnalyticsAttempt & { student_id?: string };
-type Points = { earned: number; possible: number };
+export type Points = { earned: number; possible: number };
 
 /** 100% only when no point was lost, 0% only when none was earned. */
-const percentOf = ({ earned, possible }: Points) => possible - earned < 1e-9 ? 100 : earned < 1e-9 ? 0 : Math.min(Math.max(Math.round(earned / possible * 100), 1), 99);
+export const percentOf = ({ earned, possible }: Points) => possible - earned < 1e-9 ? 100 : earned < 1e-9 ? 0 : Math.min(Math.max(Math.round(earned / possible * 100), 1), 99);
+
+/** The students who need the topic again. */
+export const belowHalf = ({ earned, possible }: Points) => earned < possible / 2 - 1e-9;
+
+/** As on the result slips: full marks from the teacher overrule the automatic ones, and a dictation is judged only in the total. */
+export function teacherTotal(result: { manually_reviewed_by?: string | null; per_question_scoring?: string | null } | null | undefined, percentage?: number | null) {
+  const byHand = Boolean(result?.manually_reviewed_by) || result?.per_question_scoring === "unscored";
+  return { byHand, allRight: byHand && percentage === 100 };
+}
 
 /**
  * Which topics to repeat and with whom, over all variants together, weakest topic first. The scores are those of the
@@ -30,9 +39,7 @@ export function topicGroups(variants: TestRow["variants"], attempts: Work[], noN
     for (const row of data.rows) {
       const work = works.get(row.attemptId)!;
       const stored = new Map((work.result?.per_question ?? []).map((item) => [item.id, item]));
-      // As on the result slips: full marks from the teacher overrule the automatic ones, and a dictation is judged only in the total.
-      const byHand = Boolean(work.result?.manually_reviewed_by) || work.result?.per_question_scoring === "unscored";
-      const allRight = byHand && work.percentage === 100;
+      const { byHand, allRight } = teacherTotal(work.result, work.percentage);
       const counts = new Map<string, number>();
       row.cells.forEach((cell, column) => {
         if (cell === "absent") return;
@@ -74,7 +81,7 @@ export function topicGroups(variants: TestRow["variants"], attempts: Work[], noN
     return {
       key, name, unscored, questions: range.join("–"), graded: students.size, share: total.possible ? total.earned / total.possible : 2,
       percent: total.possible ? percentOf(total) : null,
-      students: [...students].filter(([, { earned, possible }]) => earned < possible / 2 - 1e-9).map(([person]) => label(person)).sort((a, b) => a.localeCompare(b, "kk")),
+      students: [...students].filter(([, own]) => belowHalf(own)).map(([person]) => label(person)).sort((a, b) => a.localeCompare(b, "kk")),
     };
   }).sort((a, b) => a.share - b.share || a.name.localeCompare(b.name, "kk")).map(({ share: _share, ...topic }) => topic);
   return { groups: list.filter((topic) => topic.students.length), rest: list.filter((topic) => !topic.students.length), unlabelled, fullMarks };
