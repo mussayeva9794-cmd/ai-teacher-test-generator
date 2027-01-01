@@ -139,6 +139,12 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .board-list li { padding: .3em .6em; border: 2px solid var(--line); border-radius: 14px; background: var(--surface); }
 .board-list .board-right { border-color: var(--good); box-shadow: 0 0 0 2px var(--good); }
 .board-mark { display: block; color: var(--good); font-size: .75em; }
+/* The numbers take the same width on every option, so that the bars can be compared. */
+.board-split { display: grid; grid-template-columns: 14em minmax(0, 1fr); align-items: center; gap: .2em 1em; margin: .2em 0; font-size: .75em; }
+.board-split .item-bar { height: .6em; }
+.board-right .item-bar span { background: var(--good); }
+.board-body .board-split-note { margin: .6em 0 0; font-size: .75em; }
+@media (max-width: 560px) { .board-split { grid-template-columns: minmax(0, 1fr); } }
 .board-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; }
 /* The buttons take one row here: an answer that fits above them leaves the wording in place. */
 @media (min-width: 561px) { .board-whole { scroll-padding-bottom: 80px; } .board-whole .board-answer p { margin: 0; } }

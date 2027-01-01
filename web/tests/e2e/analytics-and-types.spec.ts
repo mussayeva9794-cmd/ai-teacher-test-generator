@@ -86,7 +86,7 @@ const attempts = [
   { ...attempt("b1", "Ерлан", {}, [["s", 0], ["m", 0], ["o", 0]], 0), variant_name: "Variant B" },
 ];
 
-async function openResults(page: Page) {
+async function openResults(page: Page, works = attempts) {
   const calls = { suggest: 0, reviews: [] as unknown[] };
   await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [authKey(), session(teacher)]);
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
@@ -97,7 +97,7 @@ async function openResults(page: Page) {
   await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [] } }));
   await page.route("**/api/classes", route => route.fulfill({ json: { classes: [] } }));
   await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => route.fulfill({ json: {
-    attempts, summary: { count: 3, graded_count: 2, pending_review: 1, average: 50 }, page: 0, page_size: 50, total_pages: 1, has_more: false,
+    attempts: works, summary: { count: 3, graded_count: 2, pending_review: 1, average: 50 }, page: 0, page_size: 50, total_pages: 1, has_more: false,
   } }));
   await page.route(`**/api/tests/${TEST_ID}/attempts/suggest`, async route => {
     calls.suggest += 1;
@@ -186,6 +186,49 @@ test("the board shows every right answer and follows a presentation clicker", as
   await expect(right).toHaveText(["один", "два", "три"]);
   await page.keyboard.press("PageUp");
   await expect(board.getByText("2 / 3")).toBeVisible();
+});
+
+for (const width of [320, 1366]) test(`after the answer the board shows how the class answered, ${width} px wide`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 768 });
+  await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+  await openResults(page, [
+    ...attempts.filter(({ variant_name }) => variant_name === "Variant A"),
+    attempt("a4", "Ерлан", {}, [["q1", 0], ["q2", 0]], 0),
+    { ...attempt("b1", "Айгерим", { s: ["18", "3"] }, [["s", 1 / 2 - 1 / 22]], 45.45), variant_name: "Variant B" },
+    { ...attempt("b2", "Болат", { s: ["3"] }, [["s", 0]], 0), variant_name: "Variant B" },
+  ]);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog");
+  const options = board.getByRole("listitem");
+  const show = board.getByRole("button", { name: "Показать ответ" });
+  await expect(options).toHaveText(["3", "4", "5"]);
+  await expect(board.locator(".item-bar")).toHaveCount(0);
+  await expect(board.getByText(/Выбрали|Без ответа/)).toHaveCount(0);
+  await show.click();
+  await expect(options).toHaveText([/^3\s*Выбрали: 2 из 4 \(50%\)$/, /^4\s*Правильный ответ\s*Выбрали: 1 из 4 \(25%\)$/, /^5\s*Выбрали: 0 из 4 \(0%\)$/]);
+  await expect(board.getByText("Без ответа: 1", { exact: true })).toBeVisible();
+  await expect(board.getByText("Можно было отметить несколько вариантов", { exact: false })).toHaveCount(0);
+  await expect(board).not.toContainText(/Айгерим|Болат|Дана|Ерлан|school\.kz/);
+  const bars = await board.locator(".item-bar").evaluateAll(all => all.map(bar => [bar.getAttribute("aria-hidden"), Math.round(bar.firstElementChild!.getBoundingClientRect().width / bar.getBoundingClientRect().width * 100)]));
+  expect(bars).toEqual([["true", 50], ["true", 25], ["true", 0]]);
+  expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+  await board.getByRole("button", { name: "Скрыть ответ" }).click();
+  await expect(options).toHaveText(["3", "4", "5"]);
+  // Typed answers are never put on the board.
+  await board.getByRole("button", { name: "Далее" }).click();
+  await show.click();
+  await expect(board.getByText("Астана", { exact: true })).toBeVisible();
+  await expect(board.getByText(/Выбрали|Без ответа|Алматы/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Вариант B" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  await show.click();
+  await expect(options.nth(2)).toHaveText(/^3\s*Выбрали: 2 из 2 \(100%\)$/);
+  await expect(options.nth(17)).toHaveText(/^18\s*Правильный ответ\s*Выбрали: 1 из 2 \(50%\)$/);
+  await expect(board.getByText("Можно было отметить несколько вариантов", { exact: false })).toHaveCount(1);
+  await expect(board.getByText(/Без ответа/)).toHaveCount(0);
 });
 
 test("AI suggestions are shown for checking and only saved by the teacher", async ({ page }) => {

@@ -51,7 +51,9 @@ test("a teacher runs a test nobody has taken, from the first question to the las
 
   // Space opens and closes the answer, the arrows go on: the mouse is not needed.
   await page.keyboard.press("Space");
-  await expect(board.locator(".board-right")).toHaveText(/^1Правильный ответ/);
+  await expect(board.locator(".board-right")).toHaveText(/^1Правильный ответ$/);
+  // Nobody has taken it, so there is nothing to count.
+  await expect(board.locator(".item-bar")).toHaveCount(0);
   await expect(board.getByText("Две половины дают целое.")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(board.getByText("Вопрос 3")).toBeVisible();
