@@ -145,6 +145,14 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 .board-right .item-bar span { background: var(--good); }
 .board-body .board-split-note { margin: .6em 0 0; font-size: .75em; }
 @media (max-width: 560px) { .board-split { grid-template-columns: minmax(0, 1fr); } }
+/* On the right of the option's last line, or of the mark under it, the numbers need no row of their own, so the question stays on the screen. */
+@media (min-width: 900px) {
+  .board-split { float: right; width: 44%; grid-template-columns: 13.5em minmax(0, 1fr); margin: 0; padding: .12em 0; font-size: .85em; }
+  .board-mark + .board-split { margin: -1.32em 0 -.1em; padding: 0; }
+  .board-list li:has(.board-split)::after { content: ""; display: block; clear: both; }
+  .board-body .board-split-note { margin-top: .25em; }
+  .board-split-note + .board-answer { margin-top: .25em; }
+}
 .board-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; }
 /* The buttons take one row here: an answer that fits above them leaves the wording in place. */
 @media (min-width: 561px) { .board-whole { scroll-padding-bottom: 80px; } .board-whole .board-answer p { margin: 0; } }

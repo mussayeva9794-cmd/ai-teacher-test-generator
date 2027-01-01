@@ -122,8 +122,8 @@ function Choices({ question: q, shown, p, split }: { question: BoardItem["questi
     return <li key={option} className={right ? "board-right" : ""}><MathText text={option} />{right && <b className="board-mark">{mark}</b>}
       {shown && split && <div className="board-split"><span>{p.boardPicked(split.options[i].count, split.of, split.options[i].percent)}</span><div className="item-bar" aria-hidden="true"><span style={{ width: `${split.options[i].percent}%` }} /></div></div>}</li>;
   })}</ol>
-    {shown && split && split.unanswered > 0 && <p className="board-split-note">{p.itemUnanswered(split.unanswered)}</p>}
-    {shown && split && q.type === "multiple_select" && <p className="board-split-note muted">{p.boardPickedMany}</p>}</>;
+    {shown && split && (split.unanswered > 0 || q.type === "multiple_select") && <p className="board-split-note">
+      {[split.unanswered > 0 && p.itemUnanswered(split.unanswered), q.type === "multiple_select" && p.boardPickedMany].filter(Boolean).join(" · ")}</p>}</>;
   const pairs = q.type === "matching" && q.pairs || [];
   const items = q.type === "ordering" && q.items || [];
   if (shown && (pairs.length || items.length)) return <><b className="board-mark">{mark}</b><ol className="board-list">{[...pairs.map(pair => `${pair.left} — ${pair.right}`), ...items].map(line => <li key={line} className="board-right"><MathText text={line} /></li>)}</ol></>;
