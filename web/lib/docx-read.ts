@@ -10,6 +10,7 @@ const PROBLEMS = ["size", "old", "type", "empty", "browser"] as const;
 type Line = { text: string; looks: string[][] };
 
 const fail = (problem: typeof PROBLEMS[number]): never => { throw new Error(problem); };
+const inflater = () => { try { return new DecompressionStream("deflate-raw"); } catch { return fail("browser"); } };
 
 /** The root of one XML file in the ZIP archive. */
 async function unpack(bytes: Uint8Array<ArrayBuffer>, path: RegExp): Promise<Element | undefined> {
@@ -31,10 +32,6 @@ async function unpack(bytes: Uint8Array<ArrayBuffer>, path: RegExp): Promise<Ele
     const parsed = new DOMParser().parseFromString(xml, "application/xml");
     return parsed.querySelector("parsererror") ? fail("type") : parsed.documentElement;
   }
-}
-
-function inflater() {
-  try { return new DecompressionStream("deflate-raw"); } catch { return fail("browser"); }
 }
 
 type Node = Element | undefined;
@@ -70,16 +67,20 @@ function numbering(root: Node) {
 }
 
 const LOOKS = ["w:b", "w:highlight", "w:shd", "w:u", "w:color"];
-// Switched off, or as usual on a page: white behind the text, black or nearly black letters.
-const PLAIN = /^(?:0|false|off|none|auto|white|black|f{6}|(?:[0-4].){3})$/i;
+/** Switched off, or as usual on a page. Grey letters and nearly white fills come with text copied from websites. */
+function isPlain(name: string, value: string): boolean {
+  if (!/^[\da-f]{6}$/i.test(value)) return /^(?:0|false|off|none|auto|white|black)$/i.test(value);
+  const channels = value.match(/../g)!.map(hex => parseInt(hex, 16)), lowest = Math.min(...channels);
+  return name === "w:shd" ? lowest >= 0xe8 : Math.max(...channels) - lowest <= 0x20;
+}
 
-/** The looks changed by the properties of a style, a paragraph or a piece of text. */
-const restyle = (looks: string[], props: Node) => [...props?.children ?? []].reduce((found, node) => {
+/** The looks changed by properties, the closest to the text last. */
+const restyle = (looks: string[], ...props: Node[]) => props.flatMap(node => [...node?.children ?? []]).reduce((found, node) => {
   if (!LOOKS.includes(node.tagName)) return found;
   const bold = node.tagName === "w:b";
   const value = attr(node, node.tagName === "w:shd" ? "w:fill" : "w:val") ?? (bold ? "on" : "none");
   const others = found.filter(look => !look.startsWith(`${node.tagName} `));
-  return PLAIN.test(value) ? others : [...others, `${node.tagName} ${bold ? "on" : value}`];
+  return isPlain(node.tagName, value) ? others : [...others, `${node.tagName} ${bold ? "on" : value}`];
 }, looks);
 
 // These stand in the text for what cannot be imported.
@@ -92,15 +93,23 @@ const SIGNS: Record<string, string> = {
 const SKIPPED = ["w:del", "w:moveFrom", "mc:Fallback", "w:pPr", "w:rPr"];
 
 /** Every line of the document in order, table cells too. */
-function documentLines(body: Element, styles: Map<string | undefined, Element>, nextNumber: ReturnType<typeof numbering>): Line[] {
-  const lines: Line[] = [];
+function documentLines(body: Element, styleRoot: Node, nextNumber: ReturnType<typeof numbering>): Line[] {
+  const lines: Line[] = [], styles = byId(styleRoot, "w:style", "w:styleId");
+  const isNormal = (style: Element) => attr(style, "w:type") === "paragraph" && /^(?:1|true)$/.test(attr(style, "w:default") ?? "");
+  const normal = attr([...styles.values()].find(isNormal), "w:styleId");
+  // A style after all it is based on; the depth ends a circle.
+  const family = (id: string | undefined, depth = 0): Element[] => {
+    const style = styles.get(id);
+    return style && depth < 50 ? [...family(attr(child(style, "w:basedOn")), depth + 1), style] : [];
+  };
+  const textProps = (style: Element) => child(style, "w:rPr");
   let total = 0;
   function paragraph(node: Element) {
-    const props = child(node, "w:pPr"), style = styles.get(attr(child(props, "w:pStyle")));
+    const props = child(node, "w:pPr"), id = attr(child(props, "w:pStyle"));
+    const chain = family(styles.has(id) ? id : normal);
     const line: Line = { text: "", looks: [] };
     const put = (text: string, looks: string[]) => {
-      total += text.length;
-      if (total > MAX_PASTE_LENGTH) fail("size");
+      if ((total += text.length) > MAX_PASTE_LENGTH) fail("size");
       line.text += text;
       for (let i = 0; i < text.length; i += 1) line.looks.push(looks);
     };
@@ -111,16 +120,16 @@ function documentLines(body: Element, styles: Map<string | undefined, Element>, 
       else if (item.tagName === "w:object") put(/^Equation/.test(attr(child(item, "o:OLEObject"), "ProgID") ?? "") ? FORMULA : PICTURE, looks);
       else if (item.tagName === "w:instrText") put(/^\s*EQ\s/i.test(item.textContent ?? "") ? FORMULA : "", looks);
       else if (item.tagName === "w:r") {
-        const own = child(item, "w:rPr"), named = styles.get(attr(child(own, "w:rStyle")));
+        const own = child(item, "w:rPr"), named = family(attr(child(own, "w:rStyle")));
         // A link is blue and underlined by itself.
-        const link = attr(child(named, "w:name"))?.toLowerCase() === "hyperlink";
-        read(item, restyle(link ? looks : restyle(looks, child(named, "w:rPr")), own), attr(child(own, "w:vertAlign")));
+        const link = named.some(style => /hyperlink$/i.test(attr(child(style, "w:name")) ?? ""));
+        read(item, restyle(looks, ...(link ? [] : named.map(textProps)), own), attr(child(own, "w:vertAlign")));
       } else read(item, looks, raised);
     });
-    read(node, restyle(restyle([], child(style, "w:rPr")), props));
+    read(node, restyle([], child(styleRoot, "w:docDefaults", "w:rPrDefault", "w:rPr"), ...chain.map(textProps), props));
     if (!line.text.trim() && child(props, "w:rPr", "w:del")) return;
     // An empty paragraph of a list takes a number in Word too.
-    const number = nextNumber(child(props, "w:numPr") ?? child(style, "w:pPr", "w:numPr"));
+    const number = nextNumber(child(props, "w:numPr") ?? chain.map(style => child(style, "w:pPr", "w:numPr")).filter(Boolean).at(-1));
     if (child(props, "w:pageBreakBefore")) lines.push({ text: "", looks: [] });
     if (line.text.trim()) { line.text = number + line.text; line.looks.unshift(...[...number].map(() => [])); }
     for (const { 0: part, index } of line.text.matchAll(/^.*$/gm)) lines.push(...splitOptions(cut(line, index, index + part.length)));
@@ -167,10 +176,13 @@ function splitOptions(line: Line): Line[] {
 
 /** The only option that looks different while all the others look the same. */
 function standsOut(options: Line[]): Line | undefined {
+  if (options.length > ALPHABETS[0].length) return undefined; // not a question: there are no more letters
   const looks = options.map(({ text, looks: all }) => {
     const start = text.length - OPTION.exec(text)![4].length;
     const own = all.filter((_, i) => i >= start && text[i].trim());
-    return [...new Set(own.flat())].filter(look => own.filter(item => item.includes(look)).length * 2 > own.length).sort();
+    const counts = new Map<string, number>();
+    for (const look of own.flat()) counts.set(look, (counts.get(look) ?? 0) + 1);
+    return [...counts.keys()].filter(look => counts.get(look)! * 2 > own.length).sort();
   });
   const found = options.filter((_, i) => {
     const others = looks.filter((__, n) => n !== i);
@@ -210,7 +222,7 @@ export async function readDocx(file: Blob, names: { picture: string; formula: st
     // The signature of .doc; Word also wraps a file with a password in it.
     if ([0xd0, 0xcf, 0x11, 0xe0].every((byte, i) => bytes[i] === byte)) fail("old");
     const body = child(await unpack(bytes, /^word\/document\d*\.xml$/), "w:body") ?? fail("type");
-    const styles = byId(await unpack(bytes, /^word\/styles\d*\.xml$/), "w:style", "w:styleId");
+    const styles = await unpack(bytes, /^word\/styles\d*\.xml$/);
     const numbers = await unpack(bytes, /^word\/numbering\d*\.xml$/);
     const text = questionLines(documentLines(body, styles, numbering(numbers))).join("\n").replace(/\n{3,}/g, "\n\n").trim();
     if (!text.replace(/[\uE000\uE001\s]/g, "")) fail("empty");

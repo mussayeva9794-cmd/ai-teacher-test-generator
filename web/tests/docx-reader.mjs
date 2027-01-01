@@ -62,9 +62,10 @@ export function parseXml(xml) {
       const pairs = [...attributes.matchAll(/([\w:]+)="([^"]*)"/g)].map(([, key, value]) => [key, decode(value)]);
       assert.equal(new Set(pairs.map(([key]) => key)).size, pairs.length, "attribute given twice");
       const element = new XmlElement(name, Object.fromEntries(pairs));
-      const previous = open[0].children.at(-1);
+      const previous = open[0].lastElementChild;
       if (previous) previous.nextElementSibling = element;
       open[0].nodes.push(element);
+      open[0].lastElementChild = element;
       if (!empty) open.unshift(element);
     }
   }

@@ -82,6 +82,46 @@ test("looks come from styles too, and a link is not an answer", async () => {
   assert.match(await textOf(p("1. Q?") + option("A) да", `<w:b w:val="false"/>`) + option("B) нет"), { styles }), /\*B\) нет/);
 });
 
+test("a style takes its looks and numbers from the styles it is based on", async () => {
+  const style = (id, { based, text = "", props = "", type = "paragraph", normal = false }) =>
+    `<w:style w:type="${type}"${normal ? ` w:default="1"` : ""} w:styleId="${id}"><w:name w:val="${id}"/>${based ? `<w:basedOn w:val="${based}"/>` : ""}<w:pPr>${props}</w:pPr><w:rPr>${text}</w:rPr></w:style>`;
+  const of = (id, text) => p(text, id && `<w:pStyle w:val="${id}"/>`), char = (id, text) => p(r("A) ") + r(text, `<w:rStyle w:val="${id}"/>`)).replace("A) ", text === "да" ? "A) " : "B) ");
+  const quiz = (a, b, c) => of(a, "1. Q?") + of(a, "A) да") + of(b, "B) нет") + of(c, "C) может");
+  const bold = style("a", { text: BOLD }), child = style("a0", { based: "a" }), off = `<w:b w:val="0"/>`;
+  // Everything is bold in Word, whichever way it is said.
+  assert.doesNotMatch(await textOf(quiz("a", "a0", "a0"), { styles: bold + child }), /\*/);
+  assert.doesNotMatch(await textOf(quiz("", "a", "a"), { styles: style("n", { text: BOLD, normal: true }) + bold }), /\*/);
+  assert.doesNotMatch(await textOf(quiz("", "lost", "a"), { styles: style("n", { text: BOLD, normal: true }) + bold }), /\*/);
+  const defaults = `<w:docDefaults><w:rPrDefault><w:rPr>${BOLD}</w:rPr></w:rPrDefault></w:docDefaults>`;
+  assert.doesNotMatch(await textOf(quiz("", "a", "a0"), { styles: defaults + bold + child }), /\*/);
+  // The closest style decides: only one option is left bold.
+  assert.match(await textOf(quiz("plain", "a0", "plain"), { styles: bold + child + style("plain", { based: "a0", text: off }) }), /\n\*B\) нет\n/);
+  assert.match(await textOf(quiz("", "a", ""), { styles: defaults + bold + style("n", { text: off, normal: true }) }), /\n\*B\) нет\n/);
+  // Character styles, and a link by way of another style.
+  const chars = style("s", { type: "character", text: BOLD }) + style("s1", { type: "character", based: "s" }) +
+    style("Hyperlink", { type: "character", text: LINE }) + style("link", { type: "character", based: "Hyperlink" });
+  assert.doesNotMatch(await textOf(p("1. Q?") + char("s", "да") + char("s1", "нет"), { styles: chars }), /\*/);
+  assert.match(await textOf(p("1. Q?") + p("A) да") + char("s1", "нет"), { styles: chars }), /\*B\) нет/);
+  assert.doesNotMatch(await textOf(p("1. Q?") + p("A) да") + char("link", "нет"), { styles: chars }), /\*/);
+  // Styles in a circle still end.
+  const circle = style("x", { based: "y", text: BOLD }) + style("y", { based: "x" }) + style("z", { based: "z" });
+  assert.equal(await textOf(quiz("z", "x", "z"), { styles: circle }), "1. Q?\nA) да\n*B) нет\nC) может");
+  const list = style("List", { props: `<w:numPr><w:numId w:val="1"/></w:numPr>` }) + style("List2", { based: "List" });
+  const numbering = abstract(0, level(0, "decimal", "%1.")) + num(1, 0);
+  assert.equal(await textOf(of("List", "Q?") + of("List2", "W?"), { styles: list, numbering }), "1. Q?\n2. W?");
+});
+
+test("grey letters and nearly white fills left from a website are not marks, real colours are", async () => {
+  const quiz = look => textOf(p("1. Q?") + p("A) да") + p(r("B) ") + r("нет", look)) + p("C) может"));
+  const colour = value => `<w:color w:val="${value}"/>`, fill = value => `<w:shd w:val="clear" w:color="auto" w:fill="${value}"/>`;
+  for (const look of [...["595959", "555555", "666666", "5F6368", "202124", "333333", "808080", "FFFFFF"].map(colour), ...["F2F2F2", "F8F9FA", "FDFDFD", "ffffff"].map(fill)]) {
+    assert.doesNotMatch(await quiz(look), /\*/, look);
+  }
+  for (const look of [...["FF0000", "C00000", "00B050", "0070C0", "002060", "7030A0", "800000"].map(colour), ...["FFFF00", "FFF2CC", "E2EFDA", "DEEAF6", "D9D9D9", "000000"].map(fill), YELLOW, `<w:highlight w:val="lightGray"/>`]) {
+    assert.match(await quiz(look), /\n\*B\) нет\n/, look);
+  }
+});
+
 test("automatic numbers and letters are written out, with starts and restarts", async () => {
   const numbering = abstract(0, level(0, "decimal", "%1."), level(1, "upperLetter", "%2)")) + abstract(1, level(0, "russianUpper", "%1)")) +
     abstract(2, level(0, "decimal", "%1)", 10)) + num(1, 0) + num(2, 1, restart(0)) + num(3, 1, restart(0)) + num(4, 2) + num(5, 0, restart(0, 7));
@@ -161,6 +201,17 @@ test("the file, the unpacked text and the questions have limits", async () => {
   const started = performance.now();
   for (const line of ["A) ", " ", "ответ ", "\t* ", "а"]) await read(zip(wordParts(p(line.repeat(99_000 / line.length)) + p("B) 1"))));
   assert.ok(performance.now() - started < 5000);
+});
+
+test("thousands of options in a row do not freeze the page", async () => {
+  const started = performance.now();
+  const text = await textOf(p("1. Q?") + p(r("B) ") + r("x", BOLD)) + p("B) x").repeat(23_000));
+  assert.doesNotMatch(text, /\*/);
+  parsePastedQuestions(text, 50);
+  // One long option with every letter in its own colour.
+  const colours = Array.from({ length: 30_000 }, (_, i) => r("x", `<w:color w:val="${(0xff0000 + i).toString(16)}"/>`)).join("");
+  await textOf(p("1. Q?") + p(r("A) ") + colours) + p("B) y"));
+  assert.ok(performance.now() - started < 4000, `${performance.now() - started} ms`);
 });
 
 test("a browser that cannot unpack is told so", async () => {

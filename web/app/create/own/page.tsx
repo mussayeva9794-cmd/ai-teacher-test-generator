@@ -67,7 +67,7 @@ export default function CreateOwnPage() {
     if (problem || "problem" in read) return setWord({ reading: false, error: o.wordProblems[problem || "type"], note: "" });
     setText(current => current.trim() ? `${current.trimEnd()}\n\n${read.text}` : read.text);
     setTitle(current => current || file.name.replace(/\.docx$/i, "").slice(0, 180));
-    setWord({ reading: false, error: "", note: o.wordDone + (read.pictures || read.formulas ? o.wordOmitted(read.pictures, read.formulas) : "") });
+    setWord({ reading: false, error: "", note: o.wordDone(read.pictures, read.formulas) });
   }
   async function create(event: React.FormEvent) {
     event.preventDefault();
@@ -86,16 +86,16 @@ export default function CreateOwnPage() {
       <label className="field">{w.workTitle}<input required maxLength={180} placeholder={o.titlePlaceholder} value={title} onChange={e => setTitle(e.target.value)} /></label>
       <div className="grid cols-2"><TestLanguage value={language} onChange={setLanguage} /><label className="field">{c.grade}<input placeholder={c.gradePlaceholder} maxLength={80} value={gradeLevel} onChange={e => setGradeLevel(e.target.value)} /></label></div>
       <div className="stack">
-        <button type="button" className="btn" style={{ justifySelf: "start" }} aria-describedby="word-hint" disabled={busy || word.reading} onClick={() => wordInput.current?.click()}>{word.reading ? o.wordReading : o.wordUpload}</button>
+        <button type="button" className="btn" style={{ justifySelf: "start" }} aria-describedby="word-hint" disabled={busy || word.reading} onClick={() => wordInput.current?.click()}>{word.reading ? t.common.loading : o.wordUpload}</button>
         {/* No "accept": phones may not know the type of a file saved from a messenger, and a .doc gets its own advice. */}
         <input ref={wordInput} type="file" hidden onChange={e => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void readWord(file); }} />
         <p id="word-hint" className="muted small" style={{ margin: 0 }}>{o.wordHint}</p>
         {word.error && <p className="error small" role="alert">{word.error}</p>}
         {word.note && <p className="success small" role="status">{word.note}</p>}
       </div>
-      <div className="stack paste-questions"><PasteFields t={t} text={text} onText={setText} result={result} /></div>
+      <div className="stack paste-questions"><PasteFields t={t} text={text} onText={value => { setText(value); if (!value.trim()) setWord(current => ({ ...current, note: "" })); }} result={result} /></div>
       {error && <div className="error" role="alert">{error}</div>}
-      <button className="btn primary" disabled={busy || !result.questions.length}>{busy ? w.creating : o.create}</button>
+      <button className="btn primary" disabled={busy || word.reading || !result.questions.length}>{busy ? w.creating : o.create}</button>
     </div>
     <aside className="panel soft"><div className="eyebrow">{w.howEyebrow}</div><h3>{o.howTitle}</h3><ol className="muted">{o.howSteps.map((step, i) => <li key={i} style={{ marginBottom: 8 }}>{step}</li>)}</ol><div className="divider" /><p className="small muted">{o.howNote}</p></aside></form>
   </div>;

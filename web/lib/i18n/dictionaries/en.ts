@@ -1284,10 +1284,8 @@ export const en: Dictionary = {
     confirmSkipped: (n: number, extra: number) => `${n ? `${n} ${s(n, "fragment", "fragments")} not recognised. ` : ""}${extra ? `Only the first 50 questions will be in the test; ${extra} more will not fit.` : "Only the recognised questions will be in the test."} Create the test?`,
     confirmLeave: "The pasted questions are not saved. Leave the page?",
     wordUpload: "Upload a Word file",
-    wordReading: "Reading the file…",
     wordHint: "A .docx file works. The correct answer is recognised when it is the only option in bold, in colour or underlined. The file is read on your device and is not sent anywhere itself.",
-    wordDone: "The text of the file is added to the field below. Check the questions and answers under it.",
-    wordOmitted: (pictures: number, formulas: number) => ` Not imported: ${[pictures && `pictures — ${pictures}`, formulas && `formulas and special signs — ${formulas}`].filter(Boolean).join(", ")}. The marks [picture] and [formula] stand in their place in the text: type the formulas by hand and replace the pictures with a description.`,
+    wordDone: (pictures: number, formulas: number) => `The text of the file is added to the field below. Check the questions and answers under it.${pictures || formulas ? ` Not imported: ${[pictures && `pictures — ${pictures}`, formulas && `formulas and special signs — ${formulas}`].filter(Boolean).join(", ")}. The marks [picture] and [formula] stand in their place in the text: type the formulas by hand and replace the pictures with a description.` : ""}`,
     wordMarks: { picture: "[picture]", formula: "[formula]" },
     wordProblems: {
       size: "The file is too large: up to 10 MB and up to 100,000 characters of text, counting what is already in the field. Split it into parts.",

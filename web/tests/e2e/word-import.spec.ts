@@ -90,3 +90,26 @@ test("files that cannot be read get plain advice", async ({ page }) => {
   await expect(page.getByRole("alert").filter({ hasText: "Этот браузер не может прочитать файл Word." })).toBeVisible();
   await expect(field(page)).toHaveValue("");
 });
+
+test("a test cannot be created while the file is being read, and the note goes with the text", async ({ page }) => {
+  await open(page);
+  await page.getByLabel("Название").fill("Мой тест");
+  await field(page).fill("1. Мой вопрос?\n*A) да\nB) нет");
+  const create = page.getByRole("button", { name: "Создать тест", exact: true });
+  await expect(create).toBeEnabled();
+  await page.evaluate(() => {
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function () { await new Promise(resolve => { (window as { finish?: unknown }).finish = resolve; }); return read.call(this); };
+  });
+  await choose(page, word(body));
+  await expect(page.getByRole("button", { name: "Загрузка..." })).toBeDisabled();
+  await expect(create).toBeDisabled();
+  await page.evaluate(() => (window as unknown as { finish: () => void }).finish());
+  await expect(create).toBeEnabled();
+  const note = page.getByRole("status").filter({ hasText: "Текст из файла добавлен в поле ниже." });
+  await expect(note).toBeVisible();
+  await field(page).fill("");
+  await expect(note).toHaveCount(0);
+  await field(page).fill("1. Другой вопрос?");
+  await expect(note).toHaveCount(0);
+});

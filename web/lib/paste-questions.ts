@@ -26,8 +26,6 @@ const tidy = (text: string) => text.replace(/\s+/g, " ");
 // A Cyrillic "В" and a Latin "B" look the same, so they are the same label.
 const fold = (letter: string) => "ABCEH"["АВСЕН".indexOf(letter.toUpperCase())] ?? letter.toUpperCase();
 const ALPHABETS = ["ABCDEFGH", "АВСДЕFGH", "АБВГДЕЖЗ", "АӘБВГҒДЕ"].map(letters => [...letters].map(fold).join(""));
-
-// lib/docx-read.ts writes what is read here.
 export { ALPHABETS, ANSWER_INSIDE, OPTION, fold };
 
 function splitBlocks(source: string): Block[] {
