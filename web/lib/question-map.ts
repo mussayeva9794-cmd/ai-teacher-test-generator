@@ -4,7 +4,12 @@ import { isWrittenType } from "./question-validation";
 export type MapItem = { id: string; number: number; answered: boolean; marked: boolean };
 
 /** The same rule for the map and for the count of answers above the test. */
-export const isAnswered = (answer: unknown) => answer !== undefined && answer !== "";
+export function isAnswered(answer: unknown): boolean {
+  if (typeof answer === "string") return answer.trim() !== "";
+  // Ticks that were all removed, or pairs with nothing chosen; one chosen pair is an answer.
+  if (answer && typeof answer === "object") return Object.values(answer).some(isAnswered);
+  return answer !== undefined && answer !== null;
+}
 
 /** The questions in the order this student sees them. Empty when a map would be no help: one question, or only written works. */
 export function questionMap(questions: readonly { id: string; type: string }[], answers: Record<string, unknown>, marked: readonly string[]): MapItem[] {

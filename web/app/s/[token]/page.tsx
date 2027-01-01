@@ -461,7 +461,7 @@ export default function StudentPage() {
     });
   }
   const complete = strict
-    ? Object.values(answers).filter(isAnswered).length
+    ? Object.values(answers).filter(answer => answer !== undefined && answer !== "").length
     : questions.filter(q => isAnswered(answers[q.id])).length;
   // A strict test has no way back, so it has no map and no marks.
   const map = strict ? [] : questionMap(questions, answers, marked);

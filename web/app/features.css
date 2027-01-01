@@ -643,6 +643,11 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .question-legend .question-chip.marked { padding: 0; }
 /* A long list scrolls in its own place, so the buttons of the dialog stay near. */
 .question-left .question-chips { max-height: 174px; margin: -5px; padding: 5px; overflow-y: auto; }
+/* High contrast drops fills and shadows: an answer stays a filled chip, the open question gets a double outline. */
+@media (forced-colors: active) {
+  .question-chip.answered { forced-color-adjust: none; border-color: CanvasText; background-color: CanvasText; color: Canvas; }
+  .question-chip[aria-current]:not(:focus-visible) { outline: 5px double Highlight; outline-offset: 1px; box-shadow: none; }
+}
 /* The negative margin keeps the card as tall as it was without the button. */
 .mark-toggle { flex: none; min-height: 44px; margin: -14px -12px; padding: 0 12px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); font-size: .85rem; font-weight: 700; text-decoration: underline 1px; text-underline-offset: 4px; touch-action: manipulation; }
 .mark-toggle[aria-pressed="true"] { border: 2px dashed var(--wine); color: var(--ink); text-decoration-thickness: 2px; }

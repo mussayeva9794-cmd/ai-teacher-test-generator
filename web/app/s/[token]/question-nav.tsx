@@ -24,10 +24,10 @@ export function QuestionNav({ items, current, onGo }: Props & { current?: number
   </nav>;
 }
 
+/** The name stays the same; aria-pressed and the dashed border, as on the chip, tell that it is on. */
 export function MarkToggle({ item, total, onToggle }: { item: MapItem; total: number; onToggle: () => void }) {
   const st = useT().student;
-  const label = item.marked ? st.marked : st.returnLater;
-  return <button type="button" className="mark-toggle" aria-pressed={item.marked} aria-label={`${label}. ${st.questionOf(item.number, total)}`} onClick={onToggle}>{label}</button>;
+  return <button type="button" className="mark-toggle" aria-pressed={item.marked} aria-label={`${st.returnLater}. ${st.questionOf(item.number, total)}`} onClick={onToggle}>{st.returnLater}</button>;
 }
 
 /** In the dialog before sending: the questions without an answer and the marked ones. */

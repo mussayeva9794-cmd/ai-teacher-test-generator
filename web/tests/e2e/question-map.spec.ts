@@ -91,21 +91,60 @@ test("one at a time: the map switches questions and keeps the answers and the ma
   await page.getByLabel("Ваш ответ").fill("да");
   await mark(page, 1).click();
   await expect(mark(page, 1)).toHaveAttribute("aria-pressed", "true");
-  await expect(mark(page, 1)).toHaveText("Отмечено");
+  // The name is stable: only the pressed state, the border and the chip change.
+  await expect(mark(page, 1)).toHaveAccessibleName("Вернуться позже. Вопрос 1 из 6");
+  await expect(mark(page, 1)).toHaveText("Вернуться позже");
+  await expect(mark(page, 1)).toHaveCSS("border-top-style", "dashed");
+  await expect(chip(page, "Вопрос 1, есть ответ, отмечен")).toBeVisible();
 
   await chip(page, "Вопрос 4, нет ответа").click();
   await expect(title(page, 4)).toBeFocused();
   await expect(title(page, 4)).toBeInViewport();
   await expect(map(page).locator("[aria-current]")).toHaveText("4");
   await expect(mark(page, 4)).toHaveAttribute("aria-pressed", "false");
-  await expect(mark(page, 4)).toHaveText("Вернуться позже");
+  await expect(mark(page, 4)).toHaveAccessibleName("Вернуться позже. Вопрос 4 из 6");
+  await expect(mark(page, 4)).toHaveCSS("border-top-style", "solid");
   await page.getByRole("button", { name: "Далее" }).click();
   await expect(map(page).locator("[aria-current]")).toHaveText("5");
 
   await chip(page, "Вопрос 1, есть ответ, отмечен").click();
   await expect(page.getByLabel("Ваш ответ")).toHaveValue("да");
   await mark(page, 1).click();
+  await expect(mark(page, 1)).toHaveAttribute("aria-pressed", "false");
   await expect(chip(page, "Вопрос 1, есть ответ")).toBeVisible();
+});
+
+test("an answer that was taken back is empty in the map, in the count and in the dialog, and is still sent as it is", async ({ page }) => {
+  const sent = await openTest(page, { questions: [
+    { id: "q1", type: "multiple_select", question: "Выберите чётные", options: ["2", "3", "4"], skill_tag: "" },
+    { id: "q2", type: "matching", question: "Соотнесите", pairs: [{ left: "1/2", right: "" }, { left: "1/4", right: "" }], match_options: ["0,5", "0,25"], skill_tag: "" },
+  ] });
+  const tick = page.getByRole("checkbox", { name: "2" }), pair = page.getByLabel("1/2");
+  await tick.check();
+  await pair.selectOption("0,5");
+  await expect(chip(page, "Вопрос 1, есть ответ")).toBeVisible();
+  await expect(chip(page, "Вопрос 2, есть ответ")).toBeVisible();
+  await expect(page.getByText("2 из 2 ответов")).toBeVisible();
+  await tick.uncheck();
+  await pair.selectOption("");
+  await expect(chip(page, "Вопрос 1, нет ответа")).toBeVisible();
+  await expect(chip(page, "Вопрос 2, нет ответа")).toBeVisible();
+  await expect(page.getByText("0 из 2 ответов")).toBeVisible();
+  await review(page).click();
+  await expect(dialog(page).getByRole("group", { name: "Нет ответа" }).getByRole("button")).toHaveText(["1", "2"]);
+  await dialog(page).getByRole("button", { name: "Да, отправить" }).click();
+  await expect(page.getByRole("heading", { name: "Работа отправлена" })).toBeVisible();
+  expect(sent.at(-1)).toEqual({ path: "submit", body: { answers: { q1: [], q2: { "1/2": "" } } } });
+});
+
+test("with forced colours the filled, the empty and the open chip still differ", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await openTest(page, { one: true, answers: { q1: "да", q2: "да" } });
+  const look = (name: string) => chip(page, name).evaluate(node => { const style = getComputedStyle(node); return { fill: style.backgroundColor, text: style.color, outline: style.outlineStyle }; });
+  const open = await look("Вопрос 1, есть ответ"), answered = await look("Вопрос 2, есть ответ"), empty = await look("Вопрос 3, нет ответа");
+  expect(answered.fill).not.toBe(empty.fill);
+  expect(answered.text).not.toBe(answered.fill);
+  expect([open.outline, answered.outline, empty.outline]).toEqual(["double", "none", "none"]);
 });
 
 for (const one of [false, true]) {

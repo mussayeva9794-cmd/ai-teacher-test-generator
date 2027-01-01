@@ -14,9 +14,12 @@ test("the map keeps the order the student sees and knows the state of each quest
   ]);
 });
 
-test("only a missing or an erased answer is empty, as in the count above the test", () => {
-  assert.deepEqual([undefined, ""].map(isAnswered), [false, false]);
-  assert.deepEqual(["0", 0, false, " ", ["a"], { a: "b" }].map(isAnswered), Array(6).fill(true));
+test("an answer with nothing in it is empty: erased text, spaces, all ticks removed, no pair chosen", () => {
+  for (const answer of [undefined, null, "", " ", "\n\t ", [], [""], {}, { left: "" }, { left: "", right: " " }]) assert.equal(isAnswered(answer), false, JSON.stringify(answer));
+});
+
+test("any content is an answer, also a partly filled matching question", () => {
+  for (const answer of ["да", " да ", "0", 0, false, ["a"], { left: "b" }, { left: "", right: "b" }]) assert.equal(isAnswered(answer), true, JSON.stringify(answer));
 });
 
 test("one question or only written works need no map", () => {
