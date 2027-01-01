@@ -402,6 +402,17 @@ export const en: Dictionary = {
       allBack: "Bring everyone back",
       student: (n: number) => `Student No.\u00a0${n}`,
     },
+    groups: {
+      open: "Split into groups",
+      by: "How to split the class",
+      count: "How many groups",
+      size: "How many in a group",
+      markAbsent: "Mark absent students",
+      group: (n: number) => `Group ${n}`,
+      again: "Shuffle again",
+      tooFew: "At least 4 students must be in class to split it into groups.",
+      note: "Refreshing the page clears the groups. To keep them, copy the list.",
+    },
     parentSheets: {
       title: "Sheets for parents",
       name: "Student's name",

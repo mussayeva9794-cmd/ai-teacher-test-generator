@@ -12,6 +12,7 @@ import { serverMessage } from "@/lib/i18n/server-message";
 import { useI18n } from "../i18n-provider";
 import { ClassProgress } from "./class-progress";
 import { ClassTopics } from "./class-topics";
+import { GroupMaker } from "./group-maker";
 import { StudentPicker } from "./student-picker";
 
 type Member = ClassRow["web_class_members"][number];
@@ -136,7 +137,7 @@ export default function ClassesPage() {
         const picked = row.is_active && roster.length > 1 ? pickerStudents(roster, c.picker.student) : null;
         return <article className="panel stack class-card" key={row.id}>
         <div className="row"><div><div className="row" style={{ justifyContent: "flex-start" }}><h3>{row.name}</h3><span className="pill">{row.is_active ? c.active : c.archived}</span></div><p className="muted small">{c.membersLine(row.web_class_members.length, date(row.created_at))}</p></div><button className="btn ghost" disabled={busy} onClick={() => void setActive(row)}>{row.is_active ? c.archive : c.restore}</button></div>
-        {picked && <StudentPicker classId={row.id} className={row.name} students={picked} />}
+        {picked && <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-start", gap: 8 }}><StudentPicker classId={row.id} className={row.name} students={picked} /><GroupMaker className={row.name} students={picked} /></div>}
         {roster.length ? <div className="stack" style={{ gap: 0 }}>{roster.map((member, index) => <div className="list-item row" key={member.id}><div>{member.name ? <><b>{member.name}</b><div className="muted small">{member.email}</div></> : <b>{member.email}</b>}<div className="muted small">{member.student_id ? c.linked : c.pending}{picked?.[index].numbered && ` · ${c.picker.student(index + 1)}`}</div></div><div className="row" style={{ gap: 8 }}><button className="btn ghost" disabled={busy || !row.is_active} onClick={() => void renameStudent(row.id, member)}>{member.full_name ? c.editName : c.addName}</button><button className="btn ghost danger" disabled={busy || !row.is_active} onClick={() => void removeStudent(row.id, member.id)}>{c.remove}</button></div></div>)}</div> : <p className="muted small">{c.emptyRoster}</p>}
         <ClassProgress classId={row.id} className={row.name} />
         <ClassTopics classId={row.id} className={row.name} />
