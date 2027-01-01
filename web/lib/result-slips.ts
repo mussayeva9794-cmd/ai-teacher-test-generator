@@ -8,6 +8,7 @@ import type { Question, TestRow } from "./types";
 // Only stored scores are shown: nothing here grades an answer again.
 type StoredRow = { id: string; score: number | null; skill_tag: string; auto_score?: number; requires_manual_review?: boolean; points?: number; dictation?: unknown };
 export type SlipWork = AnalyticsAttempt & JournalAttempt<StoredRow> & {
+  student_id: string;
   submitted_at: string;
   result?: { manually_reviewed_by?: string; per_question_scoring?: string; per_question: StoredRow[] } | null;
 };

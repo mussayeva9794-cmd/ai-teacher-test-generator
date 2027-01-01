@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { grade, personalizedVariant } from "../lib/assessment.ts";
 import { questionVersions } from "../lib/board-review.ts";
-import { leftOut, mistakeSheets, needNoSheet, sheetKey, sheetName } from "../lib/mistake-sheets.ts";
+import { leftOut, mistakeSheets, sheetKey, sheetName, withoutSheet } from "../lib/mistake-sheets.ts";
 import { mixedChoices, matchChoices, scrambledItems } from "../lib/print-sheet.ts";
 import { studentProblems } from "../lib/problem-instances.ts";
 import { resultSlips } from "../lib/result-slips.ts";
@@ -18,7 +18,7 @@ const all = [choice, many, open, pairs];
 const variantOf = (questions) => ({ title: "", instructions: "", questions });
 const work = (questions, answers, more = {}) => {
   const result = grade(variantOf(questions), answers);
-  return { id: more.student_name ?? "s1", student_name: "Aru", variant_name: "A", submitted_at: "2026-10-24T09:00:00Z", answers, percentage: result.percentage, result, versions: questionVersions(questions), ...more };
+  return { id: more.student_name ?? "s1", student_id: more.id ?? more.student_name ?? "s1", student_name: "Aru", variant_name: "A", submitted_at: "2026-10-24T09:00:00Z", answers, percentage: result.percentage, result, versions: questionVersions(questions), ...more };
 };
 const make = (works, questions = all) => mistakeSheets(works, { A: variantOf(questions) });
 const numbers = (sheet) => sheet.tasks.map(({ number }) => number);
@@ -60,16 +60,25 @@ test("the sheets and the result slips agree on the works, their order and the mi
   assert.deepEqual(sheets.filter(({ email }) => email).map(sheetName), ["Болат (b1@x.kz)", "Болат (b2@x.kz)"]);
 });
 
-test("a student who gets a sheet for one work is not said to need none for another", () => {
-  const taken = (id, student_name, student_email, answers) => work(all, answers, { id, student_name, student_email });
+test("a student who gets a sheet for one work is not said to have none for another", () => {
+  const taken = (id, student_id, student_name, student_email, answers) => work(all, answers, { id, student_id, student_name, student_email });
+  const wrong = { ...good, c: "3" };
   const sheets = make([
-    taken("1", "Болат", "b@x.kz", { ...good, c: "3" }), taken("2", "болат ", "b@x.kz", good), // two links, one student
-    taken("3", "Самал", "s1@x.kz", { ...good, c: "3" }), taken("4", "Самал", "s2@x.kz", good), // namesakes
-    taken("5", "Ким", null, { ...good, c: "3" }), taken("6", "Ким", null, good), // nothing tells they are one person
-    taken("7", "Дана", "d@x.kz", good),
+    taken("1", "s1", "Болат", "b@x.kz", wrong), taken("2", "s1", "болат ", "b@x.kz", good), // two links, one student
+    taken("3", "s2", "Самал", "s1@x.kz", wrong), taken("4", "s3", "Самал", "s2@x.kz", good), // namesakes
+    taken("5", "s4", "Ким", null, wrong), taken("6", "s5", "Ким", null, good), // namesakes without emails
+    taken("7", "s6", "Дана", "d@x.kz", good),
+    taken("8", "s7", "no-name@x.kz", null, wrong), taken("9", "s7", "no-name@x.kz", null, good), // no profile name: the email stands for it
+    taken("10", "s8", "Айгерім Серік", "a@x.kz", wrong), taken("11", "s8", "Серік Айгерім", "a@x.kz", good), // two class lists
   ]);
-  assert.deepEqual(sheets.filter(({ tasks }) => tasks.length).map(({ id }) => id).sort(), ["1", "3", "5"]);
-  assert.deepEqual(needNoSheet(sheets).map(({ id }) => id).sort(), ["4", "6", "7"]);
+  const ids = (list) => list.map(({ id }) => Number(id)).sort((a, b) => a - b);
+  assert.deepEqual(ids(sheets.filter(({ tasks }) => tasks.length)), [1, 3, 5, 8, 10]);
+  assert.deepEqual(ids(withoutSheet(sheets).filter(({ clean }) => clean)), [4, 6, 7]);
+
+  // The same when a question of the other work is left out.
+  const today = [{ ...choice, question: "3 + 3?" }, many, open, pairs];
+  const edited = make([taken("1", "s1", "Болат", "b@x.kz", wrong), taken("2", "s1", "Болат А.", "b@x.kz", { ...good, m: ["2"] }), taken("3", "s2", "Дана", "d@x.kz", wrong)], today);
+  assert.deepEqual(ids(withoutSheet(edited).filter(({ left }) => left.length)), [3]);
 });
 
 test("edited, removed and uncertain questions are left out and listed once", () => {

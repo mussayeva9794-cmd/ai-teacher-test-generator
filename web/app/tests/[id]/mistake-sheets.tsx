@@ -5,7 +5,7 @@ import { testLocale } from "@/lib/i18n/config";
 import { dictionaries } from "@/lib/i18n/dictionaries";
 import { formatDate } from "@/lib/i18n/format";
 import { variantLabel } from "@/lib/labels";
-import { leftOut, mistakeSheets, needNoSheet, sheetKey, sheetName, type MistakeSheet } from "@/lib/mistake-sheets";
+import { leftOut, mistakeSheets, sheetKey, sheetName, withoutSheet, type MistakeSheet } from "@/lib/mistake-sheets";
 import { WRITING_LINES, mixedChoices } from "@/lib/print-sheet";
 import type { SlipWork } from "@/lib/result-slips";
 import type { TestRow } from "@/lib/types";
@@ -50,9 +50,9 @@ function SheetsView({ test, load, opener, onClose }: Props & { opener: RefObject
   const names = (fits: (sheet: MistakeSheet) => boolean) => [...new Set(all?.filter(fits).map(sheetName))].join(", ");
   const left = leftOut(all ?? []).map(({ variant, numbers }) =>
     `${several ? `${variantLabel(variant, t)}: ` : ""}${numbers.map(number => number === null ? p.journalRemoved : p.question(number)).join(", ")}`).join("; ");
-  const noSheet = needNoSheet(all ?? []);
-  const clean = names(sheet => noSheet.includes(sheet)), unscored = names(sheet => sheet.unscored);
-  const without = names(sheet => sheet.left.length > 0 && !sheet.tasks.length);
+  const noSheet = withoutSheet(all ?? []);
+  const clean = names(sheet => sheet.clean && noSheet.includes(sheet)), unscored = names(sheet => sheet.unscored);
+  const without = names(sheet => sheet.left.length > 0 && noSheet.includes(sheet));
 
   return <PrintDialog title={m.title} ready={sheets.length > 0} dialog={dialog} opener={opener} onClose={onClose}>
     {failed ? <div className="error row" role="alert"><span>{p.resultsFailed}</span><button type="button" className="btn" onClick={() => { dialog.current?.focus(); setRetries(retries + 1); }}>{p.refresh}</button></div>
