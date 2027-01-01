@@ -26,13 +26,9 @@ const YES_NO = /^ (?:да|нет|верно|неверно|иә|жоқ|дұры�
 const NAMES_LETTER = /(?:[Вв]ерн|[Пп]равильн|[Дд]ұрыс|[Пп]од букв|[Вв]ариант|[Оо]твет|[Пп]ункт|[Oo]ption|[Aa]nswer|[Cc]hoice|[Нн]ұсқа|[Жж]ауа[пб])\p{L}*\s*[:—–-]?\s*[«"(]?[A-FА-Е](?!\p{L})|(?:[Cc]orrect|[Rr]ight|[Oo]ne|[Aa]nswer|[Oo]ption|[Cc]hoice) is:? [«"(]?[A-F](?!\p{L})|(?:^|[^\p{L}])[A-FА-Е] (?:нұсқа|жауа[пб])/u;
 
 // A question that leans on the one before it, or on a text given above, stays right after it.
-const PREVIOUS = / предыдущ| алдыңғы | previous /;
-const LEANS = new RegExp(`${PREVIOUS.source}|${/ (?:текст(?:а|е|у|ом)?|отрыв(?:ок|к[а-я]+)|мәтін(?!дік)|үзінді|texts? |passage|extract)/.source}`);
+const LEANS = / предыдущ| алдыңғы | previous | (?:текст(?:а|е|у|ом)?|отрыв(?:ок|к[а-я]+)|мәтін(?!дік)|үзінді|texts? |passage|extract)/;
 // A question that names others by number would point at wrong ones, so then the questions keep their order.
 const NAMES_NUMBER = / (?:вопрос|задани|задач|question|task|сұрақ|тапсырма)[а-яa-zәғқңөұүһі]* \d| \d+ (?:[а-яәғқңөұүһі]{1,3} )?(?:сұрақ|тапсырма|вопрос|задани)/;
-
-/** The question cannot be asked alone: it needs the one before it, or one it names by number. */
-export const leansOnOther = (question: string) => PREVIOUS.test(words(question)) || NAMES_NUMBER.test(words(question));
 
 const MIN_QUESTIONS = 2;
 const TRIES = 40;

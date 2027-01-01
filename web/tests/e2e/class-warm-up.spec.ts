@@ -113,7 +113,13 @@ test("a failed load is an error that can be tried again, and one failed test doe
   await expect(page.getByRole("dialog").getByText("1 из 1")).toBeVisible();
   await expect(page.locator(".topic-groups .error")).toHaveCount(0);
 
-  // What was missing is asked for again the next time.
+  // What was missing is asked for again the next time; if nothing comes at all, what is already here is shown.
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  tests.t2 = { status: 503 };
+  await opener.click();
+  await expect(page.getByRole("dialog").getByText("1 из 1")).toBeVisible();
+  await expect(page.locator(".topic-groups .error")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(opener).toBeFocused();
   tests.t1 = good.t1;
@@ -169,6 +175,17 @@ test("the board does not come up over what the teacher has started meanwhile", a
   await expect(field).toBeFocused();
   await opener.click();
   await expect(page.getByRole("dialog").getByText("1 из 5")).toBeVisible();
+});
+
+test("focus that stayed in a field since before the press does not hold the board back", async ({ page }) => {
+  await openTopics(page, { ...good, t1: { status: 503 } });
+  const field = page.locator(".class-card textarea"), opener = page.getByRole("button", { name: "Разминка на доске" });
+  await field.focus();
+  // Some browsers leave the focus where it was when a button is pressed.
+  await opener.dispatchEvent("click");
+  await expect(page.getByRole("dialog").getByText("1 из 1")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
 });
 
 test("the button is busy while the questions load", async ({ page }) => {

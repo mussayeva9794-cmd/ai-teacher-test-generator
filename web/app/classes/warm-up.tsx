@@ -26,7 +26,7 @@ export function WarmUp({ topics }: { topics: ClassTopic[] }) {
   const [error, setError] = useState("");
   const opener = useRef<HTMLButtonElement>(null);
 
-  async function load(next: number, press: number) {
+  async function load(next: number, press: number, focused: Element | null) {
     setLoading(true); setError(""); setNone(null);
     try {
       let failure: unknown;
@@ -37,13 +37,15 @@ export function WarmUp({ topics }: { topics: ClassTopic[] }) {
         return [];
       })))).flat();
       const sets = warmUpSets(topics, tests);
-      if (!sets.length && failure) throw failure;
-      if (!sets.length) { setReady(null); setNone(ids.length && !tests.length ? "unread" : "none"); return; }
+      // What an earlier press has loaded is still good when this time nothing comes.
+      if (!sets.length && !ready && failure) throw failure;
+      if (!sets.length && !ready) { setNone(ids.length && !tests.length ? "unread" : "none"); return; }
       // The board brings the formulas with it, so the page loads it only now.
       const { BoardReview } = await import("../tests/[id]/board-review");
-      setReady({ sets, Board: BoardReview, partial: Boolean(failure) }); setSet(next < sets.length ? next : 0);
+      const found = sets.length || !ready ? { sets, Board: BoardReview, partial: Boolean(failure) } : ready;
+      setReady(found); setSet(next < found.sets.length ? next : 0);
       // A teacher who has meanwhile turned to something else is not interrupted: the next press opens the board at once.
-      const busy = document.querySelector("[role=dialog]") || ![null, document.body, opener.current].includes(document.activeElement as HTMLButtonElement);
+      const busy = document.querySelector("[role=dialog]") || ![null, document.body, opener.current, focused].includes(document.activeElement);
       if (press === latest && !busy) setOpen(true);
     } catch (cause) { setError(serverMessage(t, cause instanceof Error ? cause.message : "", w.failed)); }
     finally { setLoading(false); }
@@ -51,7 +53,7 @@ export function WarmUp({ topics }: { topics: ClassTopic[] }) {
   function show(button: HTMLButtonElement, next: number) {
     opener.current = button; // focus comes back here
     const press = ++latest;
-    if (!ready || ready.partial) return void load(next, press);
+    if (!ready || ready.partial) return void load(next, press, document.activeElement);
     setSet(next); setOpen(true);
   }
 
