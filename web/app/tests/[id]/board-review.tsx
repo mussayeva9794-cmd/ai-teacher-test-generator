@@ -42,6 +42,11 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
     const header = teams && dialog.current!.querySelector<HTMLElement>(".board-bar");
     if (header) dialog.current!.style.scrollPaddingTop = `${header.offsetHeight + parseFloat(getComputedStyle(header).top) + 12}px`;
     if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" }));
+    // How the class answered is there to be compared: when all the options fit between the bars, none of them stays behind one.
+    const list = shown && dialog.current!.querySelector(".board-list:has(.board-split)")?.getBoundingClientRect();
+    if (!list) return;
+    const top = dialog.current!.querySelector(".board-bar")!.getBoundingClientRect().bottom + 6, bottom = dialog.current!.querySelector(".board-nav")!.getBoundingClientRect().top - 6;
+    if (list.height <= bottom - top) dialog.current!.scrollBy(0, Math.min(list.top - top, 0) || Math.max(list.bottom - bottom, 0));
   }, [shown]);
   // After the effect above: a question whose answer is already open starts from its wording too.
   useEffect(() => {
@@ -119,8 +124,9 @@ function Choices({ question: q, shown, p, split }: { question: BoardItem["questi
   const mark = p.correct;
   if (q.options) return <><ol className="board-list" type="A">{q.options.map((option, i) => {
     const right = shown && (q.type === "multiple_select" ? q.correct_answers || [] : [q.correct_answer]).some(answer => normalized(answer) === normalized(option));
-    return <li key={option} className={right ? "board-right" : ""}><MathText text={option} />{right && <b className="board-mark">{mark}</b>}
-      {shown && split && <div className="board-split"><span>{p.boardPicked(split.options[i].count, split.of, split.options[i].percent)}</span><div className="item-bar" aria-hidden="true"><span style={{ width: `${split.options[i].percent}%` }} /></div></div>}</li>;
+    const text = <MathText text={option} />, badge = right && <b className="board-mark">{mark}</b>;
+    return <li key={option} className={right ? "board-right" : ""}>{!shown || !split ? <>{text}{badge}</> : <div className="board-option"><div>{text}</div>{badge}
+      <div className="board-split"><span>{p.boardPicked(split.options[i].count, split.of, split.options[i].percent)}</span><div className="item-bar" aria-hidden="true"><span style={{ width: `${split.options[i].percent}%` }} /></div></div></div>}</li>;
   })}</ol>
     {shown && split && (split.unanswered > 0 || q.type === "multiple_select") && <p className="board-split-note">
       {[split.unanswered > 0 && p.itemUnanswered(split.unanswered), q.type === "multiple_select" && p.boardPickedMany].filter(Boolean).join(" · ")}</p>}</>;

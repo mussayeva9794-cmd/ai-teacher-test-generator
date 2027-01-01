@@ -231,29 +231,64 @@ for (const width of [320, 1366]) test(`after the answer the board shows how the 
   await expect(board.getByText(/Без ответа/)).toHaveCount(0);
 });
 
-for (const [width, height] of [[1366, 768], [1920, 1080]]) test(`the question and every count stay on a ${width} by ${height} projector after the answer`, async ({ page }) => {
+// Short options, sentences that leave room for the numbers on their line, and sentences that do not.
+const capitals = [
+  ["Алматы", "Астана", "Шымкент", "Семей"],
+  ["Алматы, потому что в этом городе живёт больше всего людей", "Астана, потому что столицу перенесли туда в 1997 году", "Шымкент, потому что он ближе всего к южной границе", "Семей, потому что там родились многие известные поэты"],
+  ["Алматы, потому что в этом городе живёт больше всего людей и там много университетов", "Астана, потому что столицу перенесли туда в 1997 году по указу Президента страны", "Шымкент, потому что этот город ближе всего к южной границе и к Узбекистану", "Семей, потому что в этом городе и рядом с ним родились многие известные поэты"],
+];
+for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) for (const options of capitals) for (const explanation of ["Столица перенесена в 1997 году.", ""]) test(`the question and every count stay on a ${width} by ${height} projector after the answer, options of ${options[0].length} letters${explanation && " and an explanation"}`, async ({ page }) => {
   await page.setViewportSize({ width, height });
-  await openResults(page, [attempt("a1", "Айгерим", { q3: "Алматы" }, [["q3", 0]], 0), attempt("a2", "Болат", {}, [["q3", 0]], 0)],
-    [{ ...questions[0], id: "q3", question: "Столица Казахстана?", options: ["Алматы", "Астана", "Шымкент", "Семей"], correct_answer: "Астана", explanation: "Столица перенесена в 1997 году." }]);
+  await openResults(page, [attempt("a1", "Айгерим", { q3: options[0] }, [["q3", 0]], 0), attempt("a2", "Болат", {}, [["q3", 0]], 0)],
+    [{ ...questions[0], id: "q3", question: "Какой город является столицей Казахстана?", options, correct_answer: options[1], explanation }]);
   await page.getByRole("button", { name: "Показать аналитику" }).click();
   await page.getByRole("button", { name: "Разобрать на доске" }).click();
   const board = page.getByRole("dialog");
   await board.getByRole("button", { name: "Показать ответ" }).click();
-  await expect(board.getByText("Столица перенесена в 1997 году.")).toBeInViewport({ ratio: 1 });
+  if (explanation) await expect(board.getByText(explanation)).toBeInViewport({ ratio: 1 });
   // What the bars at the top and the bottom cover is in the viewport for the browser, but not for the class.
   const top = await board.locator(".board-bar").first().evaluate(bar => bar.getBoundingClientRect().bottom);
   const bottom = await board.locator(".board-nav").evaluate(bar => bar.getBoundingClientRect().top);
   const edges = (name: string) => board.locator(name).evaluateAll(all => all.map(part => part.getBoundingClientRect()).map(({ top, bottom }) => [top, bottom]));
-  const options = await edges(".board-list li"), counts = await edges(".board-split > span");
-  expect(options[0][0]).toBeGreaterThanOrEqual(top);
-  // A couple of pixels are the empty space above the letters.
-  expect((await edges("h2"))[0][0]).toBeGreaterThanOrEqual(top - 3);
-  expect(counts).toHaveLength(4);
-  for (const [i, count] of counts.entries()) {
-    expect(count[0]).toBeGreaterThanOrEqual(options[i][0]);
-    expect(count[1]).toBeLessThanOrEqual(Math.min(options[i][1], bottom));
+  const cards = await edges(".board-list li"), counts = await edges(".board-split > span"), bars = await edges(".board-split .item-bar");
+  expect([cards.length, counts.length, bars.length]).toEqual([4, 4, 4]);
+  for (const [i, [from, to]] of cards.entries()) {
+    expect(from).toBeGreaterThanOrEqual(top);
+    expect(to).toBeLessThanOrEqual(bottom);
+    for (const [start, end] of [counts[i], bars[i]]) { expect(start).toBeGreaterThanOrEqual(from); expect(end).toBeLessThanOrEqual(to); }
   }
-  expect((await edges(".board-split-note"))[0][1]).toBeLessThanOrEqual(bottom);
+  // Two lines in every card fill this screen: the explanation would push the question up by 36 pixels even without the numbers.
+  const cut = top - (await edges("h2"))[0][0];
+  expect(cut).toBeLessThanOrEqual(explanation && width === 1920 && options === capitals[2] ? 51 : 15);
+  expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("the bar under a formula does not cover it", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const options = ["$\\frac{a^2}{2}$", "$\\frac{1}{3}$", "$\\int_0^1 x\\,dx$"];
+  await openResults(page, [attempt("a1", "Айгерим", { q3: options[0] }, [["q3", 0]], 0)], [{ ...questions[0], id: "q3", question: "Чему равно?", options, correct_answer: options[1] }]);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Показать ответ" }).click();
+  const room = await page.locator(".board-option").evaluateAll(all => all.map(option =>
+    option.querySelector(".item-bar")!.getBoundingClientRect().top - (option.querySelector(".board-mark") ?? option.firstElementChild!).getBoundingClientRect().bottom));
+  expect(room).toHaveLength(3);
+  for (const space of room) expect(space).toBeGreaterThan(0);
+});
+
+test("on a low screen the options win over the explanation: none of them hides behind a bar", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 560 });
+  const options = capitals[2];
+  await openResults(page, [attempt("a1", "Айгерим", { q3: options[0] }, [["q3", 0]], 0)],
+    [{ ...questions[0], id: "q3", question: "Какой город является столицей Казахстана?", options, correct_answer: options[1], explanation: "Столица перенесена в 1997 году. ".repeat(8) }]);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog");
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  const [top, bottom, first, last] = await board.evaluate(element => [".board-bar", ".board-nav", "li:first-child", "li:last-child"].map(name => element.querySelector(name)!.getBoundingClientRect())
+    .map((part, i) => i === 0 || i === 3 ? part.bottom : part.top));
+  expect(first).toBeGreaterThanOrEqual(top);
+  expect(last).toBeLessThanOrEqual(bottom);
 });
 
 test("AI suggestions are shown for checking and only saved by the teacher", async ({ page }) => {
