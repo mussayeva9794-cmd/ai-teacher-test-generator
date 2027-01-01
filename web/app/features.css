@@ -572,6 +572,12 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
   .slip li p { overflow: visible; }
 }
 
+/* The written analysis of a summative assessment, on the same white sheet as the printed test. */
+.sor-report h2 { margin-top: 0; } .sor-report h3 { margin: 16px 0 4px; font-size: 1em; letter-spacing: 0; break-after: avoid; }
+.sor-report p { margin: 2px 0; white-space: pre-wrap; } .sor-report p > i { display: inline-block; width: 50%; border-bottom: 1px solid #555; }
+.sor-report ol { margin: 0; padding-left: 1.8em; } .sor-report th { width: 32%; }
+.sor-report tr, .sor-report li, .sor-report .print-lines { break-inside: avoid; }
+
 /* Certificates: one A4 page each. On screen the same page is drawn smaller, with --mm for a millimetre. Borders only: backgrounds are often not printed. */
 .award-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; }
 .award-list .option > span { flex: 1; min-width: 0; }
