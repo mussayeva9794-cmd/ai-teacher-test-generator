@@ -18,7 +18,7 @@ const works = [work("s1", "Ким Виктор", 90), work("s2", LONG_NAME, 95),
 const classes = ["7А", "7Б"].map(id => ({ id, name: id, is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: [] }));
 const link = (id: string, class_id: string) => ({ id, token: id, url: `https://example.test/s/${id}`, variant_name: "Variant A", class_id, is_active: true, settings: {}, created_at: "2026-10-21T10:00:00Z" });
 
-async function openAwards(page: Page, { width = 1280, rows = works, title = "Дроби", language = "russian", fail = false } = {}) {
+async function openAwards(page: Page, { width = 1280, rows = works, title = "Дроби", language = "russian", fail = false, user = teacher } = {}) {
   const state = { fail };
   await page.clock.setFixedTime(new Date("2026-10-26T05:00:00Z"));
   await page.setViewportSize({ width, height: 844 });
@@ -27,10 +27,10 @@ async function openAwards(page: Page, { width = 1280, rows = works, title = "Д�
     window.print = () => { document.title = "printed"; };
   }, [
     `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`,
-    JSON.stringify({ access_token: "a", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Date.parse("2026-10-26T06:00:00Z") / 1000, user: teacher }),
+    JSON.stringify({ access_token: "a", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Date.parse("2026-10-26T06:00:00Z") / 1000, user }),
   ]);
-  await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
-  await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: { id: TEST_ID, owner_id: teacher.id, title, topic: "", language, grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z", variants: { "Variant A": { title, instructions: "", questions: [question] } } } } }));
+  await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: user }));
+  await page.route(`**/api/tests/${TEST_ID}`, route => route.fulfill({ json: { test: { id: TEST_ID, owner_id: user.id, title, topic: "", language, grade_level: "", status: "published", created_at: "2026-10-20T10:00:00Z", variants: { "Variant A": { title, instructions: "", questions: [question] } } } } }));
   await page.route(`**/api/tests/${TEST_ID}/share`, route => route.fulfill({ json: { links: [link("l1", "7А"), link("l2", "7Б")] } }));
   await page.route("**/api/classes", route => route.fulfill({ json: { classes } }));
   await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => route.request().url().includes("all=true") && state.fail
@@ -47,8 +47,9 @@ async function pdfPages(page: Page, options: Parameters<Page["pdf"]>[0] = { pref
   const pdf = await getDocument({ data: new Uint8Array(await page.pdf(options)), verbosity: 0 }).promise;
   return Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => {
     const sheet = await pdf.getPage(i + 1);
-    const text = (await sheet.getTextContent()).items.map(item => "str" in item ? item.str : "").join(" ").replace(/\s+/g, " ");
-    return { text, size: sheet.view.slice(2).map(Math.round) };
+    const items = (await sheet.getTextContent()).items.flatMap(item => "str" in item ? [item] : []);
+    const text = items.map(item => item.str).join(" ").replace(/\s+/g, " ");
+    return { text, largest: Math.max(...items.map(item => item.height)), size: sheet.view.slice(2).map(Math.round) };
   }));
 }
 /** Nothing is cut off: every line lies inside the frame, and the blocks do not cover each other. */
@@ -120,6 +121,21 @@ test("the words are the teacher's to change", async ({ page }) => {
   await expect(awards(page).last()).toContainText("Грамота");
 });
 
+test("on a shared computer the signature stays with its account, also an emptied one", async ({ page, context }) => {
+  await openAwards(page);
+  await view(page).getByLabel("Кто подписывает").fill("Ахметова Д.");
+  const colleague = await context.newPage();
+  await openAwards(colleague, { user: { ...teacher, id: "teacher-2", email: "teacher2@example.com" } });
+  const signer = view(colleague).getByLabel("Кто подписывает");
+  await expect(signer).toHaveValue("Учитель");
+  await signer.fill("");
+  await colleague.getByRole("button", { name: "Закрыть" }).click();
+  await colleague.getByRole("button", { name: "Грамоты" }).click();
+  await expect(signer).toHaveValue("");
+  await openAwards(page);
+  await expect(view(page).getByLabel("Кто подписывает")).toHaveValue("Ахметова Д.");
+});
+
 test("nothing to print: no checked works, and a failed download that can be tried again", async ({ page }) => {
   const state = await openAwards(page, { rows: [work("s6", "Иванова Анна", null)], fail: true });
   await expect(view(page).getByRole("alert")).toBeVisible();
@@ -141,8 +157,12 @@ test("on paper each certificate is one whole A4 page, without empty pages", asyn
     expect(text).toContain("«Дроби» тестінде жоғары нәтиже көрсеткені үшін марапатталады");
     expect(text).not.toMatch(/@|Печать|Закрыть|Кого наградить/);
   }
-  // Without background graphics only borders and text are left.
+  // Full size: the heading has letters of 15 mm in the file, and the frame is as wide as the sheet without its edges.
+  for (const { largest } of pages) expect(largest).toBeCloseTo(15 * 72 / 25.4, 0);
+  await page.setViewportSize({ width: 794, height: 1123 });
   await page.emulateMedia({ media: "print" });
+  expect((await awards(page).first().locator("> div").boundingBox())!.width * 25.4 / 96).toBeCloseTo(188, 0);
+  // Without background graphics only borders and text are left.
   const frame = await awards(page).first().locator("> div").evaluate(element => [getComputedStyle(element).borderTopStyle, getComputedStyle(element, "::before").borderTopStyle, getComputedStyle(element).backgroundImage]);
   expect(frame).toEqual(["solid", "solid", "none"]);
 });

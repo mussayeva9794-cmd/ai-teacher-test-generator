@@ -14,10 +14,9 @@ import { useI18n } from "../../i18n-provider";
 import { markGroupName } from "./mark-list";
 import { PrintDialog } from "./result-slips";
 
-type Props = { test: Pick<TestRow, "title" | "language">; links: MarkLink[]; load: () => Promise<MarkWork[]> };
+type Props = { test: Pick<TestRow, "title" | "language" | "owner_id">; links: MarkLink[]; load: () => Promise<MarkWork[]> };
 
-const SIGNER = "mugalim_award_signer:";
-const savedSigner = (locale: string) => { try { return window.localStorage.getItem(SIGNER + locale); } catch { return null; } };
+const savedSigner = (key: string) => { try { return window.localStorage.getItem(key); } catch { return null; } };
 
 /** Opens the certificates for the best results, one A4 page for each student. */
 export function Awards(props: Props) {
@@ -36,6 +35,7 @@ function AwardsView({ test, links, load, opener, onClose }: Props & { opener: Re
   const a = t.awards, p = t.testPage;
   // Read by students and parents, so it is in the language of the test, like the result slips.
   const locale = testLocale(test.language), paper = dictionaries[locale].awards;
+  const signer = `mugalim_award_signer:${test.owner_id}:${locale}`; // The signed-in teacher: only its owner can open a test.
   const dialog = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<{ works: MarkWork[]; classes: ClassRow[] } | null>(null);
   const [failed, setFailed] = useState(false);
@@ -43,10 +43,10 @@ function AwardsView({ test, links, load, opener, onClose }: Props & { opener: Re
   const [rule, setRule] = useState({ groupId: "", places: true, least: String(BANDS[0].from) });
   // Only what the teacher changed by hand; another rule starts anew.
   const [picked, setPicked] = useState<Record<string, boolean>>({});
-  const [words, setWords] = useState(() => ({ heading: paper.heading, text: paper.text(shorten(test.title.trim(), 160)), signer: savedSigner(locale) || paper.signerDefault, date: formatDate(locale, new Date()) }));
+  const [words, setWords] = useState(() => ({ heading: paper.heading, text: paper.text(shorten(test.title.trim(), 160)), signer: savedSigner(signer) ?? paper.signerDefault, date: formatDate(locale, new Date()) }));
   const [withResult, setWithResult] = useState(false);
 
-  useEffect(() => { try { window.localStorage.setItem(SIGNER + locale, words.signer); } catch { /* private mode */ } }, [locale, words.signer]);
+  useEffect(() => { try { window.localStorage.setItem(signer, words.signer); } catch { /* private mode */ } }, [signer, words.signer]);
   useEffect(() => {
     let current = true;
     setFailed(false);
