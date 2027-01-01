@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import { bringBack, callNext, markAbsent, nextRound, readRound, resumeRound, saveRound, startRound, syncRound, type Round } from "@/lib/student-picker";
 import { useT } from "../i18n-provider";
 
-type Student = { id: string; label: string };
+export type Student = { id: string; label: string };
 
 /** Chooses who answers in the lesson. The round stays here, so closing the screen does not lose it. */
 export function StudentPicker({ classId, className, students }: { classId: string; className: string; students: Student[] }) {
@@ -30,6 +30,28 @@ function nameSize(name: string) {
   return `min(20vmin, ${(130 / word).toFixed(2)}vw, ${(96 / Math.sqrt(name.length)).toFixed(2)}vmin)`;
 }
 
+/** Takes the focus into a screen over the page and gives it back to the button that opened it. */
+export function useModal(dialog: RefObject<HTMLDivElement | null>, opener: RefObject<HTMLButtonElement | null>) {
+  useEffect(() => {
+    // As in the student preview: the page behind stays out of reach of Tab and screen readers.
+    const behind = [...document.body.children].filter(element => element !== dialog.current && !element.hasAttribute("inert"));
+    behind.forEach(element => element.setAttribute("inert", ""));
+    dialog.current?.focus();
+    return () => {
+      behind.forEach(element => element.removeAttribute("inert"));
+      opener.current?.focus();
+    };
+  }, [dialog, opener]);
+}
+
+export function ScreenButtons({ dialog, onClose }: { dialog: RefObject<HTMLDivElement | null>; onClose: () => void }) {
+  const t = useT();
+  return <span className="row" style={{ marginLeft: "auto" }}>
+    {document.fullscreenEnabled && <button type="button" className="btn board-full" onClick={() => { dialog.current?.focus(); void dialog.current?.requestFullscreen().catch(() => undefined); }}>{t.testPage.qrFullscreen}</button>}
+    <button type="button" className="btn" onClick={onClose}>{t.testPage.qrClose}</button>
+  </span>;
+}
+
 type ScreenProps = {
   className: string;
   students: Student[];
@@ -50,15 +72,7 @@ function PickerScreen({ className, students, round, onChange, opener, onClose }:
   const allAway = !current && !called.length;
   const shown = current ? label(current) : allAway ? p.allAway : p.done;
 
-  useEffect(() => {
-    // As in the student preview: the page behind stays out of reach of Tab and screen readers.
-    const behind = [...document.body.children].filter(element => element !== dialog.current && !element.hasAttribute("inert"));
-    behind.forEach(element => element.setAttribute("inert", ""));
-    return () => {
-      behind.forEach(element => element.removeAttribute("inert"));
-      opener.current?.focus();
-    };
-  }, [opener]);
+  useModal(dialog, opener);
   useEffect(() => {
     // An open list may have scrolled the name away.
     dialog.current?.scrollTo(0, 0);
@@ -86,10 +100,7 @@ function PickerScreen({ className, students, round, onChange, opener, onClose }:
     <div className="board-bar">
       <b>{className}</b>
       {!allAway && <span>{p.left(queue.length, queue.length + called.length + (current ? 1 : 0))}</span>}
-      <span className="row" style={{ marginLeft: "auto" }}>
-        {document.fullscreenEnabled && <button type="button" className="btn board-full" onClick={() => { dialog.current?.focus(); void dialog.current?.requestFullscreen().catch(() => undefined); }}>{t.testPage.qrFullscreen}</button>}
-        <button type="button" className="btn" onClick={onClose}>{t.testPage.qrClose}</button>
-      </span>
+      <ScreenButtons dialog={dialog} onClose={onClose} />
     </div>
     <div className="board-body">
       <div className="picker-name" id={nameId} aria-live="polite" aria-atomic="true">
