@@ -889,6 +889,17 @@ export const en: Dictionary = {
     worstNote: "This also counts answers already graded in submissions still awaiting the teacher.",
     copied: "Summary copied.",
   },
+  itemAnalysis: {
+    title: "Item analysis",
+    lead: "A table for your report: each student’s points for every question and the success rate. Each class and variant has its own table.",
+    earned: "Earned by the class",
+    possible: "Points available",
+    percent: "Success rate, %",
+    average: "Average result of checked submissions",
+    pendingNote: "… — the answer has no score of its own, which is not a zero. The class result for a question is shown only when every answer to it has a score. If only an overall result was set for a submission, “…” stays. If “…” stands in place of a student’s overall result, the submission has not been checked yet.",
+    absentNote: "Empty cell — the question was not in this student’s version.",
+    totalNote: "Where there is only a percentage, the teacher set the overall result: the sum of points is not known.",
+  },
   markList: {
     title: "Grades for the journal",
     group: "Class or link",

@@ -1,16 +1,16 @@
 "use client";
 
-import { Fragment, useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState, type ComponentProps } from "react";
 import { analyzeVariant, type AnalyticsAttempt, type HeatCell } from "@/lib/analytics";
 import { boardItems, type BoardItem } from "@/lib/board-review";
 import { variantLabel } from "@/lib/labels";
 import { mathPlain } from "@/lib/math-parts";
 import { mistakeCounts, mistakeQuestions, type QuestionRef } from "@/lib/mistakes-test";
 import { MAX_QUESTIONS } from "@/lib/question-order";
-import type { TestRow } from "@/lib/types";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { MathText } from "../../math-text";
 import { BoardReview } from "./board-review";
+import { ItemAnalysis } from "./item-analysis";
 import { TopicGroups } from "./topic-groups";
 
 const pct = (value: number) => Math.round(value * 100);
@@ -34,7 +34,7 @@ export function MistakesPicker({ p, mistakes, count, onCount, pooled, busy, onCr
 }
 
 /** Heat map and question breakdown for one variant of a test; above them, for all variants together, topics to repeat and a new test from the mistakes. */
-export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t: Dictionary; test: Pick<TestRow, "title" | "variants">; attempts: AnalyticsAttempt[]; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
+export function ClassAnalytics({ t, test, attempts, links, load, busy, onMistakesTest }: ComponentProps<typeof ItemAnalysis> & { t: Dictionary; attempts: AnalyticsAttempt[]; busy: boolean; onMistakesTest: (questions: QuestionRef[]) => void }) {
   const p = t.testPage;
   const variants = Object.keys(test.variants).filter(name => attempts.some(attempt => attempt.variant_name === name));
   const [variant, setVariant] = useState(variants[0] || "");
@@ -44,13 +44,17 @@ export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t:
   const board = useMemo(() => data ? boardItems(data, test.variants[variant]?.questions || [], attempts) : [], [data, variant, attempts, test]);
   const mistakes = useMemo(() => mistakeQuestions(test.variants, attempts), [test.variants, attempts]);
   const [count, setCount] = useState(10);
-  if (!data || !data.attempts) return <p className="muted">{p.analyticsNone}</p>;
+  // By its key it stays the same when the variant on the screen has no works for a moment, so that a printout under way is not lost.
+  const items = variants.length > 0 && <ItemAnalysis key="items" test={test} links={links} load={load} />;
+  const tabs = <div className="tabs">{variants.map(name => <button key={name} className={name === variant ? "active" : ""} onClick={() => setVariant(name)}>{variantLabel(name, t)}</button>)}</div>;
+  // The tabs lead to the variants that do have works, even to a single one.
+  if (!data || !data.attempts) return <div className="stack analytics">{variants.length > 0 && tabs}<p className="muted">{p.analyticsNone}</p>{items}</div>;
   const hardestFirst = [...data.questions].sort((a, b) => (a.average ?? 2) - (b.average ?? 2));
   const cellText = (value: HeatCell) => value === "absent" ? p.heatAbsent : value === null ? p.heatPending : `${pct(value)}%`;
   return <div className="stack analytics">
     <TopicGroups t={t} test={test} attempts={attempts} />
     {mistakes.length > 0 && <MistakesPicker p={p} mistakes={mistakes} count={count} onCount={setCount} pooled={Object.keys(test.variants).length > 1} busy={busy} onCreate={onMistakesTest} />}
-    {variants.length > 1 && <div className="tabs">{variants.map(name => <button key={name} className={name === variant ? "active" : ""} onClick={() => setVariant(name)}>{variantLabel(name, t)}</button>)}</div>}
+    {variants.length > 1 && tabs}
     <p className="muted small" style={{ margin: 0 }}>{p.analyticsLead}</p>
     {board.length > 0 && <button type="button" className="btn primary" style={{ justifySelf: "start" }} ref={boardButton} onClick={() => setOnBoard(board)}>{p.boardOpen}</button>}
     <div className="heat-scroll" tabIndex={0} aria-label={p.analytics}>
@@ -63,6 +67,7 @@ export function ClassAnalytics({ t, test, attempts, busy, onMistakesTest }: { t:
       </table>
     </div>
     <div className="heat-legend small muted" aria-hidden="true"><span><i className="heat-right" />{p.legendRight}</span><span><i className="heat-partly" />{p.legendPartly}</span><span><i className="heat-wrong" />{p.legendWrong}</span><span><i className="heat-pending" />{p.legendPending}</span></div>
+    {items}
     <h3 style={{ margin: "12px 0 0" }}>{p.itemsTitle}</h3>
     {onBoard && <BoardReview t={t} items={onBoard} variant={variants.length > 1 ? variantLabel(variant, t) : ""} opener={boardButton} onClose={() => setOnBoard(null)} />}
     <p className="muted small" style={{ margin: 0 }}>{p.itemsLead}</p>
