@@ -35,6 +35,12 @@ export const mistakeSheets = (works: SlipWork[], variants: TestRow["variants"]):
 
 export const sheetName = ({ name, email }: Pick<MistakeSheet, "name" | "email">) => email ? `${name} (${email})` : name;
 
+/** Works with full marks, without those of a student who gets a sheet for another work: byStudent() gives the email to works that share a name. */
+export function needNoSheet(sheets: MistakeSheet[]) {
+  const printed = new Set(sheets.flatMap(({ tasks, email }) => tasks.length && email ? [email] : []));
+  return sheets.filter(({ clean, email }) => clean && !(email && printed.has(email)));
+}
+
 /** The questions left out, by variant, each once: removed ones come last. */
 export function leftOut(sheets: MistakeSheet[]) {
   return [...new Set(sheets.map((sheet) => sheet.variant))].sort().map((variant) => ({

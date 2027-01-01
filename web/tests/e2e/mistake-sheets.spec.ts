@@ -38,7 +38,7 @@ const works = [
   work("s4", "Гүлназ", [0, 1, 1, null, 1, 1, 0, 1, 1], { question: "Поезд прошёл 480 км за 4 ч. Найдите скорость.", answer: "120 км/ч" }),
 ];
 
-async function openSheets(page: Page, { width = 1280, today = questions, language = "russian", rows = works, versioned = true, fail = false } = {}) {
+async function openSheets(page: Page, { width = 1280, today = questions, language = "russian", rows = works, versioned = true, fail = false, given = questions } = {}) {
   const state = { fail };
   await page.setViewportSize({ width, height: 844 });
   await page.addInitScript(([key, value]) => {
@@ -55,7 +55,7 @@ async function openSheets(page: Page, { width = 1280, today = questions, languag
   await page.route(`**/api/tests/${TEST_ID}/attempts?**`, route => {
     const all = route.request().url().includes("all=true");
     if (all && state.fail) return route.fulfill({ status: 503, json: { error: "Could not load results." } });
-    return route.fulfill({ json: { attempts: rows.map(row => all && versioned ? { ...row, versions: questionVersions(questions) } : row), summary: { count: rows.length, graded_count: 2, pending_review: 2, average: 50 }, page: 0, page_size: 50, total_pages: 1, has_more: false } });
+    return route.fulfill({ json: { attempts: rows.map(row => all && versioned ? { ...row, versions: questionVersions(given) } : row), summary: { count: rows.length, graded_count: 2, pending_review: 2, average: 50 }, page: 0, page_size: 50, total_pages: 1, has_more: false } });
   });
   await page.goto(`/tests/${TEST_ID}?tab=results`);
   await opener(page).click();
@@ -142,6 +142,22 @@ test("edited and removed questions are left out, and the teacher is told", async
   await expect(tasks(page, 0)).toHaveCount(7);
   await expect(view(page)).not.toContainText("Новый текст");
   await expect(view(page)).toContainText("изменились или могли измениться после выдачи теста: Вопрос 1, Вопрос удалён из теста после выдачи. Из-за этого остались без листа: Ерлан.");
+});
+
+test("the teacher is told where the text of a dictation is, but not for copying, which has it on the sheet", async ({ page }) => {
+  const note = view(page).getByText("В листах есть диктант. Текст, который нужно читать вслух, печатается только в ответах для учителя.");
+  await openSheets(page);
+  await expect(note).toBeVisible();
+  // Without the work that has a mistake in the dictation.
+  await page.unrouteAll();
+  await openSheets(page, { rows: works.filter(({ id }) => id !== "s2") });
+  await expect(sheets(page)).toHaveCount(1);
+  await expect(note).toHaveCount(0);
+  await page.unrouteAll();
+  const copying = questions.map((question): Question => question.type === "dictation" ? { ...question, dictation_mode: "copy" } : question);
+  await openSheets(page, { today: copying, given: copying });
+  await expect(tasks(page, 0).nth(7)).toContainText("Наступила золотая осень.");
+  await expect(note).toHaveCount(0);
 });
 
 test("with nothing to print the reason is given and the print button is off", async ({ page }) => {

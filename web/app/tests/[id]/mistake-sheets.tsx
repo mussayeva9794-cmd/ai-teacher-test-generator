@@ -5,7 +5,7 @@ import { testLocale } from "@/lib/i18n/config";
 import { dictionaries } from "@/lib/i18n/dictionaries";
 import { formatDate } from "@/lib/i18n/format";
 import { variantLabel } from "@/lib/labels";
-import { leftOut, mistakeSheets, sheetKey, sheetName, type MistakeSheet } from "@/lib/mistake-sheets";
+import { leftOut, mistakeSheets, needNoSheet, sheetKey, sheetName, type MistakeSheet } from "@/lib/mistake-sheets";
 import { WRITING_LINES, mixedChoices } from "@/lib/print-sheet";
 import type { SlipWork } from "@/lib/result-slips";
 import type { TestRow } from "@/lib/types";
@@ -50,7 +50,8 @@ function SheetsView({ test, load, opener, onClose }: Props & { opener: RefObject
   const names = (fits: (sheet: MistakeSheet) => boolean) => [...new Set(all?.filter(fits).map(sheetName))].join(", ");
   const left = leftOut(all ?? []).map(({ variant, numbers }) =>
     `${several ? `${variantLabel(variant, t)}: ` : ""}${numbers.map(number => number === null ? p.journalRemoved : p.question(number)).join(", ")}`).join("; ");
-  const clean = names(sheet => sheet.clean), unscored = names(sheet => sheet.unscored);
+  const noSheet = needNoSheet(all ?? []);
+  const clean = names(sheet => noSheet.includes(sheet)), unscored = names(sheet => sheet.unscored);
   const without = names(sheet => sheet.left.length > 0 && !sheet.tasks.length);
 
   return <PrintDialog title={m.title} ready={sheets.length > 0} dialog={dialog} opener={opener} onClose={onClose}>
@@ -62,6 +63,7 @@ function SheetsView({ test, load, opener, onClose }: Props & { opener: RefObject
           <b role="status">{m.count(sheets.length)}</b>
           <label className="option"><input type="checkbox" checked={withKey} onChange={event => setWithKey(event.target.checked)} />{m.withKey}</label>
           <p className="muted small">{m.oneSided}</p>
+          {sheets.some(sheet => sheet.tasks.some(({ question }) => question.type === "dictation" && question.dictation_mode !== "copy")) && <p className="notice small">{m.dictation}</p>}
         </> : <p className="notice" role="status">{m.none}</p>}
         {clean && <p className="notice small">{m.clean(clean)}</p>}
         {unscored && <p className="notice small">{m.unscored(unscored)}</p>}

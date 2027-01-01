@@ -852,6 +852,7 @@ export const en: Dictionary = {
     lead: "For each student: the questions they got wrong and ruled lines to do them again. The sheets do not show the correct answers.",
     withKey: "Add the answers for the teacher on a separate page",
     oneSided: "Print on one side of the paper so that every student has a sheet of their own.",
+    dictation: "The sheets include a dictation. The text to read aloud is printed only with the answers for the teacher.",
     count: (n: number) => `Sheets for students: ${n}`,
     none: "Nothing to print: no submission has questions for such a sheet.",
     clean: (names: string) => `No sheet needed, full marks for every answer: ${names}.`,
