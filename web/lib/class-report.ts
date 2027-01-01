@@ -9,7 +9,7 @@ import type { TestRow } from "./types";
 // The figures a teacher writes in a report. Every row is a submitted work, one per student
 // (drafts are stored elsewhere); without a percentage it still waits for the teacher.
 export type ReportAttempt = AnalyticsAttempt & { submitted_at: string };
-type Place = { variant?: string; number: number };
+export type Place = { variant?: string; number: number };
 // also: where the same question stands in the other variants made by shuffling; its figures are for all of them.
 export type WorstQuestion = Place & { also: Place[]; text: string; percent: number; graded: number };
 export type ClassReport = NonNullable<ReturnType<typeof classReport>>;
@@ -78,7 +78,7 @@ export function classReport(test: TestRow, attempts: ReportAttempt[]) {
   };
 }
 
-export const questionTitle = ({ number, variant, also }: WorstQuestion, t: Dictionary) => [{ number, variant }, ...also]
+export const questionTitle = ({ number, variant, also }: Place & { also: Place[] }, t: Dictionary) => [{ number, variant }, ...also]
   .map((place) => `${t.testPage.question(place.number)}${place.variant ? ` (${variantLabel(place.variant, t)})` : ""}`).join(", ");
 
 /** Plain text for Word or a message, without student names. */
