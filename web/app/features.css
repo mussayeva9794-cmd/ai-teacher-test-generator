@@ -516,7 +516,8 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .award-list .option > b { flex: none; }
 .slips details > .award-list { margin-top: 10px; }
 .slips .stack > p { margin: 0; }
-.award { --mm: calc(min(640px, 100vw - 32px) / 210); width: calc(210 * var(--mm)); height: calc(296 * var(--mm)); margin: 0 auto 20px; padding: calc(11 * var(--mm)); overflow: hidden; outline: 1px solid var(--line); background: #fff; color: #111; font: calc(6 * var(--mm))/1.35 "Times New Roman", Times, serif; text-align: center; text-wrap: balance; }
+.award, .card-sheet { --mm: calc(min(640px, 100vw - 32px) / 210); width: calc(210 * var(--mm)); height: calc(296 * var(--mm)); margin: 0 auto 20px; overflow: hidden; outline: 1px solid var(--line); background: #fff; color: #111; }
+.award { padding: calc(11 * var(--mm)); font: calc(6 * var(--mm))/1.35 "Times New Roman", Times, serif; text-align: center; text-wrap: balance; }
 .award > div { position: relative; display: flex; flex-direction: column; height: 100%; padding: calc(26 * var(--mm)) calc(19 * var(--mm)) calc(20 * var(--mm)); border: calc(1.1 * var(--mm)) solid #7b0f1e; }
 /* Two thin frames that cross near the corners. */
 .award > div::before, .award > div::after { content: ""; position: absolute; inset: calc(3 * var(--mm)) calc(8 * var(--mm)); border: calc(.35 * var(--mm)) solid #7b0f1e; pointer-events: none; }
@@ -535,10 +536,24 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 @page award { size: A4 portrait; margin: 0; }
 @media print {
   /* Smaller where the browser keeps its own margins or paper. Safari may do so and is unsure about vh in print: there the size fits any A4 or Letter. */
-  .award { --mm: min(1mm, 100vw / 210, 100vh / 297); page: award; margin: 0 auto; outline: 0; break-after: page; break-inside: avoid; }
-  .award:last-child { break-after: auto; }
-  @supports (font: -apple-system-body) { .award { --mm: .84mm; } }
+  .award, .card-sheet { --mm: min(1mm, 100vw / 210, 100vh / 297); page: award; margin: 0 auto; outline: 0; break-after: page; break-inside: avoid; }
+  .award:last-child, .card-sheet:last-child { break-after: auto; }
+  @supports (font: -apple-system-body) { .award, .card-sheet { --mm: .84mm; } }
 }
+
+/* Question cards to cut out, on the same A4 page as the certificates. The probe measures at full size, with wider edges, so that a small difference between screen and paper never cuts a text off. */
+.card-sheet { display: grid; grid-template-columns: repeat(2, calc(97.5 * var(--mm))); justify-content: center; align-content: start; padding: calc(8 * var(--mm)) 0; }
+.card-face { --edge: 4.5; display: flex; flex-direction: column; width: calc(97.5 * var(--mm)); height: calc(280 / var(--rows) * var(--mm)); padding: calc(var(--edge) * var(--mm)); border: calc(.2 * var(--mm)) dashed #555; font-size: calc(var(--size) * var(--mm)); line-height: 1.3; text-align: center; white-space: pre-line; }
+.card-face > small { font-size: calc(3.2 * var(--mm)); text-align: left; color: #555; }
+.card-face > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: .45em; margin: auto 0; }
+.card-face p { margin: 0; text-wrap: balance; }
+.card-face ul { justify-self: center; max-width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; }
+.card-note { font-size: .85em; }
+.card-fold .card-face:not(.card-back) { border-right: 0; }
+.card-fold .card-back { border-left: calc(.5 * var(--mm)) dotted #555; }
+.card-probe { --mm: 1mm; position: fixed; top: 0; left: 0; width: 97.5mm; height: 0; overflow: hidden; visibility: hidden; }
+.card-probe .card-face { --edge: 5.5; }
+@media print { .card-backs .card-face { border-color: transparent; } }
 
 /* Result of the last action on the test page: inside the sticky save bar, or sticky by itself on the other tabs. */
 .page-notice { position: sticky; top: 10px; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 16px; padding: 8px; border-radius: 20px; background: var(--glass-solid); box-shadow: var(--glass-shadow); overflow-wrap: anywhere; }
