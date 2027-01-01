@@ -144,7 +144,7 @@ test("a topic in several tests says in words how it changed, and what got better
   await expect(items.nth(0)).toContainText(`Стало лучше: ${dates(20, 48)}`);
   await expect(items.nth(1)).toContainText(`Стало хуже: ${dates(70, 41)}`);
   await expect(items.nth(2)).toContainText(`Почти без изменений: ${dates(52, 58)}`);
-  await expect(items.nth(3)).toContainText(`Ответов мало, судить об изменении рано: ${dates(40, 65)}`);
+  await expect(items.nth(3)).toContainText(`В этих двух тестах мало ответов, судить об изменении рано: ${dates(40, 65)}`);
   await expect(items.nth(4)).not.toContainText("было");
   // The combined result stays where it was.
   await expect(items.nth(0)).toContainText("Результат класса: 34%");
@@ -163,6 +163,8 @@ test("the changes are on paper too", async ({ page }) => {
   await expect(paper.getByText("Масштаб: было 45%, стало 83%")).toBeVisible();
   await expect(paper.getByText(`Стало хуже: ${dates(70, 41)}`)).toBeVisible();
   await expect(paper.getByText("Учтены только ученики")).toBeVisible();
+  const space = await paper.locator("ul").first().evaluate(list => list.nextElementSibling!.getBoundingClientRect().top - list.getBoundingClientRect().bottom);
+  expect(space, "the list stands apart from the first topic").toBeGreaterThan(10);
 });
 
 test("without comparable tests nothing is said about changes", async ({ page }) => {

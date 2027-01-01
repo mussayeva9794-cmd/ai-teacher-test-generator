@@ -317,7 +317,7 @@ export const ru = {
         better: "Стало лучше",
         worse: "Стало хуже",
         same: "Почти без изменений",
-        unsure: "Ответов мало, судить об изменении рано",
+        unsure: "В этих двух тестах мало ответов, судить об изменении рано",
         figures: (before: number, after: number) => `было ${before}%, стало ${after}%`,
         dated: (before: number, from: string, after: number, to: string) => `было ${before}% (${from}), стало ${after}% (${to})`,
         improved: (n: number) => `Что стало лучше (${n})`,

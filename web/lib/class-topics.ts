@@ -30,6 +30,8 @@ const MAX_HARD = 12;
 type Part = Points & { answers: number; at: string };
 const add = (a: Points, b: Points): Points => ({ earned: a.earned + b.earned, possible: a.possible + b.possible });
 const answersIn = (parts: Part[]) => parts.reduce((sum, { answers }) => sum + answers, 0);
+/** The calendar day in Kazakhstan, as the teacher sees it on the page. */
+const dayOf = (time: string) => new Date(time).toLocaleDateString("en-CA", { timeZone: "Asia/Almaty" });
 const byTime = (a: string, b: string) => Date.parse(a) - Date.parse(b);
 
 /** Labels that differ only in case, spaces or final punctuation are one topic. */
@@ -48,7 +50,7 @@ function topicChange(tests: Iterable<Map<string, Part>>, total: number, minStude
   }).sort((a, b) => byTime(a.date, b.date));
   const first = taken[0], last = taken[taken.length - 1];
   // Two tests on one day show no change over time.
-  if (!first || first.date.slice(0, 10) === last.date.slice(0, 10)) return undefined;
+  if (!first || dayOf(first.date) === dayOf(last.date)) return undefined;
   // Only students who wrote both, in this order.
   const both = [...first.parts].flatMap(([student, before]) => {
     const after = last.parts.get(student);
@@ -72,6 +74,7 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
   let unscored = 0, unlabelled = false, fullMarks = false;
   for (const work of latest.values()) {
     const { byHand, allRight } = teacherTotal(work, work.percentage);
+    const incomplete = new Set<string>();
     for (const item of Array.isArray(work.per_question) ? work.per_question : []) {
       const possible = typeof item?.points === "number" ? item.points : 1;
       if (!item || possible <= 0) continue;
@@ -82,7 +85,7 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
       const own = item.requires_manual_review === true || mark === undefined ? null : mark;
       if (allRight && own !== 1) fullMarks = true;
       const score = allRight ? 1 : byHand && item.dictation ? null : own;
-      if (score === null) { unscored += 1; continue; }
+      if (score === null) { unscored += 1; incomplete.add(key); continue; }
       const topic = found.get(key) ?? { name, tests: new Map(), answers: 0, students: new Map(), lost: new Map() };
       found.set(key, topic);
       const inTest = topic.tests.get(work.test_id) ?? new Map<string, Part>(), part = inTest.get(work.student_id);
@@ -96,6 +99,8 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
       const before = topic.students.get(work.student_id);
       topic.students.set(work.student_id, before ? add(before, points) : points);
     }
+    // A topic with an answer still without a score is not compared over time in this work: the scored part alone could look better or worse than the whole.
+    for (const key of incomplete) found.get(key)?.tests.get(work.test_id)?.delete(work.student_id);
   }
   const minStudents = Math.min(MIN_STUDENTS, members.length);
   const list = [...found.values()].map(({ name, tests, answers, students }) => {

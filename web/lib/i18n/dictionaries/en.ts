@@ -313,7 +313,7 @@ export const en: Dictionary = {
         better: "Better",
         worse: "Worse",
         same: "About the same",
-        unsure: "Few answers, so it is too early to speak of a change",
+        unsure: "Few answers in these two tests, so it is too early to speak of a change",
         figures: (before: number, after: number) => `was ${before}%, now ${after}%`,
         dated: (before: number, from: string, after: number, to: string) => `was ${before}% (${from}), now ${after}% (${to})`,
         improved: (n: number) => `What got better (${n})`,

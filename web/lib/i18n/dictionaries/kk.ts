@@ -311,7 +311,7 @@ export const kk: Dictionary = {
         better: "Жақсарды",
         worse: "Нашарлады",
         same: "Айтарлықтай өзгермеді",
-        unsure: "Жауап аз, өзгеріс туралы айтуға әлі ерте",
+        unsure: "Осы екі тестте жауап аз, өзгеріс туралы айтуға әлі ерте",
         figures: (before: number, after: number) => `${before}% еді, ${after}% болды`,
         dated: (before: number, from: string, after: number, to: string) => `${before}% еді (${from}), ${after}% болды (${to})`,
         improved: (n: number) => `Жақсарған тақырыптар (${n})`,
