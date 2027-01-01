@@ -820,7 +820,7 @@ export const en: Dictionary = {
     topThree: "Top three places",
     fromPercent: "Everyone at or above a chosen result",
     least: "Lowest result, %",
-    ties: "Students with equal results share a place, so there may be more than three winners.",
+    ties: "Students with equal results share a place, and the next result takes the next place: 90, 90, 80 gives 1st, 1st, 2nd. So there may be more than three winners.",
     waiting: (n: number) => `Submissions still awaiting your review: ${n}. They are not counted here, and the list may change once you have checked them.`,
     nobody: "Nobody meets this condition. Change it or tick students yourself.",
     noneChecked: "There are no checked submissions yet. You can print certificates once you have checked them.",

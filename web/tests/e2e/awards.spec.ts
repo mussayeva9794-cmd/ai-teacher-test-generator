@@ -43,8 +43,8 @@ async function openAwards(page: Page, { width = 1280, rows = works, title = "Д�
 const view = (page: Page) => page.getByRole("dialog", { name: "Грамоты" });
 const awards = (page: Page) => view(page).getByRole("article");
 const names = (page: Page) => awards(page).getByRole("heading", { level: 2 });
-async function pdfPages(page: Page) {
-  const pdf = await getDocument({ data: new Uint8Array(await page.pdf({ preferCSSPageSize: true })), verbosity: 0 }).promise;
+async function pdfPages(page: Page, options: Parameters<Page["pdf"]>[0] = { preferCSSPageSize: true }) {
+  const pdf = await getDocument({ data: new Uint8Array(await page.pdf(options)), verbosity: 0 }).promise;
   return Promise.all(Array.from({ length: pdf.numPages }, async (_, i) => {
     const sheet = await pdf.getPage(i + 1);
     const text = (await sheet.getTextContent()).items.map(item => "str" in item ? item.str : "").join(" ").replace(/\s+/g, " ");
@@ -113,6 +113,11 @@ test("the words are the teacher's to change", async ({ page }) => {
   await view(page).getByLabel("Дата на грамоте").fill("октябрь 2026 г.");
   for (const text of ["Диплом", "победитель школьной олимпиады", "Директор школы", "октябрь 2026 г."]) await expect(awards(page).last()).toContainText(text);
   await expect(awards(page).last()).not.toContainText(/Грамота|Дроби|Учитель|26\.10/);
+  // The signature is the same for every test, so this device remembers it; the rest belongs to one test.
+  await view(page).getByRole("button", { name: "Закрыть" }).click();
+  await page.getByRole("button", { name: "Грамоты" }).click();
+  await expect(awards(page).last()).toContainText("Директор школы");
+  await expect(awards(page).last()).toContainText("Грамота");
 });
 
 test("nothing to print: no checked works, and a failed download that can be tried again", async ({ page }) => {
@@ -156,6 +161,37 @@ test("long names and words stay inside the frame, on a phone and on paper", asyn
   await page.emulateMedia({ media: "print" });
   expect(await spills(page)).toEqual([]);
   expect(await pdfPages(page)).toHaveLength(4);
+});
+
+// Safari on iPhone and iPad may ignore the page rules and keep its own margins and paper.
+for (const safari of [false, true]) test(`without the page rules a certificate is still one whole page${safari ? ", with the size for Safari" : ""}`, async ({ page }, info) => {
+  let changed = 0;
+  await page.route("**/*.css", async route => {
+    const response = await route.fetch();
+    let css = (await response.text()).replace(/@page[^{]*\{[^}]*\}/g, () => { changed += 1; return ""; }).replace(/page:award;?/g, () => { changed += 1; return ""; });
+    if (safari) css = css.replace(/@supports \(font: ?-apple-system-body\)/g, () => { changed += 1; return "@supports (display:block)"; });
+    await route.fulfill({ response, body: css });
+  });
+  await openAwards(page, { language: "kazakh" });
+  await expect(awards(page)).toHaveCount(4);
+  // 2 page rules at least, the page name and, for Safari, its own size.
+  expect(changed).toBeGreaterThanOrEqual(safari ? 4 : 3);
+  for (const [format, side, top] of [["A4", 15, 15], ["A4", 15, 6], ["A4", 6, 15], ["A4", 0, 0], ["Letter", 6, 6], ["Letter", 15, 12]] as const) {
+    const margin = { left: `${side}mm`, right: `${side}mm`, top: `${top}mm`, bottom: `${top}mm` };
+    const file = info.outputPath(`${format}-${side}-${top}.pdf`);
+    const pages = await pdfPages(page, { format, margin, path: file });
+    expect(pages.map(({ text }) => /I+ орын/.exec(text)?.[0]), file).toEqual(["I орын", "II орын", "II орын", "III орын"]);
+    for (const { text } of pages) expect(text, file).toMatch(/МАРАПАТ ҚАҒАЗЫ.*26\.10\.2026.*Мұғалім/);
+    // The room inside the margins holds the whole frame, the sides too.
+    const [width, height] = (format === "A4" ? [210, 297] : [215.9, 279.4]).map((length, i) => Math.floor((length - 2 * [side, top][i]) * 96 / 25.4));
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ media: "print" });
+    const box = (await awards(page).first().boundingBox())!;
+    expect(box.x, file).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, file).toBeLessThanOrEqual(width + 1);
+    expect(box.height, file).toBeLessThanOrEqual(height);
+    await page.emulateMedia({ media: null });
+  }
 });
 
 test("the keyboard stays inside and Escape returns to the button", async ({ page }) => {

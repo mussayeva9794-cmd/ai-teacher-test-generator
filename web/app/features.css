@@ -534,8 +534,10 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .award footer span + span { flex: 0 0 calc(78 * var(--mm)); border-top: calc(.35 * var(--mm)) solid; text-align: center; }
 @page award { size: A4 portrait; margin: 0; }
 @media print {
-  .award { --mm: 1mm; page: award; margin: 0; outline: 0; break-after: page; break-inside: avoid; }
+  /* Smaller where the browser keeps its own margins or paper. Safari may do so and is unsure about vh in print: there the size fits any A4 or Letter. */
+  .award { --mm: min(1mm, 100vw / 210, 100vh / 297); page: award; margin: 0 auto; outline: 0; break-after: page; break-inside: avoid; }
   .award:last-child { break-after: auto; }
+  @supports (font: -apple-system-body) { .award { --mm: .84mm; } }
 }
 
 /* Result of the last action on the test page: inside the sticky save bar, or sticky by itself on the other tabs. */

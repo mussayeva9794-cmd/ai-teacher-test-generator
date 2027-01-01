@@ -16,6 +16,9 @@ import { PrintDialog } from "./result-slips";
 
 type Props = { test: Pick<TestRow, "title" | "language">; links: MarkLink[]; load: () => Promise<MarkWork[]> };
 
+const SIGNER = "mugalim_award_signer:";
+const savedSigner = (locale: string) => { try { return window.localStorage.getItem(SIGNER + locale); } catch { return null; } };
+
 /** Opens the certificates for the best results, one A4 page for each student. */
 export function Awards(props: Props) {
   const a = useI18n().t.awards;
@@ -40,9 +43,10 @@ function AwardsView({ test, links, load, opener, onClose }: Props & { opener: Re
   const [rule, setRule] = useState({ groupId: "", places: true, least: String(BANDS[0].from) });
   // Only what the teacher changed by hand; another rule starts anew.
   const [picked, setPicked] = useState<Record<string, boolean>>({});
-  const [words, setWords] = useState(() => ({ heading: paper.heading, text: paper.text(shorten(test.title.trim(), 160)), signer: paper.signerDefault, date: formatDate(locale, new Date()) }));
+  const [words, setWords] = useState(() => ({ heading: paper.heading, text: paper.text(shorten(test.title.trim(), 160)), signer: savedSigner(locale) || paper.signerDefault, date: formatDate(locale, new Date()) }));
   const [withResult, setWithResult] = useState(false);
 
+  useEffect(() => { try { window.localStorage.setItem(SIGNER + locale, words.signer); } catch { /* private mode */ } }, [locale, words.signer]);
   useEffect(() => {
     let current = true;
     setFailed(false);

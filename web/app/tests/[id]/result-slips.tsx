@@ -71,7 +71,7 @@ export function PrintDialog({ title, ready, dialog, opener, onClose, children }:
       behind.forEach(element => element.removeAttribute("inert"));
       opener.current?.focus();
     };
-  }, [dialog, opener]);
+  }, [opener]);
 
   return createPortal(<div className="qr-overlay slips" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={dialog} onKeyDown={event => { if (event.key === "Escape") onClose(); }}>
     <div className="board-bar no-print">
