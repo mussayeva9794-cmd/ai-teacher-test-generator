@@ -463,6 +463,18 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 /* A name moves to the next line whole. */
 .topic-groups p span { display: inline-block; white-space: pre-wrap; }
 
+/* Classes side by side */
+.class-compare { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; }
+.class-compare h3, .class-compare h4, .class-compare p, .class-compare ul { margin: 0; }
+.class-compare table { max-width: 560px; }
+.class-compare th, .class-compare td { padding: 8px 6px; }
+.class-compare td span { display: block; }
+.class-compare thead th { overflow-wrap: normal; }
+.class-compare tbody th { width: 45%; }
+.class-compare .item-stat { display: grid; gap: 4px; }
+.class-compare ul { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 0; list-style: none; }
+.class-compare summary { padding: 10px 0; cursor: pointer; font-weight: 700; }
+
 /* Results summary for the teacher's report */
 .class-report p, .class-report h3, .class-report dl, .class-report dd { margin: 0; overflow-wrap: anywhere; }
 .class-report dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 16px 20px; }
