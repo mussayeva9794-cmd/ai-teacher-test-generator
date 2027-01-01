@@ -13,6 +13,8 @@ const work = (test_id, student_id, per_question, extra = {}) => ({
 const times = (count, tag, score, extra) => Array.from({ length: count }, () => answer(tag, score, extra));
 /** One work of every student on one test, all with the same answers. */
 const everyone = (test_id, per_question, extra) => members.map(({ student_id }) => work(test_id, student_id, per_question, extra));
+/** Topics with enough data, whether or not somebody needs them again. */
+const judged = ({ topics, fine }) => [...topics, ...fine];
 const brief = (topics) => topics.map(({ name, percent, tests, answers, students }) => [name, percent, tests, answers, students]);
 
 test("topics add up over all tests, weakest first, with the students below half of the points", () => {
@@ -21,19 +23,28 @@ test("topics add up over all tests, weakest first, with the students below half 
     work("t2", "s1", times(4, "Дроби", 1)), work("t2", "s2", times(2, "Дроби", 1)), work("t2", "s3", times(2, "Дроби", 0.5)),
   ];
   const data = classTopics(members, works);
-  assert.deepEqual(brief(data.topics), [["Дроби", 50, 2, 14, 3], ["Углы", 100, 1, 12, 3]]);
-  assert.deepEqual(data.topics.map((topic) => topic.weak), [["Ученик 3"], []], "exactly half is not less than half");
+  assert.deepEqual(brief(judged(data)), [["Дроби", 50, 2, 14, 3], ["Углы", 100, 1, 12, 3]]);
+  assert.deepEqual(judged(data).map((topic) => topic.weak), [["Ученик 3"], []], "exactly half is not less than half");
   assert.deepEqual([data.works, data.few, data.unscored, data.unlabelled, data.fullMarks], [6, [], 0, false, false]);
+});
+
+test("topics where nobody is below half are kept apart, weakest first, even when the class result is low", () => {
+  const works = [...everyone("t1", [...times(4, "Сильная", 1), ...times(4, "Средняя", 0.54), ...times(4, "Половина", 0.5)]),
+    work("t2", "s1", times(4, "Один отстал", 0)), work("t2", "s2", times(4, "Один отстал", 1)), work("t2", "s3", times(4, "Один отстал", 1)), work("t3", "s1", times(2, "Мало", 1))];
+  const data = classTopics(members, works);
+  assert.deepEqual(data.topics.map(({ name, percent, weak }) => [name, percent, weak]), [["Один отстал", 67, ["Ученик 1"]]], "a higher class result still needs a topic for somebody");
+  assert.deepEqual(data.fine.map(({ name, percent }) => [name, percent]), [["Половина", 50], ["Средняя", 54], ["Сильная", 100]]);
+  assert.deepEqual(data.few.map(({ name }) => name), ["Мало"], "little data is never called fine");
 });
 
 test("labels that differ in case, spaces or final punctuation are one topic, and nothing else is merged", () => {
   const data = classTopics(members, [...everyone("t1", times(4, "Сложение дробей", 1)), ...everyone("t2", times(4, "  сложение   ДРОБЕЙ. ", 0)), ...everyone("t3", times(4, "Сложение дробей (5 класс)", 1)), ...everyone("t4", times(4, "Сложение-дробей", 1))]);
-  assert.deepEqual(brief(data.topics), [["Сложение дробей", 50, 2, 24, 3], ["Сложение дробей (5 класс)", 100, 1, 12, 3], ["Сложение-дробей", 100, 1, 12, 3]]);
+  assert.deepEqual(brief(judged(data)), [["Сложение дробей", 50, 2, 24, 3], ["Сложение дробей (5 класс)", 100, 1, 12, 3], ["Сложение-дробей", 100, 1, 12, 3]]);
 });
 
 test("a partly right answer counts by its points, and a task worth nothing adds nothing", () => {
   const data = classTopics(members, everyone("t1", [...times(4, "Дроби", 0.5, { points: 3 }), answer("Дроби", 1, { points: 4 }), answer("Дроби", 0, { points: 0 })]));
-  assert.deepEqual(brief(data.topics), [["Дроби", 63, 1, 15, 3]]);
+  assert.deepEqual(brief(judged(data)), [["Дроби", 63, 1, 15, 3]]);
 });
 
 test("topics with little data are kept apart; a class of two needs only its two students", () => {
@@ -51,21 +62,21 @@ test("works checked by hand: kept automatic marks count, answers without any mar
   const byHand = { manually_reviewed_by: "teacher", per_question_scoring: "unscored" };
   const cleared = { auto_score: 1 };
   const data = classTopics(members, everyone("t1", [...times(4, "Дроби", null, cleared), ...times(2, "Сочинение", null), answer("Диктант", 0.4, { dictation: {} })], byHand));
-  assert.deepEqual(brief(data.topics), [["Дроби", 100, 1, 12, 3]]);
+  assert.deepEqual(brief(judged(data)), [["Дроби", 100, 1, 12, 3]]);
   assert.deepEqual([data.few, data.unscored, data.fullMarks], [[], 9, false]);
   const full = classTopics(members, everyone("t1", times(4, "Дроби", null, { auto_score: 0 }), { ...byHand, percentage: 100 }));
-  assert.deepEqual([full.topics[0].percent, full.fullMarks], [100, true], "a full total from the teacher clears the topic");
+  assert.deepEqual([full.fine[0].percent, full.fullMarks], [100, true], "a full total from the teacher clears the topic");
 });
 
 test("an answer waiting for the teacher is not a zero", () => {
   const data = classTopics(members, everyone("t1", [...times(4, "Дроби", 1), answer("Дроби", 0, { requires_manual_review: true })], { percentage: null }));
-  assert.deepEqual([brief(data.topics), data.unscored], [[["Дроби", 100, 1, 12, 3]], 3]);
+  assert.deepEqual([brief(judged(data)), data.unscored], [[["Дроби", 100, 1, 12, 3]], 3]);
 });
 
 test("the latest work on a test counts, and only students of the class do", () => {
   const first = everyone("t1", times(4, "Дроби", 0)), second = everyone("t1", times(4, "Дроби", 1));
   const data = classTopics([...members, { email: "new@school.kz", student_id: null }], [...first, ...second, work("t1", "removed", times(4, "Дроби", 0))]);
-  assert.deepEqual([brief(data.topics), data.works], [[["Дроби", 100, 1, 12, 3]], 3]);
+  assert.deepEqual([brief(judged(data)), data.works], [[["Дроби", 100, 1, 12, 3]], 3]);
 });
 
 test("students are named as in the class progress; namesakes are told apart by email", () => {
@@ -75,9 +86,9 @@ test("students are named as in the class progress; namesakes are told apart by e
 });
 
 test("no works, no labels and broken results give nothing to show", () => {
-  assert.deepEqual(classTopics(members, []), { works: 0, topics: [], few: [], minStudents: 3, unscored: 0, unlabelled: false, fullMarks: false });
+  assert.deepEqual(classTopics(members, []), { works: 0, topics: [], fine: [], few: [], minStudents: 3, unscored: 0, unlabelled: false, fullMarks: false });
   const data = classTopics(members, [work("t1", "s1", [answer("", 1), answer(" . ", 1), answer(undefined, 1)]), work("t1", "s2", null), work("t1", "s3", [null])]);
-  assert.deepEqual([data.works, data.topics, data.few, data.unlabelled], [3, [], [], true]);
+  assert.deepEqual([data.works, judged(data), data.few, data.unlabelled], [3, [], [], true]);
 });
 
 test("the number of students needed agrees with its noun", () => {
@@ -131,7 +142,7 @@ test("the route reads every page and sends only the summary", async () => {
   const response = await get();
   assert.equal(response.status, 200);
   const text = await response.text(), data = JSON.parse(text);
-  assert.deepEqual([data.works, data.truncated, brief(data.topics)], [1203, false, [["Углы", 0, 12, 12, 3], ["Дроби", 100, 1191, 1191, 3]]]);
+  assert.deepEqual([data.works, data.truncated, brief(judged(data))], [1203, false, [["Углы", 0, 12, 12, 3], ["Дроби", 100, 1191, 1191, 3]]]);
   assert.doesNotMatch(text, /сырые|per_question|student_id|@school/);
   const reads = queries.filter(({ table }) => table === "web_attempts");
   assert.equal(reads.length, 3);

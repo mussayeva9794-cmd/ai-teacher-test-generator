@@ -7,10 +7,11 @@ test.skip(!supabaseUrl.includes("e2e-test"), "requires a build with the placehol
 const teacher = { id: "teacher-1", aud: "authenticated", role: "authenticated", email: "t@example.com", app_metadata: {}, user_metadata: { display_name: "Учитель" }, created_at: "2026-10-01T00:00:00Z" };
 const names = ["Әбдірахманова Іңкәр", "Жұмабекұлы Нұрсұлтан", "Қасымжомартова Гүлдана", "Мұхамедғалиева Ақбота", "Нұрмағамбетова Әйгерім", "Өтегенов Ерасыл", "Сейітжаппарқызы Томирис"];
 const topic = (name: string, percent: number, weak: string[] = [], extra = {}) => ({ name, percent, tests: 3, answers: 84, students: 28, weak, ...extra });
-const empty = { works: 6, topics: [], few: [], minStudents: 3, unscored: 0, unlabelled: false, fullMarks: false, truncated: false };
+const empty = { works: 6, topics: [], fine: [], few: [], minStudents: 3, unscored: 0, unlabelled: false, fullMarks: false, truncated: false };
 const long = "Бөлімдері әртүрлі жай бөлшектерді қосу және азайту, ортақ бөлімге келтірудің тиімді тәсілдері";
 const full = {
-  ...empty, topics: [topic(long, 34, names), topic("Пайыздар", 52, names.slice(0, 2)), ...Array.from({ length: 10 }, (_, i) => topic(`Тақырып ${i + 1}`, 70 + i))],
+  ...empty, topics: [topic(long, 34, names), topic("Пайыздар", 52, names.slice(0, 2)), ...Array.from({ length: 10 }, (_, i) => topic(`Тақырып ${i + 1}`, 53 + i, names.slice(0, 1)))],
+  fine: [topic("Масштаб", 54), topic("Жай сандар", 88)],
   few: [topic("Теріс сандар", 20, [names[0]], { tests: 1, answers: 4, students: 2 })], unscored: 7, unlabelled: true,
 };
 
@@ -46,9 +47,14 @@ test("the weakest topics come first with their data and the students to help", a
   await items.first().getByText("Меньше половины баллов: 7 из 28").click();
   await expect(items.first().getByText(names[6])).toBeVisible();
   await expect(items.nth(1)).toContainText(`${names[0]}, ${names[1]}`);
-  await expect(items.nth(2)).not.toContainText("Меньше половины");
   await page.getByRole("button", { name: "Показать все темы (12)" }).click();
   await expect(items).toHaveCount(12);
+
+  // Strong topics are not offered for revision, yet their figures are there.
+  const fine = page.locator("details", { hasText: "Темы, где меньше половины баллов не набрал никто: 2" });
+  await expect(fine.getByRole("listitem")).toHaveText(["Масштаб: 54% (тестов: 3, ответов: 84, учеников: 28)", "Жай сандар: 88% (тестов: 3, ответов: 84, учеников: 28)"]);
+  await expect(items.filter({ hasText: "Масштаб" })).toHaveCount(0);
+  await expect(page.getByText("Хорошая новость")).toHaveCount(0);
 
   // Too little data is kept apart and never called weak.
   const few = page.locator("details", { hasText: "Мало данных (1)" });
@@ -74,9 +80,25 @@ test("on paper every topic has its students, and the page comes back afterwards"
   await expect(paper.locator(".item-stat")).toHaveCount(12);
   await expect(paper.getByText(names[6])).toBeVisible();
   await expect(paper).toContainText("Мало данных: Теріс сандар.");
+  await expect(paper.getByRole("listitem")).toHaveText([/^Масштаб: 54%/, /^Жай сандар: 88%/]);
+  // The notes under the list are no larger or paler than the list.
+  const look = (text: string) => paper.getByText(text).evaluate(element => [getComputedStyle(element).fontSize, getComputedStyle(element).color]);
+  expect(await look("Не учтены ответы")).toEqual(await look("Масштаб"));
   await page.emulateMedia({ media: "screen" });
   await page.keyboard.press("Escape");
   await expect(paper).toHaveCount(0);
+});
+
+test("when nobody needs a topic again, the page and the paper say so", async ({ page }) => {
+  await openTopics(page, { ...empty, fine: full.fine });
+  await expect(page.getByText("Хорошая новость: тем для повторения сейчас нет.")).toBeVisible();
+  await expect(page.getByText("Масштаб: 54%")).toBeVisible();
+  await expect(page.locator(".topic-groups .item-stat")).toHaveCount(0);
+  await page.getByRole("button", { name: "Распечатать темы" }).click();
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".progress-paper")).toContainText(/Хорошая новость.*Масштаб: 54%/);
+  const pdf = (await page.pdf({ format: "A4" })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page\b/g), "no empty page after a short list").toHaveLength(1);
 });
 
 test("nothing to show is said plainly", async ({ page }) => {

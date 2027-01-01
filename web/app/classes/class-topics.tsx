@@ -31,18 +31,23 @@ export function ClassTopics({ classId, className }: { classId: string; className
 
   const notes = data && [data.truncated && c.progressTruncated, data.unscored > 0 && `${t.testPage.topicsUnscored(data.unscored)}.`, data.unlabelled && t.testPage.topicsUnlabelled, data.fullMarks && t.testPage.topicsFullMarks]
     .map(note => note && <p className="muted small" key={note}>{note}</p>);
+  const judged = data && data.topics.length + data.fine.length > 0;
+  const allFine = judged && !data.topics.length && <p>{p.allFine}</p>;
+  const fine = data && <ul>{data.fine.map(topic => <li key={topic.name}>{topic.name}: {topic.percent}% <span className="muted">({p.counts(topic.tests, topic.answers, topic.students)})</span></li>)}</ul>;
   return <div className="stack topic-groups">
     <div><button type="button" className="btn" disabled={loading} aria-expanded={Boolean(data)} onClick={() => void toggle()}>{loading ? c.progressLoading : data ? p.hide : p.title}</button></div>
     {error && <p className="error small" role="alert">{error}</p>}
     {data && (!data.works ? <p className="muted small">{c.progressNone}</p> : <>
-      {data.topics.length > 0 && <>
+      {judged && <>
+        {allFine}
         <p className="muted small">{p.lead}</p>
         <div><button type="button" className="btn" onClick={() => print("topics")}>{p.print}</button></div>
         <div>{(all ? data.topics : data.topics.slice(0, FIRST_TOPICS)).map(topic => <Topic topic={topic} key={topic.name} />)}</div>
         {!all && data.topics.length > FIRST_TOPICS && <div><button type="button" className="btn" onClick={() => setAll(true)}>{p.all(data.topics.length)}</button></div>}
+        {data.fine.length > 0 && <details className="small" open><summary>{t.testPage.topicsRest} {data.fine.length}</summary>{fine}</details>}
       </>}
-      {!data.topics.length && !data.few.length && <p className="muted small">{p.none}</p>}
-      {data.few.length > 0 && <details className="small" open={!data.topics.length}>
+      {!judged && !data.few.length && <p className="muted small">{p.none}</p>}
+      {data.few.length > 0 && <details className="small" open={!judged}>
         <summary>{p.few} ({data.few.length})</summary>
         <p className="muted">{p.fewLead(MIN_ANSWERS, data.minStudents)}</p>
         <ul>{data.few.map(topic => <li key={topic.name}>{topic.name} <span className="muted">({p.counts(topic.tests, topic.answers, topic.students)})</span></li>)}</ul>
@@ -52,8 +57,10 @@ export function ClassTopics({ classId, className }: { classId: string; className
     {/* Every topic with its students, whatever is folded on screen. */}
     {printing && data && createPortal(<div className="progress-paper topic-groups">
       <p className="paper-title"><b>{className}</b> · {p.title} · {date(new Date())}</p>
+      {allFine}
       <p>{p.lead}</p>
       {data.topics.map(topic => <Topic topic={topic} paper key={topic.name} />)}
+      {data.fine.length > 0 && <><p>{t.testPage.topicsRest}</p>{fine}</>}
       {data.few.length > 0 && <p>{p.few}: {data.few.map(topic => topic.name).join("; ")}. {p.fewLead(MIN_ANSWERS, data.minStudents)}</p>}
       {notes}
     </div>, document.body)}
@@ -68,6 +75,6 @@ function Topic({ topic: { name, percent, tests, answers, students, weak }, paper
   return <div className="item-stat">
     <b>{name}</b>
     <p className="small"><b>{p.result(percent)}</b> <span className="muted">({p.counts(tests, answers, students)})</span></p>
-    {weak.length > 0 && (weak.length > SHORT_LIST && !paper ? <details className="small"><summary>{below}</summary>{names}</details> : <><p className="muted small">{below}</p>{names}</>)}
+    {weak.length > SHORT_LIST && !paper ? <details className="small"><summary>{below}</summary>{names}</details> : <><p className="muted small">{below}</p>{names}</>}
   </div>;
 }

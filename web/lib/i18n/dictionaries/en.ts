@@ -297,6 +297,7 @@ export const en: Dictionary = {
     progressPrint: "Print",
     progressEmptyCell: "Empty cell — the student did not take the test",
     topics: {
+      allFine: "Good news: there are no topics to revise right now.",
       title: "Topics to revise",
       hide: "Hide topics",
       failed: "Could not load the topics.",

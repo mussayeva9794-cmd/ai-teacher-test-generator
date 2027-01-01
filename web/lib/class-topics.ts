@@ -1,4 +1,5 @@
-// Topics to repeat over all tests of a class. Counts answers as the per-test tool (topic-groups.ts) does.
+// Topics to repeat over all tests of a class. Marks count as in the per-test tool (topic-groups.ts), with two differences: only what
+// the work itself stored is used, so there is no rescoring of old reviewed works without auto_score and no label from today's test.
 
 import { classProgress, type ProgressAttempt, type ProgressMember } from "./progress";
 import { printedName } from "./progress-export";
@@ -11,8 +12,8 @@ export type TopicWork = ProgressAttempt & { per_question: StoredAnswer[] | null;
 
 // tests and answers: what the percentage rests on. students: how many have scored answers. weak: those with less than half of the points.
 export type ClassTopic = { name: string; percent: number; tests: number; answers: number; students: number; weak: string[] };
-// few: topics with too little data to judge; minStudents is smaller only for a class that small. unscored: answers without a score of their own.
-export type ClassTopicsData = { works: number; topics: ClassTopic[]; few: ClassTopic[]; minStudents: number; unscored: number; unlabelled: boolean; fullMarks: boolean; truncated?: boolean };
+// topics: those some student needs again. fine: nobody is below half, whatever the percentage. few: topics with too little data to judge; minStudents is smaller only for a class that small. unscored: answers without a score of their own.
+export type ClassTopicsData = { works: number; topics: ClassTopic[]; fine: ClassTopic[]; few: ClassTopic[]; minStudents: number; unscored: number; unlabelled: boolean; fullMarks: boolean; truncated?: boolean };
 
 export const MIN_ANSWERS = 10;
 const MIN_STUDENTS = 3;
@@ -60,6 +61,7 @@ export function classTopics(members: ProgressMember[], works: TopicWork[], names
       },
     };
   }).sort((a, b) => a.share - b.share || a.topic.name.localeCompare(b.topic.name, "kk")).map(({ topic }) => topic);
-  const enough = (topic: ClassTopic) => topic.answers >= MIN_ANSWERS && topic.students >= minStudents;
-  return { works: latest.size, topics: list.filter(enough), few: list.filter((topic) => !enough(topic)), minStudents, unscored, unlabelled, fullMarks };
+  const few = list.filter((topic) => topic.answers < MIN_ANSWERS || topic.students < minStudents);
+  const enough = list.filter((topic) => !few.includes(topic));
+  return { works: latest.size, topics: enough.filter((topic) => topic.weak.length), fine: enough.filter((topic) => !topic.weak.length), few, minStudents, unscored, unlabelled, fullMarks };
 }
