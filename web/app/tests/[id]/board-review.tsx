@@ -11,10 +11,11 @@ import type { Team } from "@/lib/team-game";
 import { MathText } from "../../math-text";
 import { TeamResult, TeamScores, TeamSetup } from "./team-game";
 
-type Props = { t: Dictionary; variant: string; opener: RefObject<HTMLButtonElement | null>; onClose: () => void } & ({ items: BoardItem[]; whole?: false } | { items: BoardQuestion[]; whole: true });
+// wording: what the board and its way out are called when it is not opened from a test.
+type Props = { t: Dictionary; variant: string; wording?: { title: string; leave: string }; opener: RefObject<HTMLButtonElement | null>; onClose: () => void } & ({ items: BoardItem[]; whole?: false } | { items: BoardQuestion[]; whole: true });
 
 /** Questions one at a time for the classroom projector: those the class got wrong, or the whole test before anyone has taken it. Never shows students. */
-export function BoardReview({ t, variant, opener, onClose, ...given }: Props) {
+export function BoardReview({ t, variant, wording, opener, onClose, ...given }: Props) {
   const p = t.testPage;
   const [index, setIndex] = useState(0);
   const [{ items, whole }] = useState(given); // a question replaced meanwhile must not come with its answer open
@@ -82,7 +83,7 @@ export function BoardReview({ t, variant, opener, onClose, ...given }: Props) {
   const refocus = (event: MouseEvent) => { if (whole && event.detail > 0) dialog.current?.focus(); };
 
   // Moved out of the panel, whose styles would otherwise confine a fixed layer.
-  return createPortal(<div className={whole ? "qr-overlay board board-whole" : "qr-overlay board"} role="dialog" aria-modal="true" aria-label={whole ? p.boardRun : p.boardOpen} tabIndex={-1} ref={dialog}>
+  return createPortal(<div className={whole ? "qr-overlay board board-whole" : "qr-overlay board"} role="dialog" aria-modal="true" aria-label={wording?.title ?? (whole ? p.boardRun : p.boardOpen)} tabIndex={-1} ref={dialog}>
     <div className="board-bar">
       <b>{[variant, item && p.question(item.number)].filter(Boolean).join(" · ")}</b>{item && <span>{whole ? p.boardPosition(index + 1, items.length) : `${index + 1} / ${items.length}`}</span>}
       <span className="row board-tools" style={{ marginLeft: "auto" }}>
@@ -95,13 +96,14 @@ export function BoardReview({ t, variant, opener, onClose, ...given }: Props) {
     <div className="board-body" aria-live="polite">
       {setup ? <TeamSetup p={p} onStart={started => { setTeams(started); setSetup(false); }} onCancel={() => setSetup(false)} /> : item ? <>
         {"percent" in item && <p className="muted">{item.changed ? p.boardChanged : item.percent === null ? p.boardUnscored : p.itemSolved(item.percent, item.graded)}{item.example && ` · ${p.boardExample}`}</p>}
+        {item.topic && <p className="muted">{item.topic}</p>}
         <h2><MathText text={item.question.question} /></h2>
         {whole && item.question.type === "multiple_select" && <p className="muted">{t.student.selectAllHint}</p>}
         <Choices question={item.question} shown={shown} mark={p.correct} />
         {shown && item.question.explanation && <div className="board-answer"><b className="board-mark">{p.explanation}</b><p><MathText text={item.question.explanation} /></p></div>}
       </> : <>
         {teams ? <TeamResult p={p} teams={teams} /> : <h2>{p.boardDone}</h2>}
-        <div className="board-done"><button type="button" className="btn primary" onClick={onClose}>{p.boardLeave}</button><button type="button" className="btn" onClick={() => { setIndex(0); setOpened([]); setTeams(teams && teams.map(team => ({ ...team, score: 0 }))); }}>{teams ? p.teamsAgain : p.boardAgain}</button></div>
+        <div className="board-done"><button type="button" className="btn primary" onClick={onClose}>{wording?.leave ?? p.boardLeave}</button><button type="button" className="btn" onClick={() => { setIndex(0); setOpened([]); setTeams(teams && teams.map(team => ({ ...team, score: 0 }))); }}>{teams ? p.teamsAgain : p.boardAgain}</button></div>
       </>}
     </div>
     {!setup && <div className="board-bar board-nav" onClick={refocus}>

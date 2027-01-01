@@ -309,6 +309,16 @@ export const en: Dictionary = {
       fewLead: (answers: number, students: number) => `It is too early to judge these topics: that takes at least ${answers} answers and at least ${students} ${students === 1 ? "student" : "students"}.`,
       none: "The submitted work has no scored answers with a topic yet.",
       print: "Print topics",
+      warmUp: {
+        open: "Warm-up on the board",
+        note: "Questions from the class's past tests on its weakest topics, up to 5 at a time. No student names appear on the board.",
+        loading: "Choosing questions…",
+        other: "Other questions",
+        none: "No suitable questions found: in the available tests on these topics they were changed or cannot be shown on the board.",
+        unread: "The tests on these topics could not be opened. They may have been deleted. If not, try again a little later.",
+        failed: "Could not load the warm-up questions.",
+        leave: "Back to the class",
+      },
     },
     picker: {
       open: "Who answers?",

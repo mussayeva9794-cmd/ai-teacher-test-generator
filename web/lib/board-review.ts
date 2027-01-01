@@ -4,7 +4,8 @@ import { isWrittenType, questionProblem } from "./question-validation";
 import { questionScore } from "./scoring";
 import type { Question } from "./types";
 
-export type BoardQuestion = { number: number; question: Question };
+// topic: shown above the question when the questions come from several topics.
+export type BoardQuestion = { number: number; question: Question; topic?: string };
 // percent: null when some answers have no score of their own or were given to another version of the question (changed).
 export type BoardItem = BoardQuestion & { graded: number; percent: number | null; changed: boolean; example: boolean };
 

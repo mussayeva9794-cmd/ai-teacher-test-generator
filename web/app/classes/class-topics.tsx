@@ -7,6 +7,7 @@ import { MIN_ANSWERS, type ClassTopic, type ClassTopicsData } from "@/lib/class-
 import { serverMessage } from "@/lib/i18n/server-message";
 import { useI18n, useT } from "../i18n-provider";
 import { usePaper } from "./class-progress";
+import { WarmUp } from "./warm-up";
 
 const FIRST_TOPICS = 10;
 const SHORT_LIST = 5;
@@ -42,6 +43,7 @@ export function ClassTopics({ classId, className }: { classId: string; className
         {allFine}
         <p className="muted small">{p.lead}</p>
         <div><button type="button" className="btn" onClick={() => print("topics")}>{p.print}</button></div>
+        {data.topics.length > 0 && <WarmUp topics={data.topics} />}
         <div>{(all ? data.topics : data.topics.slice(0, FIRST_TOPICS)).map(topic => <Topic topic={topic} key={topic.name} />)}</div>
         {!all && data.topics.length > FIRST_TOPICS && <div><button type="button" className="btn" onClick={() => setAll(true)}>{p.all(data.topics.length)}</button></div>}
         {data.fine.length > 0 && <details className="small" open><summary>{t.testPage.topicsRest} {data.fine.length}</summary>{fine}</details>}
