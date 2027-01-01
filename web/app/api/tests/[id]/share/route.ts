@@ -1,6 +1,8 @@
 import type { NextRequest } from "next/server";
 import { actorFromRequest, jsonError } from "@/lib/auth";
 import { isValidVariant, parseSettings } from "@/lib/assessment";
+import { linkState } from "@/lib/link-state";
+import { outdatedQuestions } from "@/lib/outdated-link";
 import { publicTestUrl } from "@/lib/public-url";
 import { isMissingClassSchema } from "@/lib/schema-compat";
 import { hasExplicitShareScope, normalizeEmailAllowlist } from "@/lib/share-access";
@@ -57,9 +59,12 @@ export async function GET(request: NextRequest, { params }: Context) {
   if (!actor || actor.role !== "teacher") return jsonError("Teacher sign-in required.", 401);
   const { id } = await params;
   const db = userClient(actor.accessToken);
-  const { data, error } = await db.from("web_share_links")
-    .select("id,token,variant_name,settings,is_active,created_at,class_id")
-    .eq("test_id", id).eq("owner_id", actor.id).order("created_at", { ascending: false });
+  const [{ data, error }, { data: test }] = await Promise.all([
+    db.from("web_share_links")
+      .select("id,token,variant_name,variant_snapshot,settings,is_active,created_at,class_id")
+      .eq("test_id", id).eq("owner_id", actor.id).order("created_at", { ascending: false }),
+    db.from("web_tests").select("status,variants").eq("id", id).eq("owner_id", actor.id).maybeSingle(),
+  ]);
   if (isMissingClassSchema(error)) {
     const legacy = await db.from("web_share_links")
       .select("id,token,variant_name,settings,is_active,created_at")
@@ -72,8 +77,14 @@ export async function GET(request: NextRequest, { params }: Context) {
     })) });
   }
   if (error) return jsonError("Could not load links.", 503);
-  return Response.json({ links: (data || []).map((link) => ({
-    ...link,
-    url: publicTestUrl(request.nextUrl.origin, link.token),
-  })) });
+  return Response.json({ links: (data || []).map(({ variant_snapshot: given, ...link }) => {
+    const saved = test?.variants?.[link.variant_name];
+    // A link without a snapshot gives students the saved test, so it is never out of date.
+    const compared = test?.status === "published" && linkState(link) === "open" && isValidVariant(given) && isValidVariant(saved);
+    return {
+      ...link,
+      outdated: compared ? outdatedQuestions(given, saved, parseSettings(link.settings)) : null,
+      url: publicTestUrl(request.nextUrl.origin, link.token),
+    };
+  }) });
 }
