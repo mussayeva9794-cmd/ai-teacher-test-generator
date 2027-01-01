@@ -46,13 +46,15 @@ export function ClassAnalytics({ t, test, attempts, links, load, busy, onMistake
   const [count, setCount] = useState(10);
   // By its key it stays the same when the variant on the screen has no works for a moment, so that a printout under way is not lost.
   const items = variants.length > 0 && <ItemAnalysis key="items" test={test} links={links} load={load} />;
-  if (!data || !data.attempts) return <div className="stack analytics"><p className="muted">{p.analyticsNone}</p>{items}</div>;
+  const tabs = <div className="tabs">{variants.map(name => <button key={name} className={name === variant ? "active" : ""} onClick={() => setVariant(name)}>{variantLabel(name, t)}</button>)}</div>;
+  // The tabs lead to the variants that do have works, even to a single one.
+  if (!data || !data.attempts) return <div className="stack analytics">{variants.length > 0 && tabs}<p className="muted">{p.analyticsNone}</p>{items}</div>;
   const hardestFirst = [...data.questions].sort((a, b) => (a.average ?? 2) - (b.average ?? 2));
   const cellText = (value: HeatCell) => value === "absent" ? p.heatAbsent : value === null ? p.heatPending : `${pct(value)}%`;
   return <div className="stack analytics">
     <TopicGroups t={t} test={test} attempts={attempts} />
     {mistakes.length > 0 && <MistakesPicker p={p} mistakes={mistakes} count={count} onCount={setCount} pooled={Object.keys(test.variants).length > 1} busy={busy} onCreate={onMistakesTest} />}
-    {variants.length > 1 && <div className="tabs">{variants.map(name => <button key={name} className={name === variant ? "active" : ""} onClick={() => setVariant(name)}>{variantLabel(name, t)}</button>)}</div>}
+    {variants.length > 1 && tabs}
     <p className="muted small" style={{ margin: 0 }}>{p.analyticsLead}</p>
     {board.length > 0 && <button type="button" className="btn primary" style={{ justifySelf: "start" }} ref={boardButton} onClick={() => setOnBoard(board)}>{p.boardOpen}</button>}
     <div className="heat-scroll" tabIndex={0} aria-label={p.analytics}>

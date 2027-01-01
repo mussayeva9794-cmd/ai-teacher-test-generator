@@ -99,6 +99,19 @@ test("works checked while the analytics is open are in the file, on paper and in
   await expect(page.getByText("По этому варианту ещё никто не сдал работу.")).toBeVisible();
 });
 
+test("when the works of the variant on screen were reset, the tabs still lead to the one that has works", async ({ page }) => {
+  const works = [...small];
+  await openAnalytics(page, works, two);
+  await expect(page.locator(".heatmap")).toContainText("Болат Ермек");
+  works.splice(0, 2);
+  const [download] = await Promise.all([page.waitForEvent("download"), excel(page).click()]);
+  expect(await readFile(await download.path(), "utf8")).not.toContain("Болат Ермек");
+  await expect(page.getByText("По этому варианту ещё никто не сдал работу.")).toBeVisible();
+  await page.locator(".analytics .tabs").getByRole("button", { name: "Вариант B" }).click();
+  await expect(page.locator(".heatmap")).toContainText("Ким Виктор");
+  await expect(excel(page)).toBeVisible();
+});
+
 for (const [what, url] of [["results", `**/api/tests/${TEST_ID}/attempts?**`], ["classes", "**/api/classes"]]) {
   test(`when the ${what} do not load nothing comes out, and the next try works`, async ({ page }) => {
     await openAnalytics(page, small, two);
