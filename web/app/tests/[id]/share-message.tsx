@@ -6,11 +6,11 @@ import type { TestRow } from "@/lib/types";
 import { useT } from "../../i18n-provider";
 
 /** A ready message about one test link that the teacher can edit, copy or send to the class chat. */
-export function ShareMessage({ test, link }: { test: TestRow; link: MessageLink }) {
+export function ShareMessage({ test, link, startOpen = false }: { test: TestRow; link: MessageLink; startOpen?: boolean }) {
   const m = useT().shareMessage;
   const panelId = useId();
   const field = useRef<HTMLTextAreaElement>(null);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   // null until the teacher edits the text; the edit survives closing the panel.
   const [draft, setDraft] = useState<string | null>(null);
   const [copy, setCopy] = useState<"" | "done" | "failed">("");
