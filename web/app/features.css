@@ -627,3 +627,22 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
   :root[data-text-size] :is(.student-card, .panel) { padding: 18px 14px; }
   :root[data-text-size] :is(.option, .match-row, .order-list li > span) { padding-inline: 10px; }
 }
+
+/* Question map for students. Filled: has an answer; thin outline: empty; dashed with an underline: marked; thick ring: open now. */
+.question-map, .question-left { display: grid; gap: 10px; min-width: 0; }
+.question-map:last-child { margin-bottom: 20px; }
+.question-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(44px, 2.3rem), 1fr)); gap: 4px; }
+.question-chip { min-height: 44px; padding: 0; border: 1px solid var(--muted); border-radius: 11px; background: transparent; color: var(--ink); font-size: .95rem; font-weight: 700; font-variant-numeric: tabular-nums; touch-action: manipulation; }
+.question-chip.answered { background: var(--muted); color: var(--surface); }
+.question-chip.marked { padding: 3px; border: 2px dashed var(--wine); background-clip: content-box; text-decoration: underline 2px; text-underline-offset: 3px; }
+.question-chip[aria-current] { position: relative; z-index: 1; box-shadow: 0 0 0 2px var(--paper), 0 0 0 5px var(--wine); }
+.question-chip:focus-visible, .mark-toggle:focus-visible { position: relative; z-index: 1; outline: 3px solid #b84255; outline-offset: 2px; }
+.question-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.question-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.question-legend .question-chip { width: 18px; height: 18px; min-height: 0; border-radius: 5px; }
+.question-legend .question-chip.marked { padding: 0; }
+/* A long list scrolls in its own place, so the buttons of the dialog stay near. */
+.question-left .question-chips { max-height: 174px; margin: -5px; padding: 5px; overflow-y: auto; }
+/* The negative margin keeps the card as tall as it was without the button. */
+.mark-toggle { flex: none; min-height: 44px; margin: -14px -12px; padding: 0 12px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); font-size: .85rem; font-weight: 700; text-decoration: underline 1px; text-underline-offset: 4px; touch-action: manipulation; }
+.mark-toggle[aria-pressed="true"] { border: 2px dashed var(--wine); color: var(--ink); text-decoration-thickness: 2px; }

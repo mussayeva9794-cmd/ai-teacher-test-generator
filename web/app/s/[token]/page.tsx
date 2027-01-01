@@ -16,9 +16,11 @@ import { TextSize } from "../../text-size";
 import { AnswerInput, type StudentQuestion } from "./answer-input";
 import { MathText } from "../../math-text";
 import { AnswerReview } from "./answer-review";
+import { LeftToCheck, MarkToggle, QuestionNav } from "./question-nav";
 import { schoolGrade } from "@/lib/dictation";
 import { isWrittenType } from "@/lib/question-validation";
 import { isKazakhTest } from "@/lib/kazakh-keys";
+import { isAnswered, questionMap } from "@/lib/question-map";
 import type { ReviewItem } from "@/lib/assessment";
 import { clearAllBackups, clearBackup, pruneBackups, readBackup, restoreAnswers, saveBackup } from "@/lib/answer-backup";
 
@@ -60,6 +62,8 @@ export default function StudentPage() {
   const [status, setStatus] = useState<SaveStatus>("loading");
   const [remaining, setRemaining] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // Questions to return to, by id: only for this screen, never sent or stored.
+  const [marked, setMarked] = useState<string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [percentage, setPercentage] = useState<number | null>(null);
   const [review, setReview] = useState<ReviewItem[] | null>(null);
@@ -457,8 +461,21 @@ export default function StudentPage() {
     });
   }
   const complete = strict
-    ? Object.values(answers).filter(answer => answer !== undefined && answer !== "").length
-    : questions.filter(q => answers[q.id] !== undefined && answers[q.id] !== "").length;
+    ? Object.values(answers).filter(isAnswered).length
+    : questions.filter(q => isAnswered(answers[q.id])).length;
+  // A strict test has no way back, so it has no map and no marks.
+  const map = strict ? [] : questionMap(questions, answers, marked);
+  function goToQuestion(number: number) {
+    setConfirming(false);
+    if (test?.settings.one_question_at_a_time) setIndex(number - 1);
+    // After the question is on the screen.
+    requestAnimationFrame(() => {
+      const title = document.getElementById(`question-${number}`);
+      title?.focus({ preventScroll: true });
+      title?.closest("section")?.scrollIntoView({ block: "start" });
+    });
+  }
+  const toggleMark = (id: string) => setMarked(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id]);
   const questionClosed = questionRemaining === 0;
   const watermark = test?.student_label || name || st.defaultName;
   const displayName = name || st.defaultName;
@@ -471,9 +488,9 @@ export default function StudentPage() {
       {strict && <div className="notice strict-banner" role="note"><b>{st.strictTitle}</b>{st.strictLead}{test.settings.leave_limit !== null && test.settings.leave_limit !== undefined && <>{st.strictLeavesBefore}<b>{Math.min(leaves, test.settings.leave_limit + 1)}</b>{st.strictLeavesAfter(test.settings.leave_limit)}</>}{st.strictCopy(questionSeconds)}</div>}
       {strict && secondScreen && <div className="notice" role="alert">{st.secondScreen}</div>}
       <div className="row small muted"><span>{st.progress(complete, questionCount)} · {statusText}</span>{remaining !== null && <b style={{ color: remaining < 60 ? "var(--wine)" : "var(--ink)" }}>{st.remaining(clock(remaining))}</b>}</div>{remaining !== null && remaining > 0 && remaining <= 15 && <div className="notice" role="status">{st.endingSoon}</div>}<div className="progress" role="progressbar" aria-valuenow={complete} aria-valuemax={questionCount}><span style={{ width: `${questionCount ? complete / questionCount * 100 : 0}%` }} /></div>
-      {test.expired || remaining === 0 ? <div className="notice">{st.timeUpSending}{error && <><p className="error">{error}</p><button className="btn" disabled={busy} onClick={() => void finish(true)}>{st.retrySubmit}</button></>}</div> : strict && (lockedSubmission || timeoutSubmissionStarted.current) ? <div className="notice" role="status">{st.sending}{error && <><p className="error">{error}</p><button className="btn" disabled={busy} onClick={() => void finish(!lockedSubmission, lockedSubmission)}>{st.retrySubmit}</button></>}</div> : needFullscreen && !fullscreenEntered ? <div className="panel student-card stack fullscreen-gate"><h2>{st.fullscreenTitle}</h2><p className="muted">{st.fullscreenText}</p><button className="btn primary" onClick={enterFullscreen}>{st.fullscreenStart}</button></div> : strict && away ? <div className="panel student-card stack" role="alert"><h2>{st.hiddenTitle}</h2><p className="muted">{st.hiddenText}</p>{needFullscreen && <button className="btn primary" onClick={enterFullscreen}>{st.fullscreenReturn}</button>}</div> : <>{(test.settings.one_question_at_a_time ? [question] : questions).filter(Boolean).map((q, offset) => <section className={strict ? "panel student-card stack strict-card" : "panel student-card stack"} key={q.id}>{strict && <div className="strict-watermark" aria-hidden="true">{Array.from({ length: 18 }, (_, i) => <span key={i}>{watermark}</span>)}</div>}<div className="row"><div className="eyebrow">{st.questionOf(strict ? strictIndex + 1 : test.settings.one_question_at_a_time ? index + 1 : offset + 1, questionCount)}</div>{questionRemaining !== null && <b className="question-timer" style={{ color: questionRemaining <= 10 ? "var(--wine)" : "var(--ink)" }}>{st.perQuestion(clock(questionRemaining))}</b>}</div><h2 className="question-title"><MathText text={q.question} /></h2><fieldset disabled={questionClosed} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><AnswerInput question={q} answer={answers[q.id]} number={strict ? strictIndex + 1 : test.settings.one_question_at_a_time ? index + 1 : offset + 1} kazakh={kazakh} onAnswer={answer => setAnswer(q, answer)} /></fieldset></section>)}
-      {test.settings.one_question_at_a_time && <div className="row">{strict && questionSeconds > 0 ? <span /> : strict ? <span /> : <button className="btn" disabled={index === 0} onClick={() => setIndex(index - 1)}>{st.back}</button>}{strict ? strictIndex < questionCount - 1 ? <button className="btn primary" onClick={() => void advanceStrictQuestion()}>{st.next}</button> : <button className="btn primary" onClick={() => setConfirming(true)}>{st.review}</button> : index < questions.length - 1 ? <button className="btn primary" onClick={() => setIndex(index + 1)}>{st.next}</button> : <button className="btn primary" onClick={() => setConfirming(true)}>{st.review}</button>}</div>}{!test.settings.one_question_at_a_time && <button className="btn primary" onClick={() => setConfirming(true)}>{st.review}</button>}</>}
-      {confirming && <div className="panel stack" role="dialog" aria-modal="true" aria-label={st.confirmLabel}><h2>{st.confirmTitle}</h2><p className="muted">{st.confirmText(complete, questionCount)}</p>{error && <div className="error">{error}</div>}<div className="row"><button className="btn" onClick={() => setConfirming(false)}>{st.backToAnswers}</button><button className="btn primary" disabled={busy} onClick={() => void finish()}>{busy ? st.submitting : st.confirmSubmit}</button></div></div>}
+      {test.expired || remaining === 0 ? <div className="notice">{st.timeUpSending}{error && <><p className="error">{error}</p><button className="btn" disabled={busy} onClick={() => void finish(true)}>{st.retrySubmit}</button></>}</div> : strict && (lockedSubmission || timeoutSubmissionStarted.current) ? <div className="notice" role="status">{st.sending}{error && <><p className="error">{error}</p><button className="btn" disabled={busy} onClick={() => void finish(!lockedSubmission, lockedSubmission)}>{st.retrySubmit}</button></>}</div> : needFullscreen && !fullscreenEntered ? <div className="panel student-card stack fullscreen-gate"><h2>{st.fullscreenTitle}</h2><p className="muted">{st.fullscreenText}</p><button className="btn primary" onClick={enterFullscreen}>{st.fullscreenStart}</button></div> : strict && away ? <div className="panel student-card stack" role="alert"><h2>{st.hiddenTitle}</h2><p className="muted">{st.hiddenText}</p>{needFullscreen && <button className="btn primary" onClick={enterFullscreen}>{st.fullscreenReturn}</button>}</div> : <>{!test.settings.one_question_at_a_time && <QuestionNav items={map} onGo={goToQuestion} />}{(test.settings.one_question_at_a_time ? [question] : questions).filter(Boolean).map((q, offset) => { const item = map.find(({ id }) => id === q.id); return <section className={strict ? "panel student-card stack strict-card" : "panel student-card stack"} key={q.id}>{strict && <div className="strict-watermark" aria-hidden="true">{Array.from({ length: 18 }, (_, i) => <span key={i}>{watermark}</span>)}</div>}<div className="row"><div className="eyebrow">{st.questionOf(strict ? strictIndex + 1 : test.settings.one_question_at_a_time ? index + 1 : offset + 1, questionCount)}</div>{questionRemaining !== null && <b className="question-timer" style={{ color: questionRemaining <= 10 ? "var(--wine)" : "var(--ink)" }}>{st.perQuestion(clock(questionRemaining))}</b>}{item && <MarkToggle item={item} total={questionCount} onToggle={() => toggleMark(q.id)} />}</div><h2 className="question-title" id={item && `question-${item.number}`} tabIndex={item && -1}><MathText text={q.question} /></h2><fieldset disabled={questionClosed} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><AnswerInput question={q} answer={answers[q.id]} number={strict ? strictIndex + 1 : test.settings.one_question_at_a_time ? index + 1 : offset + 1} kazakh={kazakh} onAnswer={answer => setAnswer(q, answer)} /></fieldset></section>; })}
+      {test.settings.one_question_at_a_time && <div className="row">{strict && questionSeconds > 0 ? <span /> : strict ? <span /> : <button className="btn" disabled={index === 0} onClick={() => setIndex(index - 1)}>{st.back}</button>}{strict ? strictIndex < questionCount - 1 ? <button className="btn primary" onClick={() => void advanceStrictQuestion()}>{st.next}</button> : <button className="btn primary" onClick={() => setConfirming(true)}>{st.review}</button> : index < questions.length - 1 ? <button className="btn primary" onClick={() => setIndex(index + 1)}>{st.next}</button> : <button className="btn primary" onClick={() => setConfirming(true)}>{st.review}</button>}</div>}{/* The dialog opens in the place of the map, right under the button. */}{test.settings.one_question_at_a_time && !confirming && <QuestionNav items={map} current={index + 1} onGo={goToQuestion} />}{!test.settings.one_question_at_a_time && <button className="btn primary" onClick={() => setConfirming(true)}>{st.review}</button>}</>}
+      {confirming && <div className="panel stack" role="dialog" aria-modal="true" aria-label={st.confirmLabel}><h2>{st.confirmTitle}</h2><p className="muted">{st.confirmText(complete, questionCount)}</p><LeftToCheck items={map} onGo={goToQuestion} />{error && <div className="error">{error}</div>}<div className="row"><button className="btn" onClick={() => setConfirming(false)}>{st.backToAnswers}</button><button className="btn primary" disabled={busy} onClick={() => void finish()}>{busy ? st.submitting : st.confirmSubmit}</button></div></div>}
       {!confirming && error && <div className="error">{error}</div>}
     </main>}
     <footer className="footer watermark">{BRAND_NAME} · {displayName}</footer>
