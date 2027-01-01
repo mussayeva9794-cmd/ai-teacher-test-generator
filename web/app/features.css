@@ -510,6 +510,36 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
   .slip li p { overflow: visible; }
 }
 
+/* Certificates: one A4 page each. On screen the same page is drawn smaller, with --mm for a millimetre. Borders only: backgrounds are often not printed. */
+.award-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 8px; }
+.award-list .option > span { flex: 1; min-width: 0; }
+.award-list .option > b { flex: none; }
+.slips details > .award-list { margin-top: 10px; }
+.slips .stack > p { margin: 0; }
+.award { --mm: calc(min(640px, 100vw - 32px) / 210); width: calc(210 * var(--mm)); height: calc(296 * var(--mm)); margin: 0 auto 20px; padding: calc(11 * var(--mm)); overflow: hidden; outline: 1px solid var(--line); background: #fff; color: #111; font: calc(6 * var(--mm))/1.35 "Times New Roman", Times, serif; text-align: center; text-wrap: balance; }
+.award > div { position: relative; display: flex; flex-direction: column; height: 100%; padding: calc(26 * var(--mm)) calc(19 * var(--mm)) calc(20 * var(--mm)); border: calc(1.1 * var(--mm)) solid #7b0f1e; }
+/* Two thin frames that cross near the corners. */
+.award > div::before, .award > div::after { content: ""; position: absolute; inset: calc(3 * var(--mm)) calc(8 * var(--mm)); border: calc(.35 * var(--mm)) solid #7b0f1e; pointer-events: none; }
+.award > div::after { inset: calc(8 * var(--mm)) calc(3 * var(--mm)); }
+.award > div > div { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: calc(9 * var(--mm)); }
+.award p, .award h2 { margin: 0; }
+.award-heading { padding-bottom: calc(7 * var(--mm)); color: #7b0f1e; font-weight: 700; line-height: 1.15; letter-spacing: .08em; text-transform: uppercase; }
+.award-heading::after { content: ""; display: block; width: calc(46 * var(--mm)); margin: calc(7 * var(--mm)) auto 0; border-top: calc(.35 * var(--mm)) solid; border-bottom: calc(1 * var(--mm)) solid; height: calc(2.2 * var(--mm)); }
+.award h2 { font-family: inherit; line-height: 1.2; letter-spacing: 0; }
+.award h2:empty { height: calc(16 * var(--mm)); border-bottom: calc(.35 * var(--mm)) solid; }
+.award-text { white-space: pre-line; }
+.award-place { color: #7b0f1e; font-size: calc(13 * var(--mm)); font-weight: 700; line-height: 1.2; }
+.award footer { display: flex; justify-content: space-between; gap: calc(10 * var(--mm)); padding: 0; color: inherit; font-size: calc(5.2 * var(--mm)); line-height: 1.3; }
+.award footer span { flex: 0 1 calc(42 * var(--mm)); padding-top: calc(2 * var(--mm)); text-align: left; }
+.award footer span + span { flex: 0 0 calc(78 * var(--mm)); border-top: calc(.35 * var(--mm)) solid; text-align: center; }
+@page award { size: A4 portrait; margin: 0; }
+@media print {
+  /* Smaller where the browser keeps its own margins or paper. Safari may do so and is unsure about vh in print: there the size fits any A4 or Letter. */
+  .award { --mm: min(1mm, 100vw / 210, 100vh / 297); page: award; margin: 0 auto; outline: 0; break-after: page; break-inside: avoid; }
+  .award:last-child { break-after: auto; }
+  @supports (font: -apple-system-body) { .award { --mm: .84mm; } }
+}
+
 /* Result of the last action on the test page: inside the sticky save bar, or sticky by itself on the other tabs. */
 .page-notice { position: sticky; top: 10px; z-index: 4; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 16px; padding: 8px; border-radius: 20px; background: var(--glass-solid); box-shadow: var(--glass-shadow); overflow-wrap: anywhere; }
 .page-notice > .btn { grid-area: 1 / 2; }

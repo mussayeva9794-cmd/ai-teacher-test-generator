@@ -2,12 +2,16 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/client";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { formatDate } from "@/lib/i18n/format";
 import { variantLabel } from "@/lib/labels";
 import { firstClass, markCsv, markGroups, markLabel, markList, markScale, markText, type MarkGroup, type MarkLink, type MarkWork } from "@/lib/mark-list";
 import { progressFileName } from "@/lib/progress-export";
 import type { ClassRow, TestRow } from "@/lib/types";
 import { useI18n } from "../../i18n-provider";
+
+export const markGroupName = ({ className, link }: MarkGroup, t: Dictionary, date: (value: string, style: "dateTime") => string) =>
+  link ? `${variantLabel(link.variant_name, t)} · ${date(link.created_at, "dateTime")}${t.testPage.linkNoClass}` : className || t.testPage.linkClassFallback;
 
 /** The marks in alphabetical order, for the electronic journal. As in the class report, a new `revision` loads them again and old ones cannot be taken out. */
 export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, "title" | "variants">; links: MarkLink[]; revision: string; load: () => Promise<MarkWork[]> }) {
@@ -45,7 +49,7 @@ export function MarkList({ test, links, revision, load }: { test: Pick<TestRow, 
   const groups = useMemo(() => data ? markGroups(links, data.classes, data.works) : [], [data, links]);
   const chosen = groups.find(group => group.id === groupId);
   const rows = useMemo(() => data && markList(data.works, groups, chosen, test.variants, p.topicsNoName), [data, groups, chosen, test.variants, p]);
-  const groupName = ({ className, link }: MarkGroup) => link ? `${variantLabel(link.variant_name, t)} · ${date(link.created_at, "dateTime")}${p.linkNoClass}` : className || p.linkClassFallback;
+  const groupName = (group: MarkGroup) => markGroupName(group, t, date);
   // A single class or link is named in the heading too, unless some work came by a link not known here.
   const named = chosen ?? (groups.length === 1 && data?.works.every(work => groups[0].linkIds.includes(work.link_id)) ? groups[0] : undefined);
   const text = rows ? markText(rows, [m.title, test.title.trim() && t.shareMessage.test(test.title.trim()), named ? groupName(named) : ""], t) : "";
