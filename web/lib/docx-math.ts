@@ -129,8 +129,9 @@ function settle(line: string): string {
 }
 /** A formula as plain text, also one too complex for mathPlain. No LaTeX is left in it, even when KaTeX cannot read it. */
 export function formulaText(latex: string): string {
-  // A real minus: a line may be broken after a hyphen.
-  const short = mathPlain(`$${latex}$`)?.replace(/-(?!\p{L}{2})/gu, "−");
+  // A real minus: a line may be broken after a hyphen. A mixed number before a unit, 2 1/2 км, is not the product 2(1/2) км.
+  const short = mathPlain(`$${latex.replace(/(\d)\s+(?=(?:\\left)?\()/g, "$1")}$`)?.replace(/-(?!\p{L}{2})/gu, "−")
+    .replace(/(\d) \((\d+\/\d+)\)\s*(?=[\p{Script=Cyrillic}%])/gu, "$1 $2 ");
   if (short !== undefined) return short;
   const math = mathOf(latex);
   return (math ? settle(lineOf(math)) : latex.replace(/\\[A-Za-z]*|[{}]/g, " ")).replace(/\s+/g, " ").trim();

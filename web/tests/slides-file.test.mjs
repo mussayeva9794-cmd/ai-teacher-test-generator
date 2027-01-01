@@ -212,3 +212,16 @@ test("backslashes that are not formulas stay as they are", async () => {
   const typed = await build([q("short_answer", "\\dfrac{a}{b}, \\sqrt[3]{x}, \\left(1/2\\right), \\sqrt{\\frac{a}{b}}, 2 \\times 3, \\mathrm{tg} x, \\vec{AB}, a \\ne b")]);
   assert.equal(typed.slides[1][1], "a/b, ³√x, (1/2), √(a/b), 2 × 3, tg x, AB\u20D7, a ≠ b");
 });
+
+test("a mixed number before a unit is not a product", () => {
+  for (const [latex, text] of [
+    ["2\\frac{1}{2}\\text{ км}", "2 1/2 км"], ["2\\frac{1}{2}\\,\\text{кг}", "2 1/2 кг"], ["1\\frac{3}{4}\\,\\mathrm{м}", "1 3/4 м"], ["3\\frac{1}{3}\\%", "3 1/3 %"], ["2 \\frac{1}{2} \\text{км/ч}", "2 1/2 км/ч"],
+    ["12\\dfrac{11}{15}\\text{ см}", "12 11/15 см"], ["2\\frac12\\text{ м}^2", "2 1/2 м²"], ["3\\cdot 2\\frac12\\text{ км}", "3· 2 1/2 км"], ["2\\frac{1}{2}\\text{ км}+1\\frac{1}{4}\\text{ км}", "2 1/2 км+1 1/4 км"], ["2\\frac{1}{2}", "2 1/2"],
+    // Products and letters keep their brackets, however they are spaced.
+    ["2\\left(\\frac{1}{2}\\right)\\text{ км}", "2(1/2)км"], ["2 \\left(\\frac{1}{2}\\right)\\text{ км}", "2(1/2)км"], ["2 (\\frac{1}{2})\\text{ км}", "2(1/2)км"], ["2 (1/2)\\text{ км}", "2(1/2)км"],
+    ["2\\frac{1}{2}x", "2 (1/2)x"], ["x^2 \\frac{1}{2}", "x² 1/2"], ["x^2\\frac{1}{2}\\text{ км}", "x² (1/2)км"], ["x\\frac{1}{2}\\text{ км}", "x (1/2)км"], ["2\\frac{a}{2}\\text{ км}", "2 (a/2)км"], ["\\frac{1}{2}\\text{ км}", "(1/2)км"],
+  ]) {
+    assert.ok(mathPlain(`$${latex}$`), latex);
+    assert.equal(formulaText(latex), text, latex);
+  }
+});
