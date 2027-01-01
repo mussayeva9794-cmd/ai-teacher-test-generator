@@ -71,7 +71,7 @@ export default function PrintPage() {
   const [chosen, setChosen] = useState<string[]>(["Variant A"]);
   const [withKey, setWithKey] = useState(true);
   const [withSheet, setWithSheet] = useState(false);
-  const [word, setWord] = useState<"" | "busy" | "failed">("");
+  const [file, setFile] = useState<"" | "busy" | "word" | "slides">("");
 
   useEffect(() => {
     api<{ test: TestRow }>(`/api/tests/${id}`)
@@ -84,17 +84,19 @@ export default function PrintPage() {
   const printed = (name: string) => withProblemNumbers(test!.variants[name], `print:${name}`);
   const names = test ? Object.keys(test.variants).filter(name => chosen.includes(name)) : [];
   const sheetNames = names.filter(name => hasAnswerSheet(test!.variants[name]));
-  async function downloadWord() {
-    setWord("busy");
+  async function download(kind: "word" | "slides") {
+    setFile("busy");
     try {
-      const { wordFile, wordFileName } = await import("@/lib/word-file");
+      const [{ wordFile, wordFileName }, { slidesFile }] = await Promise.all([import("@/lib/word-file"), import("@/lib/slides-file")]);
       const sheets = names.map(name => ({ name, variant: printed(name), answers: withKey ? printed(name).questions.map(question => correctLabel(question, sheet.print.letters)) : null }));
-      const url = URL.createObjectURL(wordFile(test!.title, sheets, testLocale(test!.language)));
-      const anchor = document.createElement("a"); anchor.href = url; anchor.download = wordFileName(test!.title, withKey ? sheet.print.keyTitle : ""); anchor.click();
+      const locale = testLocale(test!.language);
+      const url = URL.createObjectURL(kind === "word" ? wordFile(test!.title, sheets, locale) : slidesFile(test!, sheets, withKey, locale));
+      const name = wordFileName(test!.title, withKey ? sheet.print.keyTitle : "");
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = kind === "word" ? name : name.replace(/docx$/, "pptx"); anchor.click();
       // Phones may start reading the file a little later.
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
-      setWord("");
-    } catch { setWord("failed"); }
+      setFile("");
+    } catch { setFile(kind); }
   }
   return <div className="wrap print-page">
     <div className="no-print"><TeacherHeader current="tests" />
@@ -105,8 +107,9 @@ export default function PrintPage() {
         <label className="option"><input type="checkbox" checked={withKey} onChange={e => setWithKey(e.target.checked)} />{pr.answerKey}</label>
         {sheetNames.length > 0 && <label className="option"><input type="checkbox" checked={withSheet} onChange={e => setWithSheet(e.target.checked)} />{pr.answerSheet}</label>}
         {withSheet && sheetNames.length > 0 && <p className="muted small" role="status">{pr.oneSidedNote}</p>}
-        <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}><Link className="btn ghost" href={`/tests/${id}`}>{pr.back}</Link><Link className="btn" style={{ marginLeft: "auto" }} href={`/tests/${id}/print/cards`}>{t.cards.open}</Link><Link className="btn" href={`/tests/${id}/print/crossword`}>{t.crossword.open}</Link>{Object.values(test.variants).some(hasAnswerSheet) && <Link className="btn" href={`/tests/${id}?tab=results#paper`}>{t.paper.title}</Link>}<button className="btn" disabled={!names.length || word === "busy"} onClick={() => void downloadWord()}>{pr.word}</button><button className="btn primary" disabled={!names.length} onClick={() => window.print()}>{pr.print}</button></div>
-        {word === "failed" && <p className="error" role="alert">{pr.wordFailed}</p>}
+        <div className="row" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}><Link className="btn ghost" href={`/tests/${id}`}>{pr.back}</Link><Link className="btn" style={{ marginLeft: "auto" }} href={`/tests/${id}/print/cards`}>{t.cards.open}</Link><Link className="btn" href={`/tests/${id}/print/crossword`}>{t.crossword.open}</Link>{Object.values(test.variants).some(hasAnswerSheet) && <Link className="btn" href={`/tests/${id}?tab=results#paper`}>{t.paper.title}</Link>}<button className="btn" disabled={!names.length || file === "busy"} onClick={() => void download("word")}>{pr.word}</button><button className="btn" disabled={!names.length || file === "busy"} onClick={() => void download("slides")}>{pr.slides}</button><button className="btn primary" disabled={!names.length} onClick={() => window.print()}>{pr.print}</button></div>
+        {(file === "word" || file === "slides") && <p className="error" role="alert">{file === "word" ? pr.wordFailed : pr.slidesFailed}</p>}
+        {withKey && names.length > 0 && <p className="muted small">{pr.slidesHint(pr.answerKey)}</p>}
         {!names.length && <p className="muted small">{pr.chooseVariant}</p>}
         {names.some(name => test.variants[name].assessment && rubricIsStale(test.variants[name])) && <p className="notice small" role="status">{t.testPage.rubricStale}</p>}
       </div>}

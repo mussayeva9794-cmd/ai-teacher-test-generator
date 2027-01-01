@@ -1,5 +1,6 @@
 import katex from "katex";
 import { textRun, xmlText } from "./docx";
+import { SUBSCRIPT, SUPERSCRIPT, mathPlain } from "./math-parts";
 
 // LaTeX as an editable Word formula: KaTeX's MathML elements become Word's own (OMML); an unknown one keeps its contents.
 
@@ -62,9 +63,58 @@ function omml(node: Element): string {
   return all(children);
 }
 
+const mathOf = (latex: string) => new DOMParser().parseFromString(
+  katex.renderToString(latex, { output: "mathml", throwOnError: false, trust: false, strict: "ignore" }), "text/html").querySelector("math");
+
 /** A formula Word can edit; LaTeX that KaTeX cannot read stays as it was typed. */
 export function formulaRun(latex: string): string {
-  const html = katex.renderToString(latex, { output: "mathml", throwOnError: false, trust: false, strict: "ignore" });
-  const math = new DOMParser().parseFromString(html, "text/html").querySelector("math");
+  const math = mathOf(latex);
   return math ? `<m:oMath>${omml(math)}</m:oMath>` : textRun(`$${latex}$`);
+}
+
+/** A number, one letter with an index, or what is in brackets already needs no brackets. */
+const bracketed = (text: string) => /^(?:[\d.,]+|\p{L}|lim|max|min|\([^()]*\))[₀-₉]*$/u.test(text) ? text : `(${text})`;
+function script(text: string, signs: Record<string, string>, mark: string): string {
+  const small = [...text.replace(/−/g, "-")].map(sign => sign === "′" ? sign : signs[sign]);
+  return small.every(Boolean) ? small.join("") : `${mark}(${text})`;
+}
+/** MathML in one line of text. It brackets more than a person would, so nothing can be read in two ways. */
+function lineOf(node: Element): string {
+  const children = [...node.children];
+  const text = textOf(node);
+  const parts = children.map(lineOf);
+  const [first = "", second = "", third = ""] = parts;
+  const base = children[0]?.localName === "mrow" && !isFence(children[0].children[0]) ? bracketed(first) : first;
+  switch (node.localName) {
+    case "mi": case "mn": case "mo": case "mtext":
+      if (node.getAttribute("mathvariant") === "double-struck") return NUMBER_SETS[text] ?? text;
+      if (text === "\u2061") return node.nextElementSibling ? " " : "";
+      // Braces and lines under a formula are only drawings; an unknown command stands here as it was typed.
+      return text.replace(/\\[A-Za-z]*|\u00A0/g, " ").replace(/[⏞⏟‾]/g, "").replace("∘", "°");
+    case "mspace": return " ";
+    case "annotation": case "mphantom": return "";
+    case "mfrac": return node.getAttribute("linethickness") === "0px" ? `C(${first}, ${second})` : `(${bracketed(first)}/${bracketed(second)})`;
+    case "msup": return base + script(second, SUPERSCRIPT, "^");
+    case "msub": case "munder": return base + script(second, SUBSCRIPT, "_");
+    case "msubsup": case "munderover": return base + script(second, SUBSCRIPT, "_") + script(third, SUPERSCRIPT, "^");
+    case "msqrt": return `√${bracketed(parts.join(""))}`;
+    case "mroot": return `${script(second, SUPERSCRIPT, "^")}√${bracketed(first)}`;
+    case "mover":
+      if (/^[‾ˉ]$/.test(textOf(children[1]))) return first.replace(/./gu, "$&\u0305");
+      return first + (node.getAttribute("accent") === "true" ? ACCENTS[textOf(children[1])] ?? second : `^(${second})`);
+    case "mtr": return parts.join(" ");
+    case "mtable": return parts.join("; ");
+  }
+  return parts.join("");
+}
+
+/** A formula as plain text, also one too complex for mathPlain. No LaTeX is left in it, even when KaTeX cannot read it. */
+export function formulaText(latex: string): string {
+  // A real minus: a line may be broken after a hyphen.
+  const short = mathPlain(`$${latex}$`)?.replace(/-(?!\p{L}{2})/gu, "−");
+  if (short !== undefined) return short;
+  const math = mathOf(latex);
+  const line = math ? lineOf(math) : latex.replace(/\\[A-Za-z]*|[{}]/g, " ");
+  // ((a/b)) needs one pair of brackets, and 1 (1/2) is not a product.
+  return line.replace(/\(\(([^()]*)\)\)/g, "($1)").replace(/(\d)(?=\(\d+\/\d+\))/g, "$1 ").replace(/\s+/g, " ").trim();
 }
