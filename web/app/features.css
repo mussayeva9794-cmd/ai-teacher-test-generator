@@ -361,6 +361,15 @@ ul.my-results li > :first-child { padding: 12px 0; }
   .progress-paper .paper-score { width: 7mm; } .progress-paper .paper-total { width: 19mm; }
   .progress-paper ol { columns: 2; margin: 3mm 0 0; padding-left: 2em; overflow-wrap: anywhere; }
   .progress-paper p { margin: 2mm 0 0; }
+  /* Points by question: landscape, with room for 30 questions. A number is never broken into two lines. */
+  .item-paper { page: items; font-size: 8pt; }
+  .item-paper th, .item-paper td { padding-block: .5mm; }
+  .item-paper td { white-space: nowrap; overflow-wrap: normal; }
+  .item-paper .item-points { width: 18mm; } .item-paper .item-percent { width: 12mm; }
+  .item-paper .item-class > * { font-weight: 700; break-before: avoid; }
+  .item-paper .item-end > td { padding: 0; border: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  /* With more than 20 questions the sums of the class need smaller figures. */
+  .item-paper table:has(col:nth-child(22)) .item-class:has(+ .item-class) td { font-size: 6pt; font-weight: 400; }
   /* Sheets for parents: several to a page, with a line to cut along; one that fits on a page is never split. */
   .parent-sheet { padding-top: 5mm; break-inside: avoid; }
   .parent-sheet:first-child { padding-top: 0; }
@@ -381,6 +390,7 @@ ul.my-results li > :first-child { padding: 12px 0; }
 .sheet-numbers { overflow-wrap: anywhere; } .sheet-numbers summary { cursor: pointer; }
 .sheet-numbers p { margin: 6px 0; } .sheet-numbers ul { margin: 0; padding: 0; list-style: none; }
 .not-submitted ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px 18px; max-height: 260px; margin: 10px 0; padding: 0; overflow-y: auto; overflow-wrap: anywhere; list-style: none; background: linear-gradient(transparent, var(--surface) 70%) bottom / 100% 40px no-repeat local, linear-gradient(transparent, #38151a33) bottom / 100% 16px no-repeat; }
+.not-submitted .share-message textarea { max-height: 60vh; } .not-submitted .share-message p { margin: 0 0 6px; }
 .not-submitted .row { flex-wrap: wrap; overflow-wrap: anywhere; }
 
 /* Student email under the name in results, analytics and class progress. */
@@ -568,6 +578,7 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .award footer { display: flex; justify-content: space-between; gap: calc(10 * var(--mm)); padding: 0; color: inherit; font-size: calc(5.2 * var(--mm)); line-height: 1.3; }
 .award footer span { flex: 0 1 calc(42 * var(--mm)); padding-top: calc(2 * var(--mm)); text-align: left; }
 .award footer span + span { flex: 0 0 calc(78 * var(--mm)); border-top: calc(.35 * var(--mm)) solid; text-align: center; }
+@page items { size: A4 landscape; margin: 10mm; }
 @page award { size: A4 portrait; margin: 0; }
 @media print {
   /* Smaller where the browser keeps its own margins or paper. Safari may do so and is unsure about vh in print: there the size fits any A4 or Letter. */

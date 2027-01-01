@@ -36,9 +36,9 @@ export const progressCsv = (data: ProgressData, words: ProgressWords) =>
 export const progressFileName = (title: string, className: string, date: string) =>
   `${[title, className, date].map((part) => safeFileText(part)).filter(Boolean).join(" ")}.csv`;
 
-/** Test numbers for each printed table: at most 12 fit across A4, shared out evenly. */
-export function progressPages(tests: number): number[][] {
-  const pages = Math.ceil(tests / 12);
+/** Column numbers for each printed table, shared out evenly: at most 12 tests fit across A4. */
+export function progressPages(tests: number, most = 12): number[][] {
+  const pages = Math.ceil(tests / most);
   const size = Math.ceil(tests / pages);
   return Array.from({ length: pages }, (_, page) => Array.from({ length: Math.min(size, tests - page * size) }, (_, i) => page * size + i));
 }

@@ -21,9 +21,9 @@ test("CSV builder serializes formula-like text as quoted text and keeps the repo
   const csv = [
     ["Ученик", "Вариант", "Оценка (%)", "Сдано"],
     row,
-  ].map((cells) => cells.map(csvCell).join(",")).join("\n");
+  ].map((cells) => cells.map(csvCell).join(";")).join("\n");
 
-  assert.equal(csv, '"Ученик","Вариант","Оценка (%)","Сдано"\n"\'=HYPERLINK(""https://example.test"")","Variant A","90","2026-10-07T10:00:00Z"');
+  assert.equal(csv, '"Ученик";"Вариант";"Оценка (%)";"Сдано"\n"\'=HYPERLINK(""https://example.test"")";"Variant A";"90";"2026-10-07T10:00:00Z"');
 });
 
 test("attempts API and UI export builder use the safe student name and CSV serializer", async () => {
@@ -32,5 +32,5 @@ test("attempts API and UI export builder use the safe student name and CSV seria
 
   assert.match(route, /csv_student_name:\s*spreadsheetSafeText\(identity\.name\)/);
   assert.match(page, /a\.csv_student_name\s*\?\?\s*a\.student_name/);
-  assert.match(page, /row\.map\(csvCell\)/);
+  assert.match(page, /row\.map\(csvCell\)\.join\(";"\)/);
 });

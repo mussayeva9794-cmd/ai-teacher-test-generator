@@ -48,6 +48,12 @@ export function firstClass(groups: MarkGroup[], works: MarkWork[]): string {
   return (classes.find((group) => markList(works, groups, group, {}, "").some((row) => row.state !== "missing")) ?? classes[0])?.id ?? "";
 }
 
+/** Whether a work belongs to the group: a student has one work per test, so a listed one who used another link has submitted it for this class as well. */
+export function inGroup({ linkIds, members }: MarkGroup) {
+  const listed = new Set(members.flatMap(({ student_id, email }) => [clean(email), student_id]));
+  return (work: SubmittedAttempt) => linkIds.includes(work.link_id) || listed.has(work.student_id) || listed.has(emailOf(work));
+}
+
 /** One row per student: everyone who submitted by a link of the group or is on its list; without a group, by any link or list. */
 export function markList(works: MarkWork[], groups: MarkGroup[], chosen: MarkGroup | undefined, variants: TestRow["variants"], noName: string): MarkRow[] {
   const latest = new Map<string, MarkWork>();
@@ -58,10 +64,8 @@ export function markList(works: MarkWork[], groups: MarkGroup[], chosen: MarkGro
   // By email too: a student who came by an open link is not tied to the class list yet.
   const accounts = new Set([...latest.values()].flatMap((work) => [work.student_id, emailOf(work)]));
   const members = new Map((chosen ? [chosen] : groups).flatMap((group) => group.members).map((member) => [clean(member.email), member]));
-  const listed = new Set([...members].flatMap(([email, { student_id }]) => [email, student_id]));
   const rows = [
-    // A student has one work per test, so a listed one who used another link has submitted it for this class as well.
-    ...[...latest.values()].filter((work) => !chosen || chosen.linkIds.includes(work.link_id) || listed.has(work.student_id) || listed.has(emailOf(work))).map((work) => {
+    ...[...latest.values()].filter(chosen ? inGroup(chosen) : () => true).map((work) => {
       const percentage = typeof work.percentage === "number" && Number.isFinite(work.percentage) ? work.percentage : null;
       const scores = work.result?.per_question ?? [];
       // Points come only from the stored scores: a percentage typed by the teacher says nothing certain about them.
