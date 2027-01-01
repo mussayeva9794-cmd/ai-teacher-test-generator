@@ -43,6 +43,7 @@
 .print-lines { display: grid; gap: 18px; padding-top: 10px; }
 .print-lines i { display: block; }
 .print-key ol { columns: 2; column-gap: 2em; padding-left: 1.8em; }
+.print-key li { break-inside: avoid; }
 @media (max-width: 640px) { .print-sheet { padding: 22px 18px; } .print-head { flex-direction: column; } .print-fields { min-width: 0; width: 100%; } .print-options, .print-match { grid-template-columns: 1fr; } }
 @media print {
   @page { margin: 14mm; }

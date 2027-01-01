@@ -9,18 +9,14 @@ import { dictionaries, type Dictionary } from "@/lib/i18n/dictionaries";
 import { testLocale } from "@/lib/i18n/config";
 import { serverMessage } from "@/lib/i18n/server-message";
 import { variantLabel } from "@/lib/labels";
-import { mathParts } from "@/lib/math-parts";
-import { WRITING_LINES, answerRow, choiceLabel, correctLabel, hasAnswerSheet, matchChoices, rubricRows, scrambledItems, sheetPages } from "@/lib/print-sheet";
+import { WRITING_LINES, answerRow, correctLabel, hasAnswerSheet, rubricRows, sheetPages } from "@/lib/print-sheet";
 import { rubricIsStale } from "@/lib/rubric";
 import { withProblemNumbers } from "@/lib/problem";
 import { TeacherHeader } from "../../../teacher-nav";
 import { useT } from "../../../i18n-provider";
 import { MathText } from "../../../math-text";
 import { Fields } from "./fields";
-
-/** Two columns, or one when a formula that cannot break into lines may not fit in half a page. */
-const columns = (name: string, texts: string[] = []) =>
-  texts.some(text => mathParts(text).some((part, i) => i % 2 && part.replace(/\\[A-Za-z]+/g, "x").replace(/[{}^_\s]/g, "").length > 24)) ? `${name} print-wide` : name;
+import { QuestionBody } from "./question-body";
 
 /** With an answer sheet (`reusable`) nothing is written on the questions, so another class can use them again. */
 function Sheet({ title, name, variant, s, reusable }: { title: string; name: string; variant: TestVariant; s: Dictionary; reusable: boolean }) {
@@ -29,13 +25,7 @@ function Sheet({ title, name, variant, s, reusable }: { title: string; name: str
     <header className="print-head"><div><div className="eyebrow">{variantLabel(name, s)}</div><h1>{title}</h1></div>{reusable ? <p className="print-reuse">{pr.reuseHint}</p> : <Fields pr={pr} />}</header>
     {variant.instructions && <p className="print-instructions"><MathText text={variant.instructions} /></p>}
     <ol className="print-questions">{variant.questions.map(question => <li key={question.id}>
-      <p className="print-question"><MathText text={question.question} /></p>
-      {question.type === "multiple_choice" && <ul className={columns("print-options", question.options)}>{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> <MathText text={option} /></li>)}</ul>}
-      {question.type === "multiple_select" && <><p className="print-hint">{reusable ? pr.selectAllSheetHint : pr.selectAllHint}</p><ul className={columns("print-options", question.options)}>{question.options?.map((option, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> <MathText text={option} /></li>)}</ul></>}
-      {question.type === "ordering" && <><p className="print-hint">{reusable ? pr.orderSheetHint : pr.orderHint}</p><ul className="print-order">{scrambledItems(question).map((item, i) => <li key={i}>{reusable ? <b>{choiceLabel(pr.letters, i)})</b> : <i />} <MathText text={item} /></li>)}</ul></>}
-      {question.type === "true_false" && <>{!reusable && <p className="print-hint">{pr.trueFalseHint}</p>}<p className="print-tf">{question.options?.map((option, i) => <span key={i}>{option}</span>)}</p></>}
-      {question.type === "matching" && <><p className="print-hint">{reusable ? pr.matchSheetHint : pr.matchHint}</p><div className={columns("print-match", question.pairs?.flatMap(pair => [pair.left, pair.right]))}><ol>{question.pairs?.map((pair, i) => <li key={i}><b>{i + 1}.</b> <span><MathText text={pair.left} /></span> {!reusable && <i />}</li>)}</ol><ul>{matchChoices(question).map((choice, i) => <li key={i}><b>{choiceLabel(pr.letters, i)})</b> <MathText text={choice} /></li>)}</ul></div></>}
-      {question.type === "dictation" && question.dictation_mode === "copy" && <p className="print-copy">{question.correct_answer}</p>}
+      <QuestionBody question={question} pr={pr} reusable={reusable} />
       {question.type === "essay" && question.criteria?.length ? <p className="print-hint">{question.criteria.map(item => `${item.name} (${s.written.points(item.points)})`).join(" · ")}</p> : null}
       {WRITING_LINES[question.type] && <div className="print-lines">{!reusable && Array.from({ length: WRITING_LINES[question.type]! }, (_, i) => <i key={i} />)}{question.type === "problem" && question.unit && <p className="print-hint">{s.math.unitIs(question.unit)}</p>}</div>}
     </li>)}</ol>

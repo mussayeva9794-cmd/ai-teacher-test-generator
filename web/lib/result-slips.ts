@@ -2,7 +2,7 @@ import type { AnalyticsAttempt } from "./analytics";
 import { journalRows, type JournalAttempt, type JournalRow } from "./journal";
 import { isWrittenType } from "./question-validation";
 import { normalized } from "./scoring";
-import type { TestRow } from "./types";
+import type { Question, TestRow } from "./types";
 
 // Paper slips with the result of each submitted work, for students and parents.
 // Only stored scores are shown: nothing here grades an answer again.
@@ -35,10 +35,8 @@ export function pointsOf(rows: Pick<StoredRow, "score" | "points">[], percentage
   return Math.abs(earned / max * 100 - percentage) < 0.01 ? { earned: round(earned), max: round(max) } : null;
 }
 
-function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
-  const questions = variants[work.variant_name]?.questions ?? [];
-  const stored = work.result?.per_question ?? [];
-  const percentage = work.percentage ?? null;
+/** The answers of one work by their marks: what counts as a mistake and what has no mark of its own. */
+export function markedRows(work: SlipWork, questions: Question[]) {
   // The teacher typed only the total: answers they judged have no marks of their own.
   const byHand = Boolean(work.result?.manually_reviewed_by) || work.result?.per_question_scoring === "unscored";
   const rows = journalRows(work, questions, work.versions ?? null).map((row) => {
@@ -46,9 +44,17 @@ function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
     return { ...row, score: requires_manual_review || (byHand && dictation) ? null : score ?? auto_score ?? null };
   });
   // Full marks from the teacher overrule the marks of the automatic check.
-  const open = byHand && percentage === 100 ? [] : rows;
+  const open = byHand && work.percentage === 100 ? [] : rows;
   const unscored = open.filter((row) => row.score === null);
   const missed = open.filter((row) => row.score !== null && row.score < 1);
+  return { byHand, rows, unscored, missed };
+}
+
+function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
+  const questions = variants[work.variant_name]?.questions ?? [];
+  const stored = work.result?.per_question ?? [];
+  const percentage = work.percentage ?? null;
+  const { byHand, rows, unscored, missed } = markedRows(work, questions);
   const detailed = missed.slice(0, DETAILED), rest = missed.slice(DETAILED);
   // The student may have had another order, so a number comes with the wording when that is certain.
   const brief = (list: Row[]) => list.map(({ number, text, unsure }) => ({ number, text: text && !unsure ? shorten(text, 60) : null }));
@@ -88,11 +94,13 @@ function resultSlip(work: SlipWork, variants: TestRow["variants"]) {
   };
 }
 
-/** One slip for each submitted work, by name; students with the same name are told apart by email. */
-export function resultSlips(works: SlipWork[], variants: TestRow["variants"]): Slip[] {
+export const resultSlips = (works: SlipWork[], variants: TestRow["variants"]): Slip[] => byStudent(works, (work) => resultSlip(work, variants));
+
+/** One paper for each submitted work, by name; students with the same name are told apart by email. */
+export function byStudent<T extends { name: string; email: string | null; submitted: string }>(works: SlipWork[], paper: (work: SlipWork) => T): T[] {
   const names = works.map((work) => normalized(work.student_name));
   return works.map((work, index) => {
     const twin = names.some((name, other) => other !== index && name === names[index]);
-    return { ...resultSlip(work, variants), email: twin ? work.student_email ?? null : null };
+    return { ...paper(work), email: twin ? work.student_email ?? null : null };
   }).sort((a, b) => a.name.localeCompare(b.name, "kk") || Date.parse(a.submitted) - Date.parse(b.submitted));
 }
