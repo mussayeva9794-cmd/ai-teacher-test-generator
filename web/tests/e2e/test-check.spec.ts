@@ -153,6 +153,66 @@ test("written works and a single question have nothing to check", async ({ page 
 
 // Set to a folder to look at the panel.
 const shots = process.env.CHECK_SHOTS;
+
+// A Latin "i" in Kazakh words and a Cyrillic "с" in an English one: on the screen they look right.
+const mixed: Question[] = [
+  choice("m1", "Қай к\u0069тап Абайдың шығармасы?", ["Қара сөздер", "Көшпенділер", "Қан мен тер"]),
+  { id: "m2", type: "short_answer", question: "Оқуға арналған басылым қалай аталады?", correct_answer: "к\u0069тап", explanation: "Пояснение", skill_tag: "әдебиет" },
+  { ...dictation, id: "m3", correct_answer: "Б\u0069л\u0069м – бұлақ." },
+  choice("m4", "Переведите слово «кошка»", ["\u0441at", "dog", "cow"]),
+  { id: "m5", type: "short_answer", question: "Чему равна Eкин в покое? $E_{к\u0069н}$", correct_answer: "0", explanation: "Пояснение", skill_tag: "физика" },
+];
+const mixedB: Question[] = [fine[0], { id: "n2", type: "matching", question: "Сәйкестендір", correct_answer: "", pairs: [{ left: "к\u0069тап", right: "book" }, { left: "мысық", right: "cat" }], explanation: "Пояснение", skill_tag: "сөздік" }];
+
+for (const [locale, width] of [["ru", 360], ["ru", 1280], ["kk", 360], ["en", 360]] as const) {
+  test(`letters from another alphabet are named and corrected in one press: ${locale} ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    const { saves, panel } = await open(page, [mixed, mixedB], locale);
+    const toggle = panel.getByRole("button").first(), remark = panel.locator("li").filter({ has: page.locator(".test-check-words") });
+    await toggle.click();
+    await expect(remark).toHaveCount(1);
+    await expect(remark.locator(".test-check-jump button")).toHaveText(["1", "2", "3", "4"]);
+    if (locale === "ru") {
+      await expect(remark).toContainText("В словах есть буквы из другого алфавита");
+      await expect(remark).toContainText("Вопрос № 2: такое слово стоит в ответе, который ученик печатает сам.");
+      await expect(remark).toContainText("Вопрос № 3: такое слово стоит в тексте диктанта.");
+      await expect(remark).toContainText("№ 1: «к\u0069тап»; № 2: «к\u0069тап»; № 3: «Б\u0069л\u0069м»; № 4: «\u0441at»");
+      await expect(page.locator(".save-state")).toHaveText("Все изменения сохранены");
+    }
+    await noSideScroll(page);
+    if (shots) await panel.screenshot({ path: `${shots}/letters-found-${locale}-${width}.png` });
+    if (shots) { await remark.scrollIntoViewIfNeeded(); await page.screenshot({ path: `${shots}/letters-found-page-${locale}-${width}.png` }); }
+
+    const fix = remark.locator(".review-actions button");
+    expect((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(40);
+    await fix.focus();
+    await page.keyboard.press("Enter");
+    await expect(remark).toHaveCount(0);
+    await expect(toggle).toBeFocused();
+    const notice = page.locator(".page-notice").getByRole("status");
+    await expect(notice).toBeInViewport();
+    await expect(notice).toContainText("5");
+    await expect(page.locator(".save-state")).toHaveClass(/dirty/);
+    expect(saves).toHaveLength(0);
+    await noSideScroll(page);
+    if (shots) await page.screenshot({ path: `${shots}/letters-fixed-${locale}-${width}.png` });
+    if (locale !== "ru") return;
+
+    await expect(notice).toHaveText("Буквы исправлены в 5 словах. Сохраните тест, чтобы изменения остались.");
+    await expect(card(page, 4).getByLabel("Правильный ответ")).toHaveValue("cat");
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect.poll(() => saves.length).toBe(1);
+    const sent = saves[0].variants, [q1, q2, q3, q4, q5] = sent["Variant A"].questions;
+    expect(q1.question).toBe("Қай к\u0456тап Абайдың шығармасы?");
+    expect(q2.correct_answer).toBe("к\u0456тап");
+    expect(q3.correct_answer).toBe("Б\u0456л\u0456м – бұлақ.");
+    expect(q4).toEqual({ ...mixed[3], options: ["cat", "dog", "cow"], correct_answer: "cat" });
+    expect(q5).toEqual(mixed[4]);
+    expect(sent["Variant B"].questions).toEqual([fine[0], { ...mixedB[1], pairs: [{ left: "к\u0456тап", right: "book" }, { left: "мысық", right: "cat" }] }]);
+    await expect(page.locator(".save-state")).not.toHaveClass(/dirty/);
+  });
+}
+
 for (const [locale, width] of [["ru", 360], ["ru", 1280], ["kk", 360], ["en", 1280]] as const) {
   test(`the panel fits the screen: ${locale} ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
