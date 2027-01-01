@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
+import { parseSettings } from "../../lib/assessment";
 import { dictionaries } from "../../lib/i18n/dictionaries";
 import { outdatedQuestions } from "../../lib/outdated-link";
-import { parseSettings } from "../../lib/share-settings";
 import type { ShareSettings, TestVariant } from "../../lib/types";
 
 // One test for several classes, against mocked Supabase Auth and API routes (as in teacher-page.spec.ts).

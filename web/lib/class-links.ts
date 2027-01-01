@@ -1,7 +1,6 @@
 // One test for several classes: a link of its own for each, with the same settings.
 import { linkState } from "./link-state";
 import type { MessageLink } from "./share-message";
-import { parseSettings } from "./share-settings";
 import type { ClassRow, ShareSettings } from "./types";
 
 type Link = MessageLink & { variant_name: string; is_active: boolean; outdated?: number | null };
@@ -25,11 +24,30 @@ export function chosenClasses(classes: ClassRow[], mainId: string, moreIds: stri
 /** Open links of a class that give students the current test. */
 const currentLinks = (links: Link[], classId: string) => links.filter(link => link.class_id === classId && linkState(link) === "open" && (link.outdated ?? null) === null);
 
+const within = (value: number, min: number, max: number) => Math.max(min, Math.min(max, Math.floor(value) || 0));
+
+/**
+ * Whether a link for a class with these settings of the form would be stored with the given ones.
+ * Anything unknown or unexpected counts as different: that only means one more link, with a warning.
+ */
+export function sameSettings(form: ShareSettings, stored: Partial<ShareSettings> | null): boolean {
+  // As the server corrects what the form sends; the list of emails is not used by a link for a class.
+  const expected: Record<string, unknown> = {
+    ...form, allowed_students: [], deadline_at: form.deadline_at || null, timer_minutes: within(form.timer_minutes, 0, 240),
+    one_question_at_a_time: form.one_question_at_a_time || form.strict_mode, require_fullscreen: form.strict_mode && form.require_fullscreen,
+    question_seconds: form.question_seconds >= 1 ? within(form.question_seconds, 15, 600) : 0,
+  };
+  // What the server takes for a field that an older link does not have.
+  const actual: Record<string, unknown> = {
+    allowed_students: [], deadline_at: null, timer_minutes: 0, one_question_at_a_time: stored?.strict_mode === true, randomize: true,
+    reveal_score: false, reveal_answers: false, strict_mode: false, leave_limit: 2, question_seconds: 0, require_fullscreen: false, ...stored,
+  };
+  return Object.keys({ ...expected, ...actual }).every(key => JSON.stringify(expected[key]) === JSON.stringify(actual[key]));
+}
+
 /** The open, up-to-date link of a class with this variant and these settings, if there is one. */
 function sameLink(links: Link[], classId: string, { variant_name, settings }: Wanted): Link | undefined {
-  // The list of emails is not used by a link for a class. The rest is compared as the server stores it.
-  const stored = (value: ShareSettings) => JSON.stringify({ ...parseSettings(value), allowed_students: [] });
-  return currentLinks(links, classId).find(link => link.variant_name === variant_name && stored(link.settings) === stored(settings));
+  return currentLinks(links, classId).find(link => link.variant_name === variant_name && sameSettings(settings, link.settings));
 }
 
 /** Who has the wanted link and who does not. `made`: addresses just received, in case the list could not be loaded after that. */

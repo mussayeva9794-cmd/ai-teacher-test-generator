@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chosenClasses, linkClasses, linksForMessage, otherClasses, splitClasses } from "../lib/class-links.ts";
+import { parseSettings } from "../lib/assessment.ts";
+import { chosenClasses, linkClasses, linksForMessage, otherClasses, sameSettings, splitClasses } from "../lib/class-links.ts";
 import { shareMessage } from "../lib/share-message.ts";
-import { parseSettings } from "../lib/share-settings.ts";
 
 const row = (id, name, members = 1, is_active = true) => ({ id, name, is_active, created_at: "", web_class_members: Array.from({ length: members }, (_, i) => ({ id: `${id}${i}`, email: `${i}@example.com`, student_id: null, created_at: "" })) });
 const classes = [row("a", "7А"), row("b", "7Б"), row("v", "7В"), row("g", "7Г", 0), row("old", "6А", 5, false)];
@@ -133,5 +133,63 @@ test("one message has a line for every class, in the language of the test", () =
     const lines = shareMessage({ title: "Дроби", language }, linksForMessage(ready, settings)).split("\n");
     assert.deepEqual([...lines.slice(0, 3), lines[4]], [`${title}: Дроби`, "7А: https://example.com/s/1", "7Б: https://example.com/s/2", timer]);
     assert.match(lines.at(-1), /Google/);
+  }
+});
+
+// Everything the form can send for a class: typed numbers may be out of range or not whole.
+const choices = {
+  deadline_at: [null, "2099-12-28T13:00:00.000Z", "2099-12-29T13:00:00.000Z"],
+  timer_minutes: [0, 1, 40, 40.5, 240, 241, 999, -5],
+  one_question_at_a_time: [true, false],
+  randomize: [true, false],
+  reveal_score: [true, false],
+  reveal_answers: [true, false],
+  strict_mode: [true, false],
+  leave_limit: [0, 1, 2, 3, null],
+  question_seconds: [0, 0.5, 3, 15, 90, 90.5, 600, 700, -1],
+  require_fullscreen: [true, false],
+};
+const combinations = Object.entries(choices).reduce((all, [key, values]) => all.flatMap(form => values.map(value => ({ ...form, [key]: value }))), [{ allowed_students: [] }]);
+/** The request and the database both carry the settings as JSON. */
+const store = form => JSON.parse(JSON.stringify(parseSettings(JSON.parse(JSON.stringify(form)))));
+
+test("every combination of the form is the same as what the server stores for it, and differs once any field is stored differently", () => {
+  assert.equal(combinations.length, 3 * 8 * 5 * 9 * 2 ** 6);
+  const seen = new Set();
+  for (const form of combinations) {
+    const stored = store(form);
+    if (!sameSettings(form, stored)) assert.fail(`not the same: ${JSON.stringify(form)}`);
+    const text = JSON.stringify(stored);
+    for (const [key, values] of Object.entries(choices)) for (const value of values) {
+      // Some values are corrected to one: 241 and 999 minutes, or the full screen without strict mode.
+      const changed = { ...form, [key]: value }, differs = JSON.stringify(parseSettings(changed)) !== text;
+      if (sameSettings(changed, stored) === differs) assert.fail(`${key}=${value}, differs: ${differs}, ${JSON.stringify(form)}`);
+      if (differs) seen.add(key);
+    }
+  }
+  assert.deepEqual([...seen].sort(), Object.keys(choices).sort(), "every field was seen to matter");
+});
+
+test("the combinations cover every setting there is", () => {
+  assert.deepEqual(Object.keys(parseSettings({})).sort(), [...Object.keys(choices), "allowed_students"].sort());
+});
+
+test("any one stored field that is changed makes the settings different", () => {
+  const form = { ...settings, strict_mode: true };
+  const other = { allowed_students: ["a@example.com"], deadline_at: null, timer_minutes: 41, one_question_at_a_time: false, randomize: false, reveal_score: true, reveal_answers: true, strict_mode: false, leave_limit: null, question_seconds: 0, require_fullscreen: false };
+  assert.deepEqual(Object.keys(other).sort(), Object.keys(parseSettings({})).sort());
+  for (const [key, value] of Object.entries(other)) assert.equal(sameSettings(form, { ...store(form), [key]: value }), false, key);
+});
+
+test("fields missing from an older link mean what the server takes them for", () => {
+  for (const old of [null, {}, { timer_minutes: 10 }, { strict_mode: true }, { strict_mode: true, leave_limit: null }, { randomize: false }]) {
+    assert.ok(sameSettings(parseSettings(old), old), JSON.stringify(old));
+    assert.equal(sameSettings({ ...parseSettings(old), reveal_score: true }, old), false);
+  }
+});
+
+test("an unknown field or an odd value counts as different", () => {
+  for (const extra of [{ max_attempts: 2 }, { timer_minutes: "40" }, { randomize: null }, { deadline_at: "2099-12-28T13:00:00Z" }]) {
+    assert.equal(sameSettings(settings, { ...store(settings), ...extra }), false, JSON.stringify(extra));
   }
 });
