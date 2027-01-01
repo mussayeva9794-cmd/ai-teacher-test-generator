@@ -29,6 +29,9 @@ export function shareMessage(test: Pick<TestRow, "title" | "language">, link: Me
   ].filter(Boolean).join("\n");
 }
 
+/** Longer addresses may be refused on the way to WhatsApp: servers often stop at 8 KB, and a Cyrillic letter takes 6 characters. */
+export const WHATSAPP_URL_LIMIT = 6000;
+
 export function whatsappUrl(text: string): string {
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }

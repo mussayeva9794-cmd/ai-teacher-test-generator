@@ -203,6 +203,7 @@ export const en: Dictionary = {
       mistakes: "The button for the new test appears once there are mistakes in the submitted work.",
       weakTopics: "Weak topics and the warm-up on them appear once the class has submitted several works and there are enough answers on a topic.",
       works: "The button appears after the first submission.",
+      remind: "The button is there for a class that got the test by a link, while the link is open and not everyone has submitted.",
       classWorks: "You can print the sheets once the class has submitted at least one test.",
     },
     sections: {
@@ -229,6 +230,7 @@ export const en: Dictionary = {
       analytics: "See at once which questions were the hardest and who got them wrong.",
       mistakesTest: "The questions that not everyone managed become a new test.",
       marks: "All grades in one list, to copy into the journal or download for Excel.",
+      remind: "A ready, polite message for the class chat: who hasn't submitted yet, the deadline and the link.",
       paper: "If the test was written on paper, mark the number of mistakes in each question to see the hard questions and weak topics.",
       answerSheet: "Students write on answer sheets, so the question pages can be given to another class.",
       cards: "The test questions become cards with the answer on the back, for work in pairs and groups.",
@@ -1006,6 +1008,7 @@ export const en: Dictionary = {
     copied: "Message copied.",
     copyFailed: "Could not copy. Select the text and copy it by hand.",
     whatsapp: "Send in WhatsApp",
+    whatsappLong: "The text is too long for the WhatsApp button: copy it and paste it into the chat.",
     // The lines below are read by students, in the language of the test.
     test: (title: string) => `Test: ${title}`,
     untitled: "Take the test using this link:",
@@ -1018,6 +1021,22 @@ export const en: Dictionary = {
     openAccess: "To open the test, sign in to your account or sign up.",
     strict: "Do not leave the test page, copy or paste text: your teacher sees every time you leave.",
     strictLimit: (n: number) => `Do not leave the test page, copy or paste text: ${n === 1 ? "if you leave even once" : `if you leave ${n} times`}, your work is submitted automatically.`,
+  },
+  reminder: {
+    open: "Remind",
+    closed: "The link for this class is closed. To remind students, open it on the “Share” tab.",
+    expired: "The deadline has passed. To remind students, create a new link for the class on the “Share” tab.",
+    unpublished: "To remind students, publish the test: the link does not work now.",
+    several: (n: number, variant: string, when: string) => `The class has several open links (${n}). The message has the one created on ${when} (${variant}).`,
+    unnamed: (n: number) => `Students without a name on the class list: ${n}. Their emails are not in the message, so add the names yourself.`,
+    shared: (names: string) => `Some students in the class have the same name: ${names}. Make it clear in the text who the reminder is for.`,
+    changed: "The list or the link has changed while you were editing the text.",
+    renew: "Write the text again",
+    // The lines below are read by students, in the language of the test.
+    about: (title: string) => `A reminder about the test: ${title}`,
+    untitled: "A reminder: please take the test using this link.",
+    waiting: (_n: number) => "We are still waiting for work from:",
+    help: "If something isn't working, write to your teacher.",
   },
   print: {
     title: "Print",

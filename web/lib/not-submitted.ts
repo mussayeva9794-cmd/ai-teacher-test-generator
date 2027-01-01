@@ -17,9 +17,13 @@ export function completeAttempts<T extends { id: string }>(known: T[], page: T[]
   return older.length < known.length && page.length + older.length === count ? [...page, ...older] : null;
 }
 
+// By email too: a student who came by an open link is not tied to the roster row yet.
+const isBy = (member: ClassRow["web_class_members"][number], attempt: SubmittedAttempt) => member.student_id === attempt.student_id || clean(member.email) === emailOf(attempt);
+
+export const missingMembers = (row: ClassRow, attempts: SubmittedAttempt[]) =>
+  row.web_class_members.filter((member) => !attempts.some((attempt) => isBy(member, attempt)));
+
 export function notSubmitted(links: SharedLink[], classes: ClassRow[], attempts: SubmittedAttempt[]) {
-  // By email too: a student who came by an open link is not tied to the roster row yet.
-  const isBy = (member: ClassRow["web_class_members"][number], attempt: SubmittedAttempt) => member.student_id === attempt.student_id || clean(member.email) === emailOf(attempt);
   // A closed link nobody used was most likely made by mistake: do not list that class.
   const shown = classes.filter((row) => row.is_active && links.some((link) => link.class_id === row.id && (link.is_active || attempts.some((attempt) => attempt.link_id === link.id))));
   return {
