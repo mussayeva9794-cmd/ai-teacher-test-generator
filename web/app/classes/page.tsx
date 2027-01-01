@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { TeacherHeader } from "../teacher-nav";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/client";
@@ -119,7 +120,7 @@ export default function ClassesPage() {
 
   return <div className="wrap">
     <TeacherHeader current="classes" />
-    <section className="page-head"><div className="eyebrow">{c.eyebrow}</div><h1>{c.title}</h1><p className="muted">{c.lead}</p></section>
+    <section className="page-head"><div className="eyebrow">{c.eyebrow}</div><h1>{c.title}</h1><p className="muted">{c.lead}</p><p className="guide-link small"><Link href="/help">{t.help.title}</Link></p></section>
     {error && <div className="error" role="alert" style={{ marginBottom: 16 }}>{error}</div>}{message && <div className="success" role="status" style={{ marginBottom: 16 }}>{message}</div>}
     <form className="panel stack" onSubmit={createClass}>
       <h3>{c.createTitle}</h3>

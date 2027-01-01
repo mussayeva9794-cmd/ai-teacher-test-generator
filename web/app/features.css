@@ -653,3 +653,16 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 /* The negative margin keeps the card as tall as it was without the button. */
 .mark-toggle { flex: none; min-height: 44px; margin: -14px -12px; padding: 0 12px; border: 1px solid transparent; border-radius: 11px; background: transparent; color: var(--muted); font-size: .85rem; font-weight: 700; text-decoration: underline 1px; text-underline-offset: 4px; touch-action: manipulation; }
 .mark-toggle[aria-pressed="true"] { border: 2px dashed var(--wine); color: var(--ink); text-decoration-thickness: 2px; }
+
+/* What the site can do: short entries by the moment of a teacher's work. */
+.guide { align-items: start; margin-bottom: 45px; }
+.guide .panel { min-width: 0; overflow-wrap: anywhere; scroll-margin-top: 16px; }
+.guide h2 { margin: 0; font-size: 1.5rem; }
+.guide ul { margin: 0; padding: 0; list-style: none; }
+.guide li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+.guide li:last-child { padding-bottom: 0; border-bottom: 0; }
+.guide li p { margin: 0; font-weight: 700; line-height: 1.5; }
+.guide li p + p { margin-top: 6px; font-weight: 400; line-height: 1.7; }
+.guide b { font-weight: 600; }
+.guide li a, .guide-link a { text-decoration: underline; text-underline-offset: 3px; }
+.guide-link a { color: var(--wine); font-weight: 700; }
