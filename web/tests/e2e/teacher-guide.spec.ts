@@ -108,6 +108,11 @@ for (const locale of ["ru", "kk", "en"] as const) {
     await page.goto("/help");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(help.title);
     expect(await overflow(page)).toBeLessThanOrEqual(0);
+    // A button name that ends in a question mark is not followed by a full stop.
+    const where = await page.locator(".guide li p:last-child").allTextContents();
+    expect(where).toHaveLength(Object.keys(help.items).length);
+    expect(where.filter(line => /[.?!]\./.test(line))).toEqual([]);
+    expect(where.filter(line => line.includes(`${dictionaries[locale].classes.picker.open} ${help.when.twoStudents}`))).toHaveLength(1);
     // Nothing is cut off inside the panels either.
     expect(await page.locator(".guide .panel, .guide li, .guide a, .page-head a").evaluateAll(parts => parts.filter(part => part.scrollWidth > part.clientWidth + 1 && getComputedStyle(part).display !== "inline" || part.getBoundingClientRect().right > 360).length)).toBe(0);
   });

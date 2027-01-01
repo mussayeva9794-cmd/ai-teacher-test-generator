@@ -29,12 +29,12 @@ function guide(t: Dictionary): [keyof Dictionary["help"]["sections"], Entry[]][]
     ["prepare", [
       { text: items.ai, page: "create", press: [t.create.generate] },
       { text: items.own, page: "create", press: [t.own.openFromCreate], href: "/create/own" },
-      { text: items.written, page: "create", press: [t.written.openFromCreate], href: "/create/written" },
-      { text: items.check, ...test, tab: p.tabReview, press: [t.check.open] },
+      { text: items.written, page: "create", press: [t.written.openFromCreate], href: "/create/written", when: when.written },
+      { text: items.check, ...test, tab: p.tabReview, press: [t.check.open], when: when.check },
       { text: items.fourVariants, ...test, tab: p.tabReview, press: [p.fourVariants], when: when.oneVariant },
     ]],
     ["give", [
-      { text: items.roster, page: "classes", press: [c.create] },
+      { text: items.roster, page: "classes", press: [c.create], when: when.roster(p.tabShare) },
       { text: items.message, ...test, tab: p.tabShare, press: [t.shareMessage.open], when: when.link },
       { text: items.qr, ...test, tab: p.tabShare, press: [p.showQr], when: when.link },
     ]],
@@ -50,12 +50,12 @@ function guide(t: Dictionary): [keyof Dictionary["help"]["sections"], Entry[]][]
       { text: items.marks, ...test, tab: p.tabResults, press: [t.markList.title], when: when.works },
     ]],
     ["print", [
-      { text: items.answerSheet, ...test, press: [p.printTest, t.print.answerSheet], when: when.notWritten },
+      { text: items.answerSheet, ...test, press: [p.printTest, t.print.answerSheet], when: when.noSheet },
       { text: items.cards, ...test, press: [p.printTest, t.cards.open] },
       { text: items.mistakeSheets, ...test, tab: p.tabResults, press: [t.mistakeSheets.title], when: when.works },
     ]],
     ["year", [
-      { text: items.topics, ...card, press: [c.topics.title] },
+      { text: items.topics, ...card, press: [c.topics.title], when: when.weakTopics },
       { text: items.parentSheets, ...card, press: [c.progress, c.parentSheets.title], when: when.classWorks },
     ]],
   ];
@@ -81,7 +81,7 @@ export default async function HelpPage() {
           <p>{text}</p>
           <p className="muted small">
             <Link href={PAGES[page]}>{h.page(t.nav[page])}</Link>{[inside, tab && h.tab(tab)].filter(Boolean).map(step => `, ${step}`)}. {h.press}:{" "}
-            {press.map((name, i) => <Fragment key={name}>{i > 0 && `, ${h.then} `}<b>{href ? <Link href={href}>{name}</Link> : name}</b></Fragment>)}.{when && ` ${when}`}
+            {press.map((name, i) => <Fragment key={name}>{i > 0 && `, ${h.then} `}<b>{href ? <Link href={href}>{name}</Link> : name}</b></Fragment>)}{/[.?!]$/.test(press.at(-1)!) ? "" : "."}{when && ` ${when}`}
           </p>
         </li>)}</ul>
       </section>)}</div>

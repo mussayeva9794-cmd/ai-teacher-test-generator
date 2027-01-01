@@ -661,8 +661,8 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .guide ul { margin: 0; padding: 0; list-style: none; }
 .guide li { padding: 16px 0; border-bottom: 1px solid var(--line); }
 .guide li:last-child { padding-bottom: 0; border-bottom: 0; }
-.guide li p { margin: 0; line-height: 1.5; }
-.guide li p + p { margin-top: 6px; line-height: 1.7; }
-.guide b { color: var(--ink); }
+.guide li p { margin: 0; font-weight: 700; line-height: 1.5; }
+.guide li p + p { margin-top: 6px; font-weight: 400; line-height: 1.7; }
+.guide b { font-weight: 600; }
 .guide li a, .guide-link a { text-decoration: underline; text-underline-offset: 3px; }
 .guide-link a { color: var(--wine); font-weight: 700; }
