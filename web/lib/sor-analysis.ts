@@ -76,7 +76,7 @@ function sorItems(variants: TestRow["variants"], works: SorWork[], t: Dictionary
   const scored = all.flatMap(({ name, percent }) => percent === null ? [] : [{ percent, line: `${name} — ${percent}%` }]).sort((a, b) => a.percent - b.percent);
   return {
     hard: scored.filter((item) => item.percent < ACHIEVED).map((item) => item.line),
-    strong: scored.filter((item) => item.percent >= ACHIEVED).reverse().map((item) => item.line),
+    strong: scored.filter((item) => item.percent >= ACHIEVED).sort((a, b) => b.percent - a.percent).map((item) => item.line),
     unscored: all.filter((item) => item.percent === null).map((item) => item.name),
     stale: names.some((name) => variants[name].assessment?.rows.length && rubricIsStale(variants[name])),
   };
@@ -88,11 +88,12 @@ export function sorReport(test: TestRow, works: SorWork[], groups: MarkGroup[], 
   const newest = [...works].sort((a, b) => Date.parse(b.submitted_at) - Date.parse(a.submitted_at));
   const own = rows.flatMap((row) => newest.find((work) => work.student_id === row.key) ?? []);
   const scope = chosen ? [chosen] : groups;
-  const max = own.map((work) => (work.result?.per_question ?? []).reduce((sum, row) => sum + (row.points ?? 1), 0)).filter((points) => points > 1);
-  const kinds = [...new Set(own.map((work) => test.variants[work.variant_name]?.assessment?.kind))];
+  // As in the marks for the journal, only from works whose every question has points of its own.
+  const max = own.flatMap(({ result }) => result?.per_question?.length && result.per_question.every((row) => row.points !== undefined) ? result.per_question.reduce((sum, row) => sum + row.points!, 0) : []);
+  const kinds = [...new Set(own.flatMap((work) => test.variants[work.variant_name]?.assessment?.kind ?? []))];
   const summary = classReport(test, own), pending = summary ? summary.pending : own.length;
   return {
-    title: t.sor.title(kinds.length === 1 && kinds[0] ? t.labels.assessmentKind[kinds[0]] : Object.values(t.labels.assessmentKind).join("/")),
+    title: t.sor.title(kinds.length === 1 ? t.labels.assessmentKind[kinds[0]] : Object.values(t.labels.assessmentKind).join("/")),
     classes: scope.some((group) => !group.link)
       ? [...new Set(scope.map((group) => group.link ? t.testPage.linkNoClass.replace(/^[\s·]+/, "") : group.className || t.testPage.linkClassFallback))].join(", ") : "",
     dates: newest.filter((work) => own.includes(work)).map((work) => work.submitted_at).reverse(),
@@ -104,7 +105,7 @@ export function sorReport(test: TestRow, works: SorWork[], groups: MarkGroup[], 
     // Said on paper too: without it the figures would pass for final.
     pending: pending > 0 ? `${t.sor.preliminary} ${t.classReport.pending(pending)}` : "",
     levels: LEVELS.map(({ name, from, to }) => ({
-      name: `${t.sor.level[name]} (${from}–${to}%)`,
+      name: t.sor.level[name], range: `(${from}–${to}%)`,
       students: rows.filter(({ percentage }) => percentage !== null && percentage >= from && percentage < to + 1).map((row) => row.name),
     })),
     // The same works as in the levels: those with a final result.
@@ -118,7 +119,7 @@ export function sorFacts({ classes, dates, wrote, listed, max, summary }: SorRep
   const share = (grades: string, { percent, count }: { percent: number; count: number }) => `${percent}% (${r.shareNote(grades, count, summary!.counted)})`;
   return [
     [t.print.className, classes || String(test.grade_level || "").trim()], [t.sor.subject, subject.trim()], [p.testTitle, title], topic && [t.create.topic, topic],
-    [p.colSubmitted, [...new Set([dates[0], dates[dates.length - 1]].map((day) => date(day)))].join(" – ")],
+    [t.sor.date, [...new Set([dates[0], dates[dates.length - 1]].map((day) => date(day)))].join(" – ")],
     [t.sor.wrote, listed === null ? String(wrote) : p.boardPosition(wrote, listed)], max && [t.markList.maxPoints, max],
     ...(summary ? [[r.quality, share("4–5", summary.quality)], [r.passed, share("3–5", summary.passed)]] : []),
   ].filter((fact) => typeof fact !== "string");
@@ -133,7 +134,7 @@ export function sorText(report: SorReport, test: TestRow, notes: SorNotes, t: Di
   const line = "____________________";
   return [
     [report.title, ...sorFacts(report, test, notes.subject, t, date).map(([name, value]) => `${name}: ${value || line}`), report.pending],
-    [t.sor.levels, ...report.levels.map(({ name, students }) => [`${name}: ${t.classReport.students(students.length)}`, students.join(", ")].filter(Boolean).join(" — "))],
+    [t.sor.levels, ...report.levels.map(({ name, range, students }) => [`${name} ${range}: ${t.classReport.students(students.length)}`, students.join(", ")].filter(Boolean).join(" — "))],
     ...sorLists(report, t).map(({ title, lines }) => [title, ...lines.map((text, i) => `${i + 1}. ${text}`)]),
     ...SOR_FIELDS.map((field) => [t.sor.fields[field], notes[field].trim() || line]),
   ].map((block) => block.filter(Boolean).join("\n")).join("\n\n");

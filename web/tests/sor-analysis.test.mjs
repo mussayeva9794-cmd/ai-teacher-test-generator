@@ -30,7 +30,7 @@ test("every percentage falls into exactly one level, also between the whole ones
   const marks = [0, 39, 39.5, 39.99, 40, 84, 84.5, 84.99, 85, 100];
   const result = report(plainTest, marks.map((mark) => work(`s${mark}`, mark)));
   assert.deepEqual(levels(result), [["s100", "s85"], ["s40", "s84", "s84.5", "s84.99"], ["s0", "s39", "s39.5", "s39.99"]]);
-  assert.deepEqual(result.levels.map(({ name }) => name), ["Высокий (85–100%)", "Средний (40–84%)", "Низкий (0–39%)"]);
+  assert.deepEqual(result.levels.map(({ name, range }) => `${name} ${range}`), ["Высокий (85–100%)", "Средний (40–84%)", "Низкий (0–39%)"]);
   for (let mark = 0; mark <= 10000; mark += 1) assert.equal(LEVELS.filter(({ from, to }) => mark / 100 >= from && mark / 100 < to + 1).length, 1, String(mark / 100));
 });
 
@@ -79,6 +79,30 @@ test("a task with two criteria counts for both, and a row without points for non
   const result = report(sor, [work("a", 25, { q1: 1, q2: 0 })]);
   assert.deepEqual([result.strong.sort(), result.hard], [["Дескриптор — 100%", "Первый — 100%"], ["Второй — 0%"]]);
   assert.equal(result.title, "Анализ СОЧ");
+});
+
+test("equal results keep the order of the table in both lists", () => {
+  const four = ["q1", "q2", "q3", "q4", "q5"].map((id) => question(id));
+  const sor = makeTest({ "Variant A": variant(four, ["Первый", "Второй", "Третий", "Четвёртый", "Пятый"].map((name, i) => row(i + 1, name, 1))) });
+  const result = report(sor, [work("a", 60, { q1: 1, q2: 0, q3: 1, q4: 0, q5: 0.7 })]);
+  assert.deepEqual(result.strong, ["Первый — 100%", "Третий — 100%", "Пятый — 70%"]);
+  assert.deepEqual(result.hard, ["Второй — 0%", "Четвёртый — 0%"]);
+});
+
+test("a variant without a table does not hide the kind of the work, two kinds do", () => {
+  const table = (kind) => variant([question("q1")], [row(1, "Первый", 1)], kind);
+  const works = [work("a", 100, { q1: 1 }), work("b", 0, { q1: 0 }, { variant_name: "Variant B" })];
+  assert.equal(report(makeTest({ "Variant A": table("soch"), "Variant B": variant([question("q1")]) }), works).title, "Анализ СОЧ");
+  assert.equal(report(makeTest({ "Variant A": table("soch"), "Variant B": table("sor") }), works).title, "Анализ СОР/СОЧ");
+});
+
+test("the most points are shown only when every question of a work has points", () => {
+  const scored = (id, ...points) => work(id, 100, {}, { result: { per_question: points.map((value, i) => ({ id: `q${i + 1}`, skill_tag: "", score: 1, points: value })) } });
+  assert.equal(report(plainTest, [work("a", 100, { q1: 1, q2: 1 })]).max, "");
+  assert.equal(facts(report(plainTest, [work("a", 100, { q1: 1, q2: 1 })]))["Максимальный балл"], undefined);
+  assert.equal(report(plainTest, [scored("a", 2, undefined)]).max, "");
+  assert.equal(facts(report(plainTest, [scored("a", 2, 3), work("b", 100, { q1: 1 })]))["Максимальный балл"], "5");
+  assert.equal(report(plainTest, [scored("a", 2, 3), scored("b", 2, 5)]).max, "5–7");
 });
 
 test("a table that no longer fits the questions is left aside and said so", () => {
@@ -138,7 +162,7 @@ test("a student counts once, with the latest work, and namesakes stay two", () =
   const result = report(plainTest, works);
   assert.deepEqual(levels(result), [["Ким Анна (b@school.kz)"], [], ["Ким Анна (new@school.kz)"]]);
   assert.deepEqual([result.wrote, result.summary.counted, result.summary.passed.percent], [2, 2, 50]);
-  assert.equal(facts(result)["Сдано"], "26.10.2026 – 28.10.2026");
+  assert.equal(facts(result)["Дата сдачи"], "26.10.2026 – 28.10.2026");
 });
 
 test("the text for Word has every part, with lines where nothing is filled in", () => {
@@ -148,9 +172,8 @@ test("the text for Word has every part, with lines where nothing is filled in", 
 Класс: 7
 Предмет: Математика
 Название теста: СОР 1
-Сдано: 26.10.2026
+Дата сдачи: 26.10.2026
 Выполнили работу: 1
-Максимальный балл: 3
 Качество знаний: 0% (доля оценок 4–5: 0 из 1)
 Успеваемость: 100% (доля оценок 3–5: 1 из 1)
 

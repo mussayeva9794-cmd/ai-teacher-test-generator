@@ -56,14 +56,16 @@ test("the report of a class: figures, levels, criteria and the teacher's own wor
   await opener(page).click();
   const sheet = view(page).getByRole("article");
   await expect(sheet.getByRole("heading", { level: 2 })).toHaveText("Анализ СОР");
-  for (const line of ["Класс: 7А", "Название теста: СОР 1", "Тема теста: Обыкновенные дроби", "Сдано: 27.10.2026", "Выполнили работу: 4 из 5", "Максимальный балл: 10", "Качество знаний: 33% (доля оценок 4–5: 1 из 3)", "Успеваемость: 67% (доля оценок 3–5: 2 из 3)"]) await expect(sheet).toContainText(line);
+  for (const line of ["Класс: 7А", "Название теста: СОР 1", "Тема теста: Обыкновенные дроби", "Дата сдачи: 27.10.2026", "Выполнили работу: 4 из 5", "Максимальный балл: 10", "Качество знаний: 33% (доля оценок 4–5: 1 из 3)", "Успеваемость: 67% (доля оценок 3–5: 2 из 3)"]) await expect(sheet).toContainText(line);
   await expect(sheet).toContainText("Результаты предварительные. Ещё 1 работа ждёт проверки учителя и не учтена в оценках.");
   await expect(sheet.getByRole("row")).toHaveText(["Высокий (85–100%)1 ученикБолат Ермек", "Средний (40–84%)1 ученикКим Анна (a2@school.kz)", "Низкий (0–39%)1 ученикКим Анна (a3@school.kz)"]);
   await expect(sheet.locator("section").filter({ hasText: "Хорошо усвоено" }).getByRole("listitem")).toHaveText(["Складывает дроби с разными знаменателями — 100%", "Сравнивает обыкновенные дроби — 67%"]);
   await expect(sheet.locator("section").filter({ hasText: "Вызвало затруднения" }).getByRole("listitem")).toHaveText(["Решает текстовые задачи на части целого — 40%"]);
 
   const field = (name: string) => view(page).getByRole("textbox", { name, exact: true });
-  await expect(field("Затруднения учеников")).toHaveValue("Решает текстовые задачи на части целого — 40%");
+  await expect(field("Затруднения учеников")).toHaveValue("");
+  await expect(sheet.getByText("Решает текстовые задачи на части целого — 40%")).toHaveCount(1);
+  await expect(view(page).getByText("Текст не сохраняется после закрытия страницы")).toBeVisible();
   await expect(field("Причины затруднений")).toHaveValue("");
   await field("Предмет").fill("Математика");
   await field("Планируемая работа").fill("Повторить задачи\nс Ким Анной");
@@ -82,11 +84,19 @@ test("the report of a class: figures, levels, criteria and the teacher's own wor
   await expect(sheet).toContainText("Выполнили работу: 1 из 1");
   await expect(sheet).not.toContainText("предварительные");
   await expect(field("Планируемая работа")).toHaveValue("");
-  await expect(field("Затруднения учеников")).toHaveValue("Складывает дроби с разными знаменателями — 0%");
   await page.keyboard.press("Escape");
   await expect(view(page)).toHaveCount(0);
   await expect(opener(page)).toBeFocused();
+  // The class chosen last is still chosen, also after another tab of the page.
   await page.keyboard.press("Enter");
+  await expect(view(page).getByLabel("Класс или ссылка").locator("option:checked")).toHaveText("7Ә");
+  await view(page).getByLabel("Класс или ссылка").selectOption({ label: "7А" });
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Вопросы", exact: true }).click();
+  await expect(opener(page)).toHaveCount(0);
+  await page.getByRole("button", { name: "Результаты", exact: true }).click();
+  await opener(page).click();
+  await expect(field("Предмет")).toHaveValue("Математика");
   await expect(field("Планируемая работа")).toHaveValue("Повторить задачи\nс Ким Анной");
   await view(page).getByLabel("Класс или ссылка").selectOption({ label: "Все" });
   await expect(sheet).toContainText("Класс: 7А, 7Ә");
@@ -103,14 +113,15 @@ test("on paper only the report is left, with lines for what is not filled in", a
   await expect(view(page).getByLabel("Предмет")).toBeHidden();
   await expect(view(page).getByRole("button")).toHaveCount(0);
   const sheet = view(page).getByRole("article");
-  await expect(sheet.locator(".print-lines")).toHaveCount(2);
-  await expect(sheet.locator("p > i")).toHaveCount(1);
+  await expect(view(page).getByText("Текст не сохраняется")).toBeHidden();
+  await expect(sheet.locator(".print-lines")).toHaveCount(3);
+  await expect(sheet.locator("p > i")).toHaveCount(2); // the subject and the signature
   await page.setViewportSize({ width: 688, height: 1017 }); // A4 without the 14 mm margins
   await shot(page, "print");
   const pdf = await getDocument({ data: new Uint8Array(await page.pdf({ preferCSSPageSize: true, format: "A4", path: process.env.SHOTS && `${process.env.SHOTS}/print.pdf` })), verbosity: 0 }).promise;
   expect(pdf.numPages).toBe(1);
   const text = (await (await pdf.getPage(1)).getTextContent()).items.map(item => "str" in item ? item.str : "").join(" ");
-  expect(text).toContain("Планируемая");
+  expect(text).toContain("Учитель");
   expect(text).not.toContain("Скопировать");
 });
 
@@ -156,6 +167,8 @@ test("on a phone the report fits, in every language", async ({ page }) => {
       expect(box.x + box.width).toBeLessThanOrEqual(360);
       expect(box.height).toBeGreaterThanOrEqual(40);
     }
+    // No level range is broken between its two numbers or runs out of its cell.
+    expect(await sheet.locator("th").evaluateAll(cells => cells.every(cell => cell.scrollWidth <= cell.clientWidth && cell.querySelector("span")!.getClientRects().length === 1))).toBe(true);
     await shot(page, `phone-${locale}-top`);
     await view(page, name).evaluate(element => element.scrollTo(0, element.scrollHeight / 2));
     await shot(page, `phone-${locale}-sheet`);
