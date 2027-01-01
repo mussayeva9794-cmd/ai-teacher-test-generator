@@ -129,3 +129,50 @@ for (const width of [360, 1280]) test(`long Kazakh topics and names fit at ${wid
   await expect(page.getByText(long)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
 });
+
+const change = (kind: string, before: number, after: number) => ({ change: { kind, before, after, from: "2026-09-12T08:00:00Z", to: "2026-10-10T08:00:00Z" } });
+const changed = {
+  ...empty, few: full.few,
+  topics: [topic(long, 34, names, change("better", 20, 48)), topic("Проценты", 52, names.slice(0, 2), change("worse", 70, 41)), topic("Дроби", 55, names.slice(0, 1), change("same", 52, 58)), topic("Углы", 56, names.slice(0, 1), change("unsure", 40, 65)), topic("Площадь", 57, names.slice(0, 1))],
+  fine: [topic("Масштаб", 64, [], change("better", 45, 83)), topic("Простые числа", 88)],
+};
+const dates = (before: number, after: number) => `было ${before}% (12.09.2026), стало ${after}% (10.10.2026)`;
+
+test("a topic in several tests says in words how it changed, and what got better comes first", async ({ page }) => {
+  await openTopics(page, changed);
+  const items = page.locator(".topic-groups .item-stat");
+  await expect(items.nth(0)).toContainText(`Стало лучше: ${dates(20, 48)}`);
+  await expect(items.nth(1)).toContainText(`Стало хуже: ${dates(70, 41)}`);
+  await expect(items.nth(2)).toContainText(`Почти без изменений: ${dates(52, 58)}`);
+  await expect(items.nth(3)).toContainText(`Ответов мало, судить об изменении рано: ${dates(40, 65)}`);
+  await expect(items.nth(4)).not.toContainText("было");
+  // The combined result stays where it was.
+  await expect(items.nth(0)).toContainText("Результат класса: 34%");
+  const better = page.locator("details", { hasText: "Что стало лучше (2)" });
+  await expect(better.getByRole("listitem")).toHaveText(["Масштаб: было 45%, стало 83%", `${long}: было 20%, стало 48%`]);
+  await expect(page.locator("details", { hasText: "не набрал никто: 2" }).getByRole("listitem")).toHaveText([/^Масштаб: 64%.*Стало лучше: было 45%/, /учеников: 28\)$/]);
+  await expect(page.getByText("Учтены только ученики, которые писали оба теста.")).toBeVisible();
+});
+
+test("the changes are on paper too", async ({ page }) => {
+  await openTopics(page, changed);
+  await page.getByRole("button", { name: "Распечатать темы" }).click();
+  await page.emulateMedia({ media: "print" });
+  const paper = page.locator(".progress-paper");
+  await expect(paper.getByText("Что стало лучше (2)")).toBeVisible();
+  await expect(paper.getByText("Масштаб: было 45%, стало 83%")).toBeVisible();
+  await expect(paper.getByText(`Стало хуже: ${dates(70, 41)}`)).toBeVisible();
+  await expect(paper.getByText("Учтены только ученики")).toBeVisible();
+});
+
+test("without comparable tests nothing is said about changes", async ({ page }) => {
+  await openTopics(page, full);
+  await expect(page.locator(".topic-groups .item-stat").first()).toBeVisible();
+  await expect(page.getByText(/Что стало лучше|Учтены только ученики|стало \d/)).toHaveCount(0);
+});
+
+for (const locale of ["ru", "kk", "en"]) test(`changes fit a phone in ${locale}`, async ({ page }) => {
+  await openTopics(page, changed, { width: 360, locale });
+  await expect(page.locator(".topic-groups .item-stat").nth(3)).toContainText("65%");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});

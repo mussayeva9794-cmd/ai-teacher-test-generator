@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "@/lib/client";
+import { MIN_GAP } from "@/lib/class-compare";
 import { MIN_ANSWERS, type ClassTopic, type ClassTopicsData } from "@/lib/class-topics";
 import { serverMessage } from "@/lib/i18n/server-message";
 import { useI18n, useT } from "../i18n-provider";
@@ -34,7 +35,11 @@ export function ClassTopics({ classId, className }: { classId: string; className
     .map(note => note && <p className="muted small" key={note}>{note}</p>);
   const judged = data && data.topics.length + data.fine.length > 0;
   const allFine = judged && !data.topics.length && <p>{p.allFine}</p>;
-  const fine = data && <ul>{data.fine.map(topic => <li key={topic.name}>{topic.name}: {topic.percent}% <span className="muted">({p.counts(topic.tests, topic.answers, topic.students)})</span></li>)}</ul>;
+  const compared = data ? [...data.topics, ...data.fine].flatMap(({ name, change }) => change ? [{ name, ...change }] : []) : [];
+  const better = compared.filter(({ kind }) => kind === "better").sort((a, b) => (b.after - b.before) - (a.after - a.before));
+  const changeNote = compared.length > 0 && <p className="muted small">{p.progress.note(MIN_GAP)}</p>;
+  const improved = <ul>{better.map(({ name, before, after }) => <li key={name}>{name}: {p.progress.figures(before, after)}</li>)}</ul>;
+  const fine = data && <ul>{data.fine.map(topic => <li key={topic.name}>{topic.name}: {topic.percent}% <span className="muted">({p.counts(topic.tests, topic.answers, topic.students)})</span><Change topic={topic} /></li>)}</ul>;
   return <div className="stack topic-groups">
     <div><button type="button" className="btn" disabled={loading} aria-expanded={Boolean(data)} onClick={() => void toggle()}>{loading ? c.progressLoading : data ? p.hide : p.title}</button></div>
     {error && <p className="error small" role="alert">{error}</p>}
@@ -42,6 +47,8 @@ export function ClassTopics({ classId, className }: { classId: string; className
       {judged && <>
         {allFine}
         <p className="muted small">{p.lead}</p>
+        {changeNote}
+        {better.length > 0 && <details className="small" open={better.length <= SHORT_LIST}><summary>{p.progress.improved(better.length)}</summary>{improved}</details>}
         <div><button type="button" className="btn" onClick={() => print("topics")}>{p.print}</button></div>
         {data.topics.length > 0 && <WarmUp topics={data.topics} />}
         <div>{(all ? data.topics : data.topics.slice(0, FIRST_TOPICS)).map(topic => <Topic topic={topic} key={topic.name} />)}</div>
@@ -61,6 +68,8 @@ export function ClassTopics({ classId, className }: { classId: string; className
       <p className="paper-title"><b>{className}</b> · {p.title} · {date(new Date())}</p>
       {allFine}
       <p>{p.lead}</p>
+      {changeNote}
+      {better.length > 0 && <><p><b>{p.progress.improved(better.length)}</b></p>{improved}</>}
       {data.topics.map(topic => <Topic topic={topic} paper key={topic.name} />)}
       {data.fine.length > 0 && <><p>{t.testPage.topicsRest}</p>{fine}</>}
       {data.few.length > 0 && <p>{p.few}: {data.few.map(topic => topic.name).join("; ")}. {p.fewLead(MIN_ANSWERS, data.minStudents)}</p>}
@@ -69,14 +78,23 @@ export function ClassTopics({ classId, className }: { classId: string; className
   </div>;
 }
 
+/** How the topic went at first and lately, in words; nothing when the tests cannot be compared. */
+function Change({ topic: { change } }: { topic: ClassTopic }) {
+  const { t, date } = useI18n();
+  const words = t.classes.topics.progress;
+  return change ? <p className="small">{words[change.kind]}: {words.dated(change.before, date(change.from), change.after, date(change.to))}</p> : null;
+}
+
 /** One topic and who needs help with it: a few names at once, a long list on request. */
-function Topic({ topic: { name, percent, tests, answers, students, weak }, paper }: { topic: ClassTopic; paper?: true }) {
+function Topic({ topic, paper }: { topic: ClassTopic; paper?: true }) {
   const t = useT();
+  const { name, percent, tests, answers, students, weak } = topic;
   const p = t.classes.topics, below = t.testPage.topicsBelow(weak.length, students);
   const names = <p className="small">{weak.map((student, i) => <span key={i}>{student}{i < weak.length - 1 && ","} </span>)}</p>;
   return <div className="item-stat">
     <b>{name}</b>
     <p className="small"><b>{p.result(percent)}</b> <span className="muted">({p.counts(tests, answers, students)})</span></p>
+    <Change topic={topic} />
     {weak.length > SHORT_LIST && !paper ? <details className="small"><summary>{below}</summary>{names}</details> : <><p className="muted small">{below}</p>{names}</>}
   </div>;
 }
