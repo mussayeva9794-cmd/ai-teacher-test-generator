@@ -915,7 +915,7 @@ export const en: Dictionary = {
     clear: "Clear the numbers",
     clearConfirm: "Clear all the numbers entered for this variant?",
     changed: "Some questions were edited or removed after you entered the numbers. Their numbers are not shown: enter them again for the edited questions.",
-    unkept: "The browser does not keep the numbers. Leave this page open until you finish the analysis.",
+    unkept: "The browser does not keep the numbers. Until you finish the analysis, do not close the page or leave this tab.",
   },
   resultSlips: {
     title: "Result slips for students",

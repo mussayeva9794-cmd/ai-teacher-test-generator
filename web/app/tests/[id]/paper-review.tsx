@@ -22,14 +22,16 @@ export function PaperReview({ testId, test, alone, busy, onMistakesTest }: { tes
   const [unkept, setUnkept] = useState(false);
   const [changed, setChanged] = useState<string[]>([]); // variants whose outdated counts were dropped while the page is open
   const [onBoard, setOnBoard] = useState<BoardItem[] | null>(null);
+  const [count, setCount] = useState(10);
   const [said, setSaid] = useState("");
   const panel = useRef<HTMLElement>(null);
+  const studentsInput = useRef<HTMLInputElement>(null);
   const boardButton = useRef<HTMLButtonElement>(null);
   const { printing, print } = usePaper<"analysis">();
   const sheets = Object.entries(test.variants).map(([name, variant]) => ({ name, tally: tallies[name] ?? noTally, rows: paperRows(name, variant, tallies[name] ?? noTally) })).filter(({ rows }) => rows.length);
   const [chosen, setChosen] = useState(() => sheets.find(({ tally }) => tally.students)?.name);
-  // The print page links here.
-  useEffect(() => { if (window.location.hash === "#paper") { setOpen(true); panel.current?.scrollIntoView(); } }, []);
+  // The print page links here. The hash works once: without it a reload or a return to the tab stays where it was.
+  useEffect(() => { if (window.location.hash === "#paper") { setOpen(true); panel.current?.scrollIntoView(); window.history.replaceState(null, "", window.location.pathname + window.location.search); } }, []);
   const sheet = sheets.find(({ name }) => name === chosen) ?? sheets[0];
   if (!sheet) return null;
 
@@ -65,7 +67,7 @@ export function PaperReview({ testId, test, alone, busy, onMistakesTest }: { tes
     <div><button type="button" className="btn" aria-expanded={open} onClick={() => setOpen(!open)}>{w.title}</button></div>
     {open && <>
       {many && <div className="tabs">{sheets.map(item => <button type="button" key={item.name} className={item.name === name ? "active" : ""} aria-pressed={item.name === name} onClick={() => { setChosen(item.name); setSaid(""); }}>{variantLabel(item.name, t)}</button>)}</div>}
-      <label className="field">{w.students(many)}<input inputMode="numeric" autoComplete="off" value={tally.students || ""} onChange={event => keep({ ...tally, students: wholeNumber(event.target.value, MAX_STUDENTS) })} /></label>
+      <label className="field">{w.students(many)}<input ref={studentsInput} inputMode="numeric" autoComplete="off" value={tally.students || ""} onChange={event => keep({ ...tally, students: wholeNumber(event.target.value, MAX_STUDENTS) })} /></label>
       {unkept && <p className="notice small" role="status">{w.unkept}</p>}
       {(outdated || changed.includes(name)) && <p className="notice small" role="status">{w.changed}</p>}
       <p className="sr-only" role="status">{said}</p>
@@ -88,9 +90,9 @@ export function PaperReview({ testId, test, alone, busy, onMistakesTest }: { tes
           <div className="row progress-actions">
             {hardestRows(rows).length > 0 && <button type="button" className="btn primary" ref={boardButton} onClick={() => setOnBoard(paperBoard(rows))}>{p.boardOpen}</button>}
             <button type="button" className="btn" onClick={() => print("analysis")}>{w.print}</button>
-            <button type="button" className="btn" onClick={() => { if (window.confirm(w.clearConfirm)) keep(noTally); }}>{w.clear}</button>
+            <button type="button" className="btn" onClick={() => { if (window.confirm(w.clearConfirm)) { keep(noTally); studentsInput.current?.focus(); } }}>{w.clear}</button>
           </div>
-          {mistakes.length > 0 && <MistakesPicker p={p} mistakes={mistakes} pooled={entered.length > 1} busy={busy} onCreate={onMistakesTest} />}
+          {mistakes.length > 0 && <MistakesPicker p={p} mistakes={mistakes} count={count} onCount={setCount} pooled={entered.length > 1} busy={busy} onCreate={onMistakesTest} />}
         </div>
       </div>}
     </>}

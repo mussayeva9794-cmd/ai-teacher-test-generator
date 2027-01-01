@@ -113,6 +113,7 @@ test("variants are counted apart and summed up together, and clearing empties on
   page.once("dialog", dialog => void dialog.accept());
   await page.getByRole("button", { name: "Стереть числа" }).click();
   await expect(students(page)).toHaveValue("");
+  await expect(students(page)).toBeFocused();
   await page.reload();
   await toggle(page).click();
   // The variant with numbers opens first.
@@ -147,8 +148,24 @@ test("the print page leads here, and with online results there is only a button"
   await expect(students(page)).toBeVisible();
   await expect(panel(page)).toBeInViewport();
   await expect(panel(page).getByRole("heading", { name: "Писали на бумаге?" })).toHaveCount(0);
-  await toggle(page).click();
+  // The address asks for the analysis once: after that neither a return to the tab nor a reload opens it.
+  await expect(page).toHaveURL(new RegExp(`/tests/${TEST_ID}\\?tab=results$`));
+  await page.getByRole("button", { name: "Вопросы", exact: true }).click();
+  await page.getByRole("button", { name: "Результаты", exact: true }).click();
   await expect(panel(page)).toHaveText("Анализ бумажной работы");
+  await expect(page).toHaveURL(/\?tab=results$/);
+  await page.reload();
+  await expect(panel(page)).toHaveText("Анализ бумажной работы");
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  // Back still leads to the print page.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/print$/);
+});
+
+test("the print page of a dictation does not offer the analysis", async ({ page }) => {
+  await open(page, { of: dictation, path: "/print" });
+  await expect(page.getByRole("link", { name: "Карточки" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Анализ бумажной работы" })).toHaveCount(0);
 });
 
 test("only the analysis is printed", async ({ page }) => {
@@ -162,6 +179,7 @@ test("only the analysis is printed", async ({ page }) => {
   const paper = page.locator(".progress-paper");
   await expect(paper).toBeVisible();
   await expect(paper).toContainText("Дроби · Анализ бумажной работы");
+  await expect(paper.locator("ol")).toHaveCSS("column-count", "1");
   await expect(paper).toContainText("Справились: 15 из 20 (75%)");
   await expect(toggle(page)).toBeHidden();
 });
@@ -174,7 +192,7 @@ test("a browser that keeps nothing says so, and a dictation has no such analysis
   const { state } = await open(page);
   await toggle(page).click();
   await students(page).fill("20");
-  await expect(panel(page)).toContainText("Браузер не сохраняет числа.");
+  await expect(panel(page)).toContainText("не уходите с этой вкладки");
   await wrong(page, 1).fill("3");
   await expect(hardest(page)).toHaveText(["Вопрос 1"]);
   state.of = dictation;

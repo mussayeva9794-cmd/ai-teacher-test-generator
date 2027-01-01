@@ -87,6 +87,23 @@ for (const [choose, sent] of [[null, 10], ["5", 5], ["Все (13)", 13]] as cons
   expect(requests).toEqual([{ questions: [...hardest, { variant: "Variant B", id: "q1" }].slice(0, sent) }]);
 });
 
+test("the chosen length is kept while the variant on the screen has no works for a moment", async ({ page }) => {
+  await openAnalytics(page, { of: longTest, attempts: longWorks });
+  const count = page.getByLabel("Сколько вопросов"), report = page.getByRole("button", { name: "Анализ работы", exact: true });
+  await count.selectOption("5");
+  await page.getByRole("button", { name: "Вариант B" }).click();
+  // The report loads the results again, for the analytics too.
+  let attempts = longWorks.slice(0, 1);
+  await page.route(`**/api/tests/${TEST_ID}/attempts?all=true`, route => route.fulfill({ json: { attempts } }));
+  await report.click();
+  await expect(page.getByText("По этому варианту ещё никто не сдал работу.")).toBeVisible();
+  await expect(count).toHaveCount(0);
+  attempts = longWorks;
+  await report.click();
+  await report.click();
+  await expect(count).toHaveValue("5");
+});
+
 test("a refusal is shown on the same page and the teacher can try again", async ({ page }) => {
   const requests = await openAnalytics(page, { answers: [409, 200] });
   await create(page).click();
