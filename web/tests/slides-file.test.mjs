@@ -181,10 +181,11 @@ test("a formula too complex for mathPlain keeps its meaning", () => {
     ["2\\sqrt[3]{x}", "2(³√x)"], ["x^3\\sqrt{2}", "x³(√2)"], ["\\sqrt[n]{a}^2", "(ⁿ√a)²"], ["\\sqrt2\\sin x", "(√2) sin x"], ["\\sqrt2+1", "√2+1"],
     // Fractions: before and after a factor, as a base, a mixed number and a product.
     ["x\\frac{a}{b}", "x(a/b)"], ["\\frac{a}{b}\\frac{c}{d}", "(a/b)(c/d)"], ["{\\frac{a}{b}}^2", "(a/b)²"], ["\\sum_{i=1}^{n}\\frac{1}{i}", "∑_(i=1)ⁿ(1/i)"],
-    ["2\\frac{1}{2}", "2 1/2"], ["2\\left(\\frac{1}{2}\\right)", "2(1/2)"], ["2\\frac{1}{2}x", "2(1/2)x"], ["\\int_0^1\\frac{1}{x}dx", "∫₀¹(1/x)dx"],
+    ["2\\frac{1}{2}", "2 1/2"], ["2\\left(\\frac{1}{2}\\right)", "2(1/2)"], ["2\\frac{1}{2}x", "2(1/2)x"], ["2\\frac{1}{2}\\,x", "2(1/2) x"],
+    ["2\\frac{1}{2}\\text{ км}", "2 1/2 км"], ["2\\frac{1}{2}\\text{км/ч}", "2 1/2 км/ч"], ["2\\frac{1}{2}\\,\\text{м}", "2 1/2 м"], ["2\\frac{1}{2}\\mathrm{kg}", "2 1/2 kg"], ["2\\frac{1}{2}\\%", "2 1/2 %"], ["5\\text{ км}^2", "5 км²"], ["\\int_0^1\\frac{1}{x}dx", "∫₀¹(1/x)dx"],
     // Longer bases, signs over and under, an empty base, cells of a matrix.
     ["{-x}^2", "(−x)²"], ["{x_1}^2", "(x₁)²"], ["x_1^2", "x₁²"], ["{ab}^n", "(ab)ⁿ"], ["a^{b^c}", "a^(b^(c))"], ["\\binom{n}{k}^2", "(C(n, k))²"], ["f'^2", "f′²"],
-    ["\\vec{a}^2", "a\u20D7²"], ["\\overrightarrow{AB}", "(AB)\u20D7"], ["\\overline{AB}^2", "(A\u0305B\u0305)²"], ["\\overbrace{a+b}^{n}", "(a+b)^(n)"], ["f\\circ g", "f∘g"], ["90^\\circ", "90°"],
+    ["\\vec{a}^2", "a\u20D7²"], ["\\overrightarrow{AB}", "AB\u20D7"], ["\\vec{AB}^2", "(AB\u20D7)²"], ["\\vec{a+b}", "(a+b)\u20D7"], ["\\overline{AB}^2", "(A\u0305B\u0305)²"], ["\\overbrace{a+b}^{n}", "(a+b)^(n)"], ["f\\circ g", "f∘g"], ["90^\\circ", "90°"],
     ["4{}_1^1\\mathrm{H}", "4 ₁¹H"], ["\\begin{pmatrix}1&-2\\\\3&4\\end{pmatrix}", "(1, −2; 3 4)"],
     // Names of functions.
     ["\\sin x\\cos x", "sin x cos x"], ["x\\ln y", "x ln y"], ["\\mathrm{tg}^2x", "tg²x"], ["\\operatorname{ctg}x", "ctg x"], ["\\lg x", "lg x"], ["\\log_a b", "log_(a)b"], ["2\\mathrm{NaOH}", "2 NaOH"],
@@ -199,4 +200,15 @@ test("both ways of writing a formula say the same", () => {
     assert.ok(mathPlain(`$${latex}$`), latex);
     assert.equal(same(longer(latex)), same(mathPlain(`$${latex}$`)), latex);
   }
+});
+
+test("backslashes that are not formulas stay as they are", async () => {
+  const programming = [
+    "Регулярное выражение \\d{3} означает", "Что выведет print(\"a\\nb{0}\")?", "Шаблон \\b[a-z]{2}\\b находит", "print(\"x\\ne\")", "\\t, \\n, \\w+, \\s{2,}, \\u{1F600}, \\x41",
+    "C:\\text\\new\\left\\right.txt", "D:\\temp\\fractions\\sqrt.py", "\\begin{tabular}", "\\new{x}",
+  ];
+  const { slides } = await build([q("multiple_choice", programming[0], { options: programming })]);
+  assert.deepEqual(slides[1].slice(1), [programming[0], ...programming.map((text, i) => `${"АБВГДЕЖЗ9"[i]}) ${text}`)]);
+  const typed = await build([q("short_answer", "\\dfrac{a}{b}, \\sqrt[3]{x}, \\left(1/2\\right), \\sqrt{\\frac{a}{b}}, 2 \\times 3, \\mathrm{tg} x, \\vec{AB}, a \\ne b")]);
+  assert.equal(typed.slides[1][1], "a/b, ³√x, (1/2), √(a/b), 2 × 3, tg x, AB\u20D7, a ≠ b");
 });

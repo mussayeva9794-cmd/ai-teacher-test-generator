@@ -12,7 +12,6 @@ const NAMESPACES = `xmlns:a="${DRAWING}/main" xmlns:r="${OFFICE}/relationships" 
 export type Block = { cells: string[]; bold?: boolean; color?: "tx1" | "tx2" | "accent1" | "accent2" };
 /** `size` is for the blocks, in points. Two-cell blocks make a table under the text, from `tableTop` down. A cover has a large title. */
 export type Slide = { title: string; blocks: Block[]; size: number; tableTop?: number; coverSize?: number };
-
 // In points; a slide is 960 by 540. LINE and GAP, the space above a paragraph, are parts of the letter size.
 export const MARGIN = 48, WIDTH = 960 - 2 * MARGIN, TOP = 72, HEIGHT = 432, LINE = 1.2, GAP = 0.35;
 const emu = (points: number) => Math.round(points * 12700);
@@ -61,7 +60,6 @@ const THEME = `${XML}<a:theme xmlns:a="${DRAWING}/main" name="Mugalim AI"><a:the
 /** Relationships rId1, rId2... to the parts given as [type, target]. */
 const links = (...parts: string[][]) => `${XML}<Relationships xmlns="${PACKAGE}/relationships">${parts.map(([type, target], i) =>
   `<Relationship Id="rId${i + 1}" Type="${type.startsWith("http") ? type : `${OFFICE}/relationships/${type}`}" Target="${target}"/>`).join("")}</Relationships>`;
-
 /** The finished file; `language` is for the spelling check. */
 export function pptx(title: string, slides: Slide[], language: string): Blob {
   const show = `${TYPE}.presentationml`;

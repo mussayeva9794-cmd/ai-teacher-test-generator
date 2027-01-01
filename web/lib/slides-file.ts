@@ -10,8 +10,8 @@ import { answerRow, choiceLabel, correctLabel, matchChoices, scrambledItems } fr
 // A test as a PowerPoint presentation: a slide for each question and, with the key, a slide with its answer after it.
 /** Letter sizes in points: the largest one that fits is used. A longer text goes over several slides. */
 const SIZES = [44, 36, 32, 28, 24, 20], SPLIT_SIZE = 24;
-// LaTeX that nobody put between dollar signs.
-const BARE_LATEX = /\\(?:[A-Za-z]+(?:\[[^\]]*\])?(?:\{(?:[^{}]|\{[^{}]*\})*\})+|(?:left|right|times|cdot|div|pm|leq?|geq?|neq?|approx|infty|circ|pi|alpha|beta)(?![A-Za-z]))/g;
+// LaTeX that nobody put between dollar signs. Only commands of formulas: \d{3}, \n and C:\temp are not LaTeX.
+const BARE_LATEX = /\\(?:(?:[dt]?frac|sqrt|binom|vec|overline|overrightarrow|text[a-z]*|math[a-z]+|operatorname)(?:\[[^\]]*\])?(?:\{(?:[^{}]|\{[^{}]*\})*\})+|(?:left|right)(?=[()[\]|])|(?:times|cdot|div|pm|leq?|geq?|neq?|approx|infty|circ|pi|alpha|beta)(?![A-Za-z"'`]))/g;
 const plain = (text: string) => mathParts(text).map((part, i) => i % 2 ? formulaText(part) : part.replace(BARE_LATEX, formulaText)).join("").replace(/\s+/g, " ").trim();
 /** Every line of the text is a paragraph of its own. */
 const lines = (text: string, look: Omit<Block, "cells"> = {}): Block[] =>
