@@ -92,3 +92,57 @@ test("a test of written or unfinished questions alone, or an empty one, has noth
   assert.deepEqual(boardQuestions([essay, dictation, { ...open, correct_answer: "" }]), { items: [], skipped: [1, 2, 3] });
   assert.deepEqual(boardQuestions([]), { items: [], skipped: [] });
 });
+
+const split = (...args) => board(...args).map(item => item.split && [item.split.options.map(option => option.count), item.split.unanswered, item.split.of]);
+
+test("each option shows how many students chose it, and how many gave no answer", () => {
+  // Options reach students shuffled, so an answer is found by its text, as the grader does.
+  const [{ split: found }] = board([choice], [{ c: "3" }, { c: " 3 " }, { c: "4" }, {}, { c: "" }, { c: null }]);
+  assert.deepEqual(found, { options: [{ count: 2, percent: 33 }, { count: 1, percent: 17 }], unanswered: 3, of: 6 });
+  const statement = { ...base, id: "t", type: "true_false", question: "0 is even", options: ["True", "False"], correct_answer: "True" };
+  assert.deepEqual(split([statement], [{ t: "False" }, { t: "False" }, { t: "True" }]), [[[1, 2], 0, 3]]);
+  const formula = { ...choice, options: ["$\\frac{1}{2}$", "$\\frac{1}{3}$"], correct_answer: "$\\frac{1}{2}$" };
+  assert.deepEqual(split([formula], [{ c: "$\\frac{1}{3}$" }]), [[[0, 1], 0, 1]]);
+});
+
+test("a student who ticked several options counts once for each of them", () => {
+  const [{ split: found }] = board([many], [{ m: ["2", "3"] }, { m: ["4", "2", "2"] }, { m: ["4"] }, { m: [] }]);
+  assert.deepEqual(found, { options: [{ count: 2, percent: 50 }, { count: 1, percent: 25 }, { count: 2, percent: 50 }], unanswered: 1, of: 4 });
+});
+
+test("rounding never turns one student into nobody or all but one into everybody", () => {
+  const works = Array.from({ length: 300 }, (_, i) => ({ c: i ? "3" : "4" }));
+  assert.deepEqual(board([choice], works)[0].split.options, [{ count: 299, percent: 99 }, { count: 1, percent: 1 }]);
+  assert.deepEqual(board([choice], [{ c: "3" }])[0].split.options.map(option => option.percent), [100, 0]);
+});
+
+test("typed answers, pairs, orders and problems are not counted on the board", () => {
+  const pairs = { ...base, id: "x", type: "matching", question: "Match", pairs: [{ left: "a", right: "1" }, { left: "b", right: "2" }] };
+  const order = { ...base, id: "y", type: "ordering", question: "Order", items: ["1", "2", "3"] };
+  const items = board([open, problem, pairs, order, dictation], [{ o: "Rude Name", p: "1", x: { a: "2" }, y: ["3", "2", "1"], d: "Rude Name" }]);
+  assert.equal(items.length, 5);
+  assert.ok(items.every(item => item.split === undefined));
+  assert.doesNotMatch(JSON.stringify(items), /Rude Name/);
+});
+
+test("answers to another version of the question are not counted", () => {
+  const today = edit => ({ today: [{ ...choice, ...edit }] });
+  assert.deepEqual(split([choice], [{ c: "3" }], today({ question: "3 + 1?" })), [undefined]);
+  assert.deepEqual(split([choice], [{ c: "3" }], today({ options: ["4", "3"] })), [undefined]);
+  // A link too old to tell its version: the chosen option is gone, though the right answer is still the same.
+  const old = { ...today({ options: ["4", "5"] }), versioned: false };
+  assert.equal(board([choice], [{ c: "3" }], old)[0].changed, false);
+  assert.deepEqual(split([choice], [{ c: "3" }], old), [undefined]);
+});
+
+test("only the students of this variant who were given the question are counted", () => {
+  const work = (id, variant_name, questions, answers) => ({ id, student_name: "S", variant_name, answers, versions: questionVersions(questions),
+    result: grade(personalizedVariant({ title: "T", instructions: "", questions }, "tok", id, true), answers) });
+  const attempts = [work("1", "A", [choice, many], { c: "3", m: ["2"] }), work("2", "A", [many], { m: ["4"] }), work("3", "B", [choice], { c: "3" })];
+  const items = boardItems(analyzeVariant("A", attempts, [choice, many]), [choice, many], attempts);
+  assert.deepEqual(Object.fromEntries(items.map(item => [item.question.id, [item.split.options.map(option => option.count), item.split.of]])), { c: [[1, 0], 1], m: [[1, 0, 1], 2] });
+});
+
+test("a total typed by the teacher does not hide how the class answered", () => {
+  assert.deepEqual(split([choice], [{ c: "3" }, { c: "4" }], { totals: { 0: 80 } }), [[[1, 1], 0, 2]]);
+});

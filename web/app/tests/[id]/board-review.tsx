@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { correctText } from "@/lib/answer-format";
-import type { BoardItem, BoardQuestion } from "@/lib/board-review";
+import type { AnswerSplit, BoardItem, BoardQuestion } from "@/lib/board-review";
 import type { Dictionary } from "@/lib/i18n/dictionaries";
 import { normalized } from "@/lib/scoring";
 import { scrambledOrder } from "@/lib/scramble";
@@ -42,6 +42,13 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
     const header = teams && dialog.current!.querySelector<HTMLElement>(".board-bar");
     if (header) dialog.current!.style.scrollPaddingTop = `${header.offsetHeight + parseFloat(getComputedStyle(header).top) + 12}px`;
     if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" }));
+    // How the class answered is there to be compared: when the options, better still with the question, fit between the bars, nothing of them stays behind one.
+    // On a phone that would leave no sign of the explanation below.
+    const list = shown && window.matchMedia("(min-width: 900px)").matches && dialog.current!.querySelector(".board-counted")?.getBoundingClientRect();
+    if (!list) return;
+    const top = dialog.current!.querySelector(".board-bar")!.getBoundingClientRect().bottom + 6, bottom = dialog.current!.querySelector(".board-nav")!.getBoundingClientRect().top - 6;
+    const start = [dialog.current!.querySelector("h2")!.getBoundingClientRect().top, list.top].find(from => list.bottom - from <= bottom - top);
+    if (start !== undefined) dialog.current!.scrollBy(0, Math.min(start - top, 0) || Math.max(list.bottom - bottom, 0));
   }, [shown]);
   // After the effect above: a question whose answer is already open starts from its wording too.
   useEffect(() => {
@@ -99,7 +106,7 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
         {item.topic && <p className="muted">{item.topic}</p>}
         <h2><MathText text={item.question.question} /></h2>
         {whole && item.question.type === "multiple_select" && <p className="muted">{t.student.selectAllHint}</p>}
-        <Choices question={item.question} shown={shown} mark={p.correct} />
+        <Choices question={item.question} shown={shown} p={p} split={"split" in item ? item.split : undefined} />
         {shown && item.question.explanation && <div className="board-answer"><b className="board-mark">{p.explanation}</b><p><MathText text={item.question.explanation} /></p></div>}
       </> : <>
         {teams ? <TeamResult p={p} teams={teams} /> : <h2>{p.boardDone}</h2>}
@@ -114,12 +121,17 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
   </div>, document.body);
 }
 
-/** What students choose from. Lists that hold the answer in their order come shuffled until it is shown. */
-function Choices({ question: q, shown, mark }: { question: BoardItem["question"]; shown: boolean; mark: string }) {
-  if (q.options) return <ol className="board-list" type="A">{q.options.map(option => {
+/** What students choose from; once the answer is shown, also how many chose each option. Lists that hold the answer in their order come shuffled until then. */
+function Choices({ question: q, shown, p, split }: { question: BoardItem["question"]; shown: boolean; p: Dictionary["testPage"]; split?: AnswerSplit }) {
+  const mark = p.correct;
+  if (q.options) return <><ol className={shown && split ? "board-list board-counted" : "board-list"} type="A">{q.options.map((option, i) => {
     const right = shown && (q.type === "multiple_select" ? q.correct_answers || [] : [q.correct_answer]).some(answer => normalized(answer) === normalized(option));
-    return <li key={option} className={right ? "board-right" : ""}><MathText text={option} />{right && <b className="board-mark">{mark}</b>}</li>;
-  })}</ol>;
+    const text = <MathText text={option} />, badge = right && <b className="board-mark">{mark}</b>;
+    return <li key={option} className={right ? "board-right" : ""}>{!shown || !split ? <>{text}{badge}</> : <div className={option.includes("$") ? "board-option board-formula" : "board-option"}><div>{text}</div>{badge}
+      <div className="board-split"><span>{p.boardPicked(split.options[i].count, split.of, split.options[i].percent)}</span><div className="item-bar" aria-hidden="true"><span style={{ width: `${split.options[i].percent}%` }} /></div></div></div>}</li>;
+  })}</ol>
+    {shown && split && (split.unanswered > 0 || q.type === "multiple_select") && <p className="board-split-note">
+      {[split.unanswered > 0 && p.itemUnanswered(split.unanswered), q.type === "multiple_select" && p.boardPickedMany].filter(Boolean).join(" · ")}</p>}</>;
   const pairs = q.type === "matching" && q.pairs || [];
   const items = q.type === "ordering" && q.items || [];
   if (shown && (pairs.length || items.length)) return <><b className="board-mark">{mark}</b><ol className="board-list">{[...pairs.map(pair => `${pair.left} — ${pair.right}`), ...items].map(line => <li key={line} className="board-right"><MathText text={line} /></li>)}</ol></>;

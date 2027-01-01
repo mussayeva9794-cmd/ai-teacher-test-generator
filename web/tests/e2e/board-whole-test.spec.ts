@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { withoutHas } from "./old-browser";
 
 // A whole test on the classroom board, straight from the editor, against mocked APIs (placeholder e2e build).
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "";
@@ -37,6 +38,20 @@ async function openTest(page: Page, variants: Record<string, object>, locale = "
 const opener = (page: Page) => page.getByRole("button", { name: "Провести на доске" });
 const onBoard = (page: Page) => page.getByRole("dialog", { name: "Провести на доске" });
 
+test("a browser that does not know :has() shows the answers of the whole test", async ({ page }) => {
+  await withoutHas(page);
+  const seen = await openTest(page, { "Variant A": wrap([choice, many]) });
+  await opener(page).click();
+  const board = onBoard(page);
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.locator(".board-right")).toHaveText(/^1Правильный ответ$/);
+  await expect(board.getByText("Две половины дают целое.")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  await expect(board.locator(".board-right")).toHaveCount(2);
+  expect(seen.errors).toEqual([]);
+});
+
 test("a teacher runs a test nobody has taken, from the first question to the last screen", async ({ page }) => {
   const seen = await openTest(page, { "Variant A": wrap([choice, essay, many, short]) });
   await expect(page.getByText("На доску не попадёт вопрос № 2")).toBeVisible();
@@ -51,7 +66,9 @@ test("a teacher runs a test nobody has taken, from the first question to the las
 
   // Space opens and closes the answer, the arrows go on: the mouse is not needed.
   await page.keyboard.press("Space");
-  await expect(board.locator(".board-right")).toHaveText(/^1Правильный ответ/);
+  await expect(board.locator(".board-right")).toHaveText(/^1Правильный ответ$/);
+  // Nobody has taken it, so there is nothing to count.
+  await expect(board.locator(".item-bar")).toHaveCount(0);
   await expect(board.getByText("Две половины дают целое.")).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(board.getByText("Вопрос 3")).toBeVisible();
