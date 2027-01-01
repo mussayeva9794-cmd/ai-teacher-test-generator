@@ -246,8 +246,6 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) for (con
   await page.getByRole("button", { name: "Разобрать на доске" }).click();
   const board = page.getByRole("dialog");
   await board.getByRole("button", { name: "Показать ответ" }).click();
-  // Sentences that wrap leave it less room: the question and the options come first.
-  if (explanation) await expect(board.getByText(explanation)).toBeInViewport(options === capitals[2] ? undefined : { ratio: 1 });
   // What the bars at the top and the bottom cover is in the viewport for the browser, but not for the class.
   const top = await board.locator(".board-bar").first().evaluate(bar => bar.getBoundingClientRect().bottom);
   const bottom = await board.locator(".board-nav").evaluate(bar => bar.getBoundingClientRect().top);
@@ -260,7 +258,26 @@ for (const [width, height] of [[1280, 720], [1366, 768], [1920, 1080]]) for (con
     for (const [start, end] of [counts[i], bars[i]]) { expect(start).toBeGreaterThanOrEqual(from); expect(end).toBeLessThanOrEqual(to); }
   }
   expect((await edges("h2"))[0][0]).toBeGreaterThanOrEqual(top);
+  // Sentences that wrap leave the explanation less room, but at least its label shows that it is there.
+  if (explanation) expect((await edges(options === capitals[2] ? ".board-answer .board-mark" : ".board-answer p"))[0][1]).toBeLessThanOrEqual(bottom);
   expect(await board.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
+});
+
+test("on a phone the explanation shows up under long options after the answer", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const options = ["Растение начнёт расти быстрее, потому что ему не мешает солнце", "Листья побледнеют, так как без света не образуется хлорофилл", "Ничего не изменится, ведь пищу растение получает через корни", "Корни отомрут первыми, а листья останутся зелёными надолго"];
+  await openResults(page, [attempt("a1", "Айгерим", { q3: options[0] }, [["q3", 0]], 0), attempt("a2", "Болат", {}, [["q3", 0]], 0)],
+    [{ ...questions[0], id: "q3", question: "Растение поставили в тёмный шкаф на неделю. Что с ним произойдёт?", options, correct_answer: options[1], explanation: "Хлорофилл образуется только на свету, поэтому без него листья теряют зелёный цвет." }]);
+  await page.getByRole("button", { name: "Показать аналитику" }).click();
+  await page.getByRole("button", { name: "Разобрать на доске" }).click();
+  const board = page.getByRole("dialog");
+  await board.getByRole("button", { name: "Показать ответ" }).click();
+  await expect(board.locator(".board-split")).toHaveCount(4);
+  const [top, bottom, label, right] = await board.evaluate(element => [".board-bar", ".board-nav", ".board-answer .board-mark", ".board-right"].map(name => element.querySelector(name)!.getBoundingClientRect()).map(({ top, bottom }) => [top, bottom]));
+  expect(label[0]).toBeGreaterThanOrEqual(top[1]);
+  expect(label[1]).toBeLessThanOrEqual(bottom[0]);
+  expect(right[0]).toBeGreaterThanOrEqual(top[1]);
+  expect(right[1]).toBeLessThanOrEqual(bottom[0]);
 });
 
 test("a browser that does not know :has() shows the answer and the counts too", async ({ page }) => {

@@ -43,7 +43,8 @@ export function BoardReview({ t, variant, wording, opener, onClose, ...given }: 
     if (header) dialog.current!.style.scrollPaddingTop = `${header.offsetHeight + parseFloat(getComputedStyle(header).top) + 12}px`;
     if (shown) [...dialog.current!.querySelectorAll(".board-right, .board-answer")].reverse().forEach(part => part.scrollIntoView({ block: "nearest" }));
     // How the class answered is there to be compared: when the options, better still with the question, fit between the bars, nothing of them stays behind one.
-    const list = shown && dialog.current!.querySelector(".board-counted")?.getBoundingClientRect();
+    // On a phone that would leave no sign of the explanation below.
+    const list = shown && window.matchMedia("(min-width: 900px)").matches && dialog.current!.querySelector(".board-counted")?.getBoundingClientRect();
     if (!list) return;
     const top = dialog.current!.querySelector(".board-bar")!.getBoundingClientRect().bottom + 6, bottom = dialog.current!.querySelector(".board-nav")!.getBoundingClientRect().top - 6;
     const start = [dialog.current!.querySelector("h2")!.getBoundingClientRect().top, list.top].find(from => list.bottom - from <= bottom - top);
