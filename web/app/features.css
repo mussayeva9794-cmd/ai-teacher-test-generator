@@ -390,6 +390,7 @@ ul.my-results li > :first-child { padding: 12px 0; }
 .sheet-numbers { overflow-wrap: anywhere; } .sheet-numbers summary { cursor: pointer; }
 .sheet-numbers p { margin: 6px 0; } .sheet-numbers ul { margin: 0; padding: 0; list-style: none; }
 .not-submitted ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 8px 18px; max-height: 260px; margin: 10px 0; padding: 0; overflow-y: auto; overflow-wrap: anywhere; list-style: none; background: linear-gradient(transparent, var(--surface) 70%) bottom / 100% 40px no-repeat local, linear-gradient(transparent, #38151a33) bottom / 100% 16px no-repeat; }
+.not-submitted .share-message textarea { max-height: 60vh; } .not-submitted .share-message p { margin: 0 0 6px; }
 .not-submitted .row { flex-wrap: wrap; overflow-wrap: anywhere; }
 
 /* Student email under the name in results, analytics and class progress. */

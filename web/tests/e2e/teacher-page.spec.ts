@@ -214,7 +214,7 @@ test("lists who has not submitted, copies the names and follows the results", as
   const calls = await openResults(page, state);
   await expect(block(page).getByText("Не сдали: 3 из 60")).toBeVisible();
   await expect(names(page)).toHaveText(["s60@school.kz", "Ученик 58", "Ученик 59"]);
-  await block(page).getByRole("button", { name: "Скопировать: 7А" }).click();
+  await block(page).getByRole("button", { name: "Скопировать список: 7А" }).click();
   await expect(block(page).getByRole("status")).toHaveText("Список скопирован.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("s60@school.kz\nУченик 58\nУченик 59");
   // The usual 10-second refresh updates the block without loading classes or every attempt again.
@@ -257,7 +257,7 @@ test("whole classes with long names fit a phone, scroll by keyboard and are copi
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   // Both classes miss the same students; the answer is shown only for the class whose button was pressed.
   await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error("denied")); });
-  await press(page, "Скопировать: 7А");
+  await press(page, "Скопировать список: 7А");
   await expect(block(page).getByRole("status")).toHaveText(["Не удалось скопировать. Выделите текст и скопируйте его вручную.", ""]);
 });
 
