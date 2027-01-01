@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { actorFromRequest, jsonError } from "@/lib/auth";
-import { isValidVariant } from "@/lib/assessment";
+import { hasVariantNames, isValidVariant } from "@/lib/question-validation";
 import { userClient } from "@/lib/supabase";
 
 type Context = { params: Promise<{ id: string }> };
@@ -14,10 +14,6 @@ export async function GET(request: NextRequest, { params }: Context) {
   if (error || !data) return jsonError("Test not found.", 404);
   return Response.json({ test: data });
 }
-
-// A generated test has four variants, a written work or a work on mistakes only "Variant A".
-const hasVariantNames = (names: string[]) => (names.length === 4 || names.length === 1) &&
-  names.every(name => ["Variant A", "Variant B", "Variant C", "Variant D"].includes(name)) && (names.length === 4 || names[0] === "Variant A");
 
 export async function PATCH(request: NextRequest, { params }: Context) {
   const actor = await actorFromRequest(request);

@@ -13,6 +13,7 @@ import { copyPrefix } from "@/lib/question-difficulty";
 import { editorQuestion, type PasteResult } from "@/lib/paste-questions";
 import { duplicateQuestion, MAX_QUESTIONS, moveQuestion } from "@/lib/question-order";
 import { copyTaken, type TakenQuestion } from "@/lib/take-questions";
+import { testFileName, writeTestFile } from "@/lib/test-file";
 import { blankQuestion, QuestionEditor } from "./question-editor";
 import { PasteQuestions } from "./paste-questions";
 import { TakeQuestions } from "./take-questions";
@@ -442,6 +443,24 @@ export default function TestPage() {
       router.push(`/tests/${copy.id}`);
     } catch (cause) { setError(err(cause, failed)); setBusy(false); creating.current = false; }
   }
+  /** Downloads the whole test, with its answers, as a file that another teacher opens at /create/file. */
+  async function giveToColleague() {
+    if (!test || creating.current || !window.confirm(t.testFile.confirm(dirty))) return;
+    creating.current = true;
+    try {
+      // The file holds what is on the page, so the edits are stored first, as before creating a link.
+      if (dirty && !await save()) return;
+      setError(""); setMessage("");
+      const text = writeTestFile(test);
+      if (!text) { setError(t.testFile.failed); return; }
+      const url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+      const anchor = document.createElement("a"); anchor.href = url; anchor.download = testFileName(test.title, t.testFile.fileNote); anchor.click();
+      // Phones may start reading the file a little later.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      setMessage(t.testFile.done);
+    } catch { setError(t.testFile.failed); }
+    finally { creating.current = false; }
+  }
 
   async function suggestScores() {
     if (!window.confirm(p.suggestNote)) return;
@@ -503,7 +522,7 @@ export default function TestPage() {
   // Sticks to the top of the screen on every tab: the pressed button may be far below the start of the page.
   const notice = (error || message) && <div className="page-notice">{error && <div className="error" role="alert">{error}</div>}{message && <div className="success" role="status">{message}</div>}<button type="button" className="btn" onClick={() => { setError(""); setMessage(""); }}>{p.qrClose}</button></div>;
   return <div className="wrap"><TeacherHeader current="tests" canLeave={canLeave} />
-    {!test ? <div className="panel">{error || p.loading}</div> : <><section className="page-head"><div className="eyebrow">{p.eyebrow(t.status[test.status])}</div><h1>{test.title}</h1><div className="row head-meta">{testMeta(test) ? <p className="muted">{testMeta(test)}</p> : <span />}<button type="button" className="btn" disabled={busy} onClick={() => void createFrom("duplicate", p.duplicateFailed)}>{p.duplicate}</button><Link className="btn" href={`/tests/${id}/print`} onClick={event => { if (!canLeave()) event.preventDefault(); }}>{p.printTest}</Link></div></section>
+    {!test ? <div className="panel">{error || p.loading}</div> : <><section className="page-head"><div className="eyebrow">{p.eyebrow(t.status[test.status])}</div><h1>{test.title}</h1><div className="row head-meta">{testMeta(test) ? <p className="muted">{testMeta(test)}</p> : <span />}<div className="without-ai"><button type="button" className="btn" disabled={busy} onClick={() => void createFrom("duplicate", p.duplicateFailed)}>{p.duplicate}</button><button type="button" className="btn" disabled={busy || Boolean(regenerating)} onClick={() => void giveToColleague()}>{t.testFile.give}</button><Link className="btn" href={`/tests/${id}/print`} onClick={event => { if (!canLeave()) event.preventDefault(); }}>{p.printTest}</Link></div></div></section>
       <div className={tab === "review" ? "toolbar save-bar" : "toolbar"}><div className="tabs">{[["review",p.tabReview],["share",p.tabShare],["results",p.tabResults]].map(([value,label]) => <button className={tab === value ? "active" : ""} key={value} onClick={() => { setTab(value); setMessage(""); }}>{label}</button>)}</div>{tab === "review" && <div className="row save-actions"><span className={dirty ? "save-state dirty" : "save-state"} role="status">{dirty ? p.unsaved : p.allSaved}</span><button className={dirty ? "btn primary" : "btn"} disabled={busy || !dirty || Boolean(regenerating)} onClick={() => save()}>{p.save}</button>{test.status === "draft" && <button className="btn primary" disabled={busy || Boolean(regenerating)} onClick={() => save("published")}>{p.publish}</button>}{test.status === "published" && <button className="btn ghost" disabled={busy || Boolean(regenerating)} onClick={() => { if (window.confirm(p.confirmArchive)) void save("archived"); }}>{p.archive}</button>}{test.status === "archived" && <button className="btn primary" disabled={busy || Boolean(regenerating)} onClick={() => save("published")}>{p.restore}</button>}</div>}{tab === "review" && notice}</div>
       {tab !== "review" && notice}
       {tab !== "results" && <div className="tabs" ref={variantTabs} style={{ marginBottom: 18 }}>{Object.keys(test.variants).map(name => <button key={name} className={variantName === name ? "active" : ""} onClick={() => { setVariantName(name); announce(""); }}>{variantLabel(name, t)}</button>)}</div>}
