@@ -651,6 +651,9 @@ export const kk: Dictionary = {
   student: {
     defaultName: "Оқушы",
     switchAccount: "Шығу / аккаунтты ауыстыру",
+    textSize: "Мәтін өлшемі",
+    textSizeSign: "Аа",
+    textSizes: { normal: "Қалыпты", large: "Үлкен", xlarge: "Өте үлкен" },
     statusLoading: "Жүктелуде...",
     statusSaved: "Сақталды",
     statusSavedNow: "Жаңа ғана сақталды",

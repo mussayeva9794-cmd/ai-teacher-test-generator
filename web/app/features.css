@@ -541,3 +541,42 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .kazakh-keys button[aria-pressed="true"] { border-color: currentColor; background: var(--line); }
 .kazakh-keys button:disabled { opacity: .5; cursor: default; }
 @media (min-width: 561px) { .kazakh-keys { grid-template-columns: repeat(10, 44px); } }
+
+/* Text size for students. Sizes here are px: the control itself does not jump when the text grows. */
+.text-size-toggle, .text-size-panel button { position: relative; flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: transparent; color: var(--ink); font-family: Manrope, sans-serif; font-weight: 800; line-height: 1; touch-action: manipulation; }
+.text-size-toggle { font-size: 16px; }
+.text-size-toggle::before { content: ""; position: absolute; inset: 4px 1px; border: 1px solid var(--line); border-radius: 10px; }
+.text-size-toggle[aria-expanded="true"]::before { border-color: currentColor; }
+.text-size-panel { position: absolute; top: calc(100% + 6px); left: 0; right: 0; display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 16px; border: 1px solid var(--line); border-radius: 17px; background: var(--surface); }
+.text-size-panel[hidden] { display: none; }
+.text-size-panel > span { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; }
+.text-size-panel button { border: 1px solid var(--line); border-radius: 11px; font-size: 15px; }
+.text-size-panel button:nth-of-type(2) { font-size: 21px; }
+.text-size-panel button:nth-of-type(3) { font-size: 27px; }
+.text-size-panel button[aria-pressed="true"] { border: 2px solid currentColor; text-decoration: underline 2px; text-underline-offset: 4px; }
+.text-size button:focus-visible { outline: 3px solid #b84255; outline-offset: 2px; }
+/* The open row pushes the page down instead of lying over it. */
+.topbar:has(.text-size-toggle[aria-expanded="true"]) { margin-bottom: 68px; }
+@media (max-width: 340px) { .student-shell .topbar { gap: 4px; } .student-shell .topbar .navlinks .btn { padding-inline: 2px; } }
+
+/* Larger text: everything sized in rem grows with the root; below is only what must wrap or stay in place on a phone. */
+:root[data-text-size="large"] { font-size: 120%; }
+:root[data-text-size="xlarge"] { font-size: 150%; }
+:root[data-text-size] body { overflow-wrap: anywhere; }
+:root[data-text-size] :is(.topbar, .row) { flex-wrap: wrap; }
+:root[data-text-size] .topbar > :last-child { margin-left: auto; }
+:root[data-text-size] .btn { overflow-wrap: break-word; }
+:root[data-text-size] .stack { grid-template-columns: minmax(0, 1fr); }
+/* A chosen pair takes several lines: only a list without the system look can wrap. */
+:root[data-text-size] .match-row select { -webkit-appearance: none; appearance: none; white-space: normal; overflow-wrap: anywhere; padding-right: 28px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23756d68' stroke-width='1.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; }
+:root[data-text-size] .order-list li > span { width: 100%; margin-bottom: 4px; }
+:root[data-text-size] .match-list b { flex: none; }
+:root[data-text-size] .option input { flex: none; width: 1.1rem; height: 1.1rem; }
+@media (max-width: 560px) {
+  :root[data-text-size] .page-head h1 { font-size: min(1.8rem, 10vw) !important; }
+  :root[data-text-size] .student-card > h1 { font-size: min(2.3rem, 11.5vw) !important; }
+  :root[data-text-size="xlarge"] .question-title { font-size: 1.15rem; }
+  :root[data-text-size="xlarge"] .math-field { padding-inline: 4px; font-size: 1.15rem; }
+  :root[data-text-size] :is(.student-card, .panel) { padding: 18px 14px; }
+  :root[data-text-size] :is(.option, .match-row, .order-list li > span) { padding-inline: 10px; }
+}

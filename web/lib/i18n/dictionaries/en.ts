@@ -653,6 +653,9 @@ export const en: Dictionary = {
   student: {
     defaultName: "Student",
     switchAccount: "Sign out / switch account",
+    textSize: "Text size",
+    textSizeSign: "Aa",
+    textSizes: { normal: "Normal", large: "Large", xlarge: "Very large" },
     statusLoading: "Loading...",
     statusSaved: "Saved",
     statusSavedNow: "Saved just now",

@@ -8,6 +8,7 @@ import { EmptyIllustration } from "../illustrations";
 import { LanguageSwitcher } from "../language-switcher";
 import { useT } from "../i18n-provider";
 import { MathText } from "../math-text";
+import { TextSize } from "../text-size";
 import { AnswerInput, type StudentQuestion } from "../s/[token]/answer-input";
 import { api } from "@/lib/client";
 import { browserClient } from "@/lib/supabase";
@@ -76,7 +77,7 @@ export default function PracticePage() {
     router.replace("/");
   }
 
-  return <div className="wrap"><header className="topbar"><Brand /><LanguageSwitcher /><nav className="navlinks" aria-label={t.nav.main}><Link className="btn ghost" href="/my">{p.myTests}</Link><button className="btn ghost" onClick={() => void signOut()}>{t.nav.signOut}</button></nav></header>
+  return <div className="wrap"><header className="topbar"><Brand /><LanguageSwitcher /><TextSize /><nav className="navlinks" aria-label={t.nav.main}><Link className="btn ghost" href="/my">{p.myTests}</Link><button className="btn ghost" onClick={() => void signOut()}>{t.nav.signOut}</button></nav></header>
     <section className="page-head"><div className="eyebrow">{p.eyebrow}</div><h1>{p.title}</h1><p className="muted">{p.lead}</p></section>
     {error && <div className="error" role="alert" style={{ marginBottom: 16 }}>{error}</div>}
     {loading ? <div className="panel">{t.common.loading}</div> : current && question ? <section className="panel stack page-enter">
