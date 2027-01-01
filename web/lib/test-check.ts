@@ -53,7 +53,8 @@ function answerOf({ type, correct_answer, correct_answers, items = [], pairs = [
 function factsOf(question: Question) {
   const { type, options, items } = question, parts = mathParts(question.question);
   return {
-    text: flat(question.question), answer: answerOf(question), // Other types may carry leftovers of any shape, which validation does not look at.
+    text: flat(question.question), answer: answerOf(question),
+    // Other types may carry leftovers of any shape, which validation does not look at.
     choices: list(type === "ordering" ? items : ["multiple_choice", "multiple_select", "true_false"].includes(type) ? options : []),
     exact: parts.flatMap((part, i) => i % 2 ? [part.replace(/\s+/g, "")] : part.match(EXACT) ?? []),
     words: parts.flatMap((part, i) => i % 2 ? [] : plain(part.replace(EXACT, " ")).match(/\p{L}{2,}/gu) ?? []).filter(word => !FILLER.test(word)),
@@ -109,7 +110,7 @@ function rightIsLongest(options: string[], right: number): boolean {
   return lengths[right] >= next * LONGER_TIMES && lengths[right] - next >= LONGER_BY;
 }
 
-/** Not so for a written work or a single question. */
+/** Whether there is anything to check: not in a written work or a single question. */
 export const canCheck = (questions: Question[]) => questions.filter(({ type }) => !isWrittenType(type)).length > 1;
 
 export function checkTest(questions: Question[]): TestCheck {
