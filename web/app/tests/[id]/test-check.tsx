@@ -1,0 +1,46 @@
+"use client";
+
+import { useId, useMemo, useState } from "react";
+import type { Dictionary } from "@/lib/i18n/dictionaries";
+import { checkTest, type Finding } from "@/lib/test-check";
+import type { Question } from "@/lib/types";
+
+// More buttons would hide the next remark; once these questions are fixed, the others take their place.
+const SHOWN = 12;
+
+/** Advice on the open variant, worked out again after every edit. It never stops the teacher. */
+export function TestCheck({ t, questions, variant }: { t: Dictionary; questions: Question[]; variant: string }) {
+  const c = t.check, id = useId();
+  const [open, setOpen] = useState(false);
+  const check = useMemo(() => checkTest(questions), [questions]);
+  if (!check) return null;
+  const { findings, skipped } = check;
+  const text = ({ kind, numbers: { length: n }, total, place = 0 }: Finding) =>
+    kind === "same" || kind === "conflict" ? c[kind] : kind === "position" ? c.position(place + 1, n, total) : c[kind](n, total);
+  function goTo(number: number) {
+    const card = document.getElementById(`question-${questions[number - 1].id}`);
+    if (!card) return;
+    // Only for this visit: otherwise every click on its margin would draw the ring.
+    card.tabIndex = -1;
+    card.addEventListener("blur", () => card.removeAttribute("tabindex"), { once: true });
+    card.focus({ preventScroll: true });
+    // Right below the sticky bar, whatever its height.
+    card.style.scrollMarginTop = `${(document.querySelector<HTMLElement>(".save-bar")?.offsetHeight ?? 0) + 24}px`;
+    card.scrollIntoView({ block: "start" });
+  }
+  return <div className="test-check">
+    <div className="row review-actions"><p className="muted small" id={`${id}-lead`}>{c.lead}</p><button type="button" className="btn" aria-expanded={open} aria-controls={id} aria-describedby={`${id}-lead`} onClick={() => setOpen(!open)}>{c.open}</button></div>
+    <div id={id} hidden={!open}>{open && <div className="stack" style={{ marginTop: 16 }}>
+      {/* Nothing is called clear when every question was left out. */}
+      <p role="status"><b>{findings.length ? c.found(findings.length, variant) : skipped.length < questions.length && c.clear(variant)}</b></p>
+      {findings.length > 0 && <ul className="test-check-list">{findings.map(finding => <li key={`${finding.kind}-${finding.numbers[0]}`}>
+        <p>{text(finding)}</p>
+        <div className="test-check-jump small"><span className="muted">{c.goTo}</span>
+          {finding.numbers.slice(0, SHOWN).map(number => <button type="button" className="btn" key={number} aria-label={`${c.goTo} ${number}`} onClick={() => goTo(number)}>{number}</button>)}
+          {finding.numbers.length > SHOWN && <span className="muted">{c.more(finding.numbers.length - SHOWN)}</span>}</div>
+      </li>)}</ul>}
+      {skipped.length > 0 && <p className="muted small">{c.skipped(skipped.join(", "), skipped.length > 1)}</p>}
+      <p className="muted small">{c.note}</p>
+    </div>}</div>
+  </div>;
+}

@@ -51,7 +51,7 @@ export function QuestionEditor({ t, question, index, count, canDelete, regenerat
   const editableOptions = question.type === "multiple_choice" || question.type === "multiple_select";
   const minOptions = question.type === "multiple_select" ? 3 : 2;
   const written = isWrittenType(question.type);
-  return <div id={`question-${question.id}`} className={problem ? "panel stack question-editor has-problem" : "panel stack question-editor"}>
+  return <div id={`question-${question.id}`} role="group" aria-label={p.question(index + 1)} className={problem ? "panel stack question-editor has-problem" : "panel stack question-editor"}>
     <div className="row"><span className="eyebrow">{p.question(index + 1)}</span><div className="row editor-actions"><span className="pill">{question.skill_tag || t.create[TYPE_LABEL[question.type]]}</span>
       <span className="row" style={{ gap: 4 }}><button type="button" className="btn ghost" data-move="-1" aria-label={`${p.up}: ${p.question(index + 1)}`} disabled={disabled || index === 0} onClick={() => onMove(-1)}>{p.up}</button>
       <button type="button" className="btn ghost" data-move="1" aria-label={`${p.down}: ${p.question(index + 1)}`} disabled={disabled || index === count - 1} onClick={() => onMove(1)}>{p.down}</button></span>
@@ -72,7 +72,8 @@ export function QuestionEditor({ t, question, index, count, canDelete, regenerat
     {question.type === "problem" && <ProblemFields t={t} question={question} edit={edit} />}
     {question.type === "dictation" && <DictationFields t={t} question={question} edit={edit} />}
     {question.type === "essay" && <EssayFields t={t} question={question} edit={edit} />}
-    {!written && <><label className="field">{p.bloomLevel}<select value={question.bloom_level || ""} onChange={e => edit(q => { if (e.target.value) q.bloom_level = e.target.value as BloomLevel; else delete q.bloom_level; })}><option value="">{p.bloomNone}</option>{BLOOM_LEVELS.map(level => <option key={level} value={level}>{t.labels.bloom[level]}</option>)}</select></label>
+    {!written && <><label className="field">{t.check.topicField}<input value={question.skill_tag || ""} maxLength={120} onChange={e => edit(q => { q.skill_tag = e.target.value; })} /></label>
+    <label className="field">{p.bloomLevel}<select value={question.bloom_level || ""} onChange={e => edit(q => { if (e.target.value) q.bloom_level = e.target.value as BloomLevel; else delete q.bloom_level; })}><option value="">{p.bloomNone}</option>{BLOOM_LEVELS.map(level => <option key={level} value={level}>{t.labels.bloom[level]}</option>)}</select></label>
     <label className="field">{p.explanation}<textarea value={question.explanation || ""} onChange={e => edit(q => { q.explanation = e.target.value; })} /></label></>}
     </fieldset>
   </div>;
