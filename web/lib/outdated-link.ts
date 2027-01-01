@@ -12,7 +12,8 @@ function canonical(value: unknown): unknown {
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, item]) => [key, canonical(item)])
     .filter(([, item]) => item !== undefined && item !== null && item !== "" && !(Array.isArray(item) && !item.length)));
 }
-const sorted = (list: unknown[] | undefined) => list?.map((item) => JSON.stringify(canonical(item))).sort();
+// Stored fields that the type of a question does not use are not validated: they may hold anything.
+const sorted = (list: unknown) => Array.isArray(list) ? list.map((item) => JSON.stringify(canonical(item))).sort() : list;
 
 /** What of a question reaches the student or the grader; the defaults are those of the grader. */
 function content(question: Question, { randomize, reveal_answers }: Settings) {
@@ -24,7 +25,7 @@ function content(question: Question, { randomize, reveal_answers }: Settings) {
     // The key of an essay is the teacher's private notes.
     correct_answer: type !== "essay" && question.correct_answer, correct_answers: sorted(question.correct_answers),
     explanation: reveal_answers && question.explanation,
-    variables: question.variables?.map((variable) => ({ ...variable, step: variable.step ?? 1 })),
+    variables: problem && question.variables?.map((variable) => ({ ...variable, step: variable.step ?? 1 })),
     tolerance: problem && (question.tolerance ?? 1), answer_kind: problem && (question.answer_kind ?? "number"),
     dictation_mode: type === "dictation" && (question.dictation_mode ?? "dictation"), grade_norms: type === "dictation" && dictationNorms(question),
     criteria: question.criteria, min_words: question.min_words || undefined,
@@ -39,7 +40,7 @@ export function outdatedQuestions(snapshot: TestVariant, saved: TestVariant, set
   const describe = (variant: TestVariant) => {
     const points = questionPoints(variant), questions = variant.questions.map((question) => content(question, settings));
     const worth = variant.questions.map((question, index) => JSON.stringify([questions[index], points?.get(question.id) ?? 1]));
-    return { questions, rest: JSON.stringify([(variant.instructions ?? "").trim(), settings.randomize ? worth.sort() : worth]) };
+    return { questions, rest: JSON.stringify([canonical(variant.instructions ?? ""), settings.randomize ? worth.sort() : worth]) };
   };
   const old = describe(snapshot), now = describe(saved), left = [...now.questions];
   for (const question of old.questions) {

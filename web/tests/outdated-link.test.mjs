@@ -78,6 +78,20 @@ test("instructions and points alone are a difference without a number of questio
   }
 });
 
+// Valid for students, though the fields hold values of a wrong type.
+const odd = { title: "Variant A", instructions: 5, questions: [{ ...question("s"), type: "short_answer", options: "x", pairs: "x", variables: [null], correct_answers: 7, criteria: 1, min_words: "x", explanation: 3 }, dictation] };
+
+test("oddly typed stored data is compared, not thrown at", () => {
+  for (const settings of [plain, shuffled, revealed]) {
+    assert.equal(differ(() => {}, settings, odd), null);
+    assert.equal(differ((v) => { v.questions[0].correct_answer = "two"; }, settings, odd), 1);
+    assert.equal(differ((v) => { v.instructions = "Hurry"; }, settings, odd), 0);
+    for (const value of ["x", 5, true, {}, [null], null]) assert.doesNotThrow(() => differ((v) => {
+      v.instructions = value; for (const key of ["options", "pairs", "items", "variables", "correct_answers", "criteria", "grade_norms", "explanation", "unit"]) v.questions[0][key] = value;
+    }, settings, odd));
+  }
+});
+
 // GET /api/tests/[id]/share with a mocked database.
 const modules = new Map([
   ["@/lib/auth", "export const actorFromRequest = async () => ({ id: 't1', role: 'teacher', accessToken: 'x' }); export const jsonError = (message, status = 400) => Response.json({ error: message }, { status });"],
@@ -116,4 +130,10 @@ test("the teacher gets a number for open outdated links only, and never the stor
   for (const table of ["web_share_links", "web_tests"]) assert.ok(published.asked.some(([from, key, value]) => from === table && key === "owner_id" && value === "t1"));
   // Nobody can open the links of an archived test; without the test the links are still listed.
   for (const row of [test1("archived"), { data: null, error: { message: "x" } }]) assert.deepEqual((await load(rows, row)).links.map(({ outdated }) => outdated), rows.map(() => null));
+});
+
+test("the links still load when a stored test is oddly typed", async () => {
+  const row = { id: "l", token: "l", variant_name: "Variant A", variant_snapshot: odd, settings: { randomize: true }, is_active: true, created_at: "", class_id: null };
+  const saved = edit((v) => { v.questions[0].question = "New?"; }, odd);
+  assert.deepEqual((await load([row], { data: { status: "published", variants: { "Variant A": saved } }, error: null })).links.map(({ outdated }) => outdated), [1]);
 });

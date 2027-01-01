@@ -73,7 +73,7 @@ for (const width of [360, 1280]) test(`after an edit the old link warns and is r
   // The form stands on variant A: the new link takes the variant of the old one.
   await page.getByRole("button", { name: "Вариант A" }).click();
   await expect(card(page, "old")).toContainText("Кто откроет её, получит старую версию: отличается 1 вопрос.");
-  await expect(card(page, "old")).toContainText("Уже сданные работы и оценки не изменятся.");
+  await expect(card(page, "old")).toContainText("Сданные работы и оценки не изменятся;");
   await expect(card(page, "other").getByText(warning)).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 

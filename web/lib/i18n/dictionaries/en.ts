@@ -518,7 +518,7 @@ export const en: Dictionary = {
     linkClassFallback: "class",
     linkNoClass: " · No class",
     linkOutdated: (n: number) => `The test was changed after this link was created. Students who open it get the old version: ${n ? `${n} ${s(n, "question differs", "questions differ")}` : "the order of questions, the instructions or the points differ"}.`,
-    linkOutdatedHint: "Create a new link and send it to your students. Work already submitted and its scores will not change. Students who submitted through the old link can take the test through the new one only if you allow a retake. Close the old link when nobody is working in it: once it is closed, unfinished work cannot be submitted.",
+    linkOutdatedHint: "Send students a new link. Submitted work and scores will not change; taking the test again needs your permission for a retake. Close the old link when nobody is working in it: unfinished work cannot be submitted after that.",
     linkRenew: "New link with the same settings",
     copy: "Copy",
     showQr: "QR for the board",
