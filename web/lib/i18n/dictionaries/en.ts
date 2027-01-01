@@ -762,7 +762,7 @@ export const en: Dictionary = {
     differ: "Where the classes clearly differ",
     more: (n: number, total: number) => `Showing the ${n} questions with the biggest differences out of ${total}. The rest are in the full list below.`,
     repeat: "Go over it again with:",
-    same: "There is no clear difference between the classes on any single question.",
+    same: "On no question is the difference big enough to say for sure that one class is weaker: it may be down to chance.",
     tooFew: (min: number) => `To tell which class is weaker, at least two classes need ${min} or more graded answers to a question.`,
     everywhere: (partly: boolean) => `Hard for everyone: below 50% in every class${partly ? " that had this question" : ""}`,
     few: (n: number, total: number) => n === total ? `too few answers to judge: ${n}` : `too few to judge: ${n} of ${total} graded`,

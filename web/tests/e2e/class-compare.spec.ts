@@ -119,7 +119,11 @@ test("few works, no clear difference and different variants are said plainly", a
   await shot(page, "ru-360-few");
   await page.unrouteAll();
   await openAnalytics(page, [...group("7А", 20, [18, 18, 18, 18]), ...group("7Ә", 20, [17, 17, 17, 17])]);
-  await expect(block(page)).toContainText("Заметной разницы между классами в отдельных вопросах нет.");
+  await expect(block(page)).toContainText("Ни в одном вопросе разница не настолько велика, чтобы уверенно назвать какой-то класс слабее: она может быть случайной.");
+  await page.unrouteAll();
+  await openAnalytics(page, [...group("7А", 5, [5, 5, 5, 5]), ...group("7Ә", 5, [2, 5, 5, 5])]);
+  await expect(block(page)).toContainText("она может быть случайной");
+  await expect(block(page)).not.toContainText("Разобрать ещё раз");
   await page.unrouteAll();
   const other = { ...variant, questions: variant.questions.map(question => ({ ...question, question: `Другой: ${question.question}` })) };
   await openAnalytics(page, [...group("7А", 20, [18, 18, 18, 18]), ...group("7Ә", 20, [1, 1, 1, 1], "Variant B")], { tests: { "Variant A": variant, "Variant B": other } });
