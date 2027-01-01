@@ -82,12 +82,13 @@ export function compareClasses(variants: TestRow["variants"], attempts: Work[], 
     const [place, ...also] = places.map(({ variant, number }) => ({ variant: names.length > 1 ? variant : undefined, number }));
     return { ...place, also, text, classes: results, gap, repeat: sure.filter(behind).map((row) => row.name), weak };
   });
+  const mean = ({ classes: results }: ComparedQuestion) => results.reduce((sum, row) => sum + (row.percent ?? 0), 0) / results.length;
   return {
     classes, questions,
     // Works by links without a class, or whose class is unknown.
     outside: attempts.length - classes.reduce((sum, row) => sum + row.works, 0),
     differ: questions.filter((question) => question.gap).sort((a, b) => b.gap - a.gap),
-    everywhere: questions.filter((question) => question.weak),
+    everywhere: questions.filter((question) => question.weak).sort((a, b) => mean(a) - mean(b)),
     // Some questions were answered by one class only: another variant, or an edit between the links.
     apart: shared.length < tasks.size,
     // Whether any question has enough answers in two classes to judge by.

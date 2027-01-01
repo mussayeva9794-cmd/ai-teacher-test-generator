@@ -83,7 +83,7 @@ test("five classes with a long name fit a phone, and the smallest one is not jud
 test("in Kazakh", async ({ page }) => {
   await openAnalytics(page, two, { locale: "kk" });
   await expect(block(page).getByRole("heading").first()).toHaveText("Сыныптарды салыстыру");
-  await expect(block(page)).toContainText("Қай сыныппен қайта талдау керек: 7Ә");
+  await expect(block(page)).toContainText("Мына сыныппен қайта талдаңыз: 7Ә");
   await fits(page);
   await shot(page, "kk-360");
 });
@@ -95,12 +95,37 @@ test("only the five biggest differences stand open, and a claim about all classe
   await openAnalytics(page, [...works, ...group("7Б", 25, [25, 25, 25, 25, 25, 25, 25, 25], "Variant B")], { tests: { "Variant A": many, "Variant B": other } });
   const open = block(page).locator(":scope > div").first();
   await expect(open.locator(".item-stat > b")).toHaveText([7, 6, 5, 4, 3].map(n => `Вопрос ${n} (Вариант A)`));
-  await expect(open).toContainText("Показаны 5 вопросов с самой большой разницей из 7.");
+  await expect(open).toContainText("Показано 5 вопросов из 7. Остальные — в полном списке ниже.");
   await expect(block(page).getByRole("heading", { name: "Трудно всем: меньше 50% в каждом классе, где был этот вопрос" })).toBeVisible();
   await block(page).locator("summary").click();
   await expect(block(page).locator("details .item-stat").first()).toContainText("Разобрать ещё раз: 7Ә");
   await fits(page);
   await shot(page, "ru-360-many");
+});
+
+test("what is hard for everyone names no class and is cut at five, the rest is in the full list", async ({ page }) => {
+  const many = { ...variant, questions: Array.from({ length: 8 }, (_, i) => ({ ...variant.questions[1], id: `q${i + 1}`, question: `Вопрос на тему ${i + 1}` })) };
+  // Question 1: 44% and 0%, a clear difference and hard for both.
+  await openAnalytics(page, [...group("7А", 25, [11, 7, 6, 5, 4, 3, 2, 25]), ...group("7Ә", 25, [0, 7, 6, 5, 4, 3, 2, 25])], { tests: { "Variant A": many } });
+  const lists = block(page).locator(":scope > div");
+  await expect(lists).toHaveCount(2);
+  await expect(lists.first()).toContainText("Разобрать ещё раз: 7Ә");
+  await expect(lists.last().getByRole("heading")).toContainText("Трудно всем");
+  await expect(lists.last().locator(".item-stat > b")).toHaveText([7, 6, 5, 4, 1].map(n => `Вопрос ${n}`));
+  await expect(lists.last().locator("li").filter({ hasText: "44%" })).toBeVisible();
+  await expect(lists.last()).not.toContainText("Разобрать ещё раз");
+  await expect(lists.last()).toContainText("Показано 5 вопросов из 7. Остальные — в полном списке ниже.");
+  await block(page).locator("summary").click();
+  const all = block(page).locator("details .item-stat");
+  await expect(all.locator("> b")).toHaveText([1, 2, 3, 4, 5, 6, 7, 8].map(n => `Вопрос ${n}`));
+  await expect(all.first()).toContainText("Разобрать ещё раз: 7Ә");
+  await fits(page);
+  await shot(page, "ru-360-hard");
+});
+
+test("with several classes the Kazakh advice is in the plural", async ({ page }) => {
+  await openAnalytics(page, [...group("7А", 25, [25, 25, 25, 25]), ...group("7Ә", 25, [5, 25, 25, 25]), ...group("7Б", 25, [6, 25, 25, 25])], { locale: "kk" });
+  await expect(block(page)).toContainText("Мына сыныптармен қайта талдаңыз: 7Ә, 7Б");
 });
 
 test("in English, with works waiting for the teacher", async ({ page }) => {

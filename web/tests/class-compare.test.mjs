@@ -104,6 +104,12 @@ test("a question that stands twice in a shuffled variant does not double the stu
   assert.deepEqual(six.differ, []);
 });
 
+test("hard for everyone goes from the hardest question on", () => {
+  const data = compare(A, [...group("l1", 25, [12, 2, 6]), ...group("l2", 25, [10, 3, 5])]);
+  assert.deepEqual(data.everywhere.map(({ number }) => number), [2, 3, 1]);
+  assert.deepEqual(data.questions.map(({ number }) => number), [1, 2, 3], "the full list keeps the order of the test");
+});
+
 test("hard for everyone speaks of the classes that had the question", () => {
   const b = [question("q1", "Другой"), question("q2", "Ещё один")];
   const data = compare({ ...A, "Variant B": variant(...b) }, [...group("l1", 9, [1, 9, 9]), ...group("l2", 9, [1, 9, 9]), ...group("l3", 9, [9, 9], { variant_name: "Variant B" }, b)]);
