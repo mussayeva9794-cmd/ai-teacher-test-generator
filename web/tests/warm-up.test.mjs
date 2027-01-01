@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { classTopics } from "../lib/class-topics.ts";
+import { missesMaterial } from "../lib/missing-material.ts";
 import { WARM_UP_SIZE, WARM_UP_TESTS, warmUpSets, warmUpTests } from "../lib/warm-up.ts";
 
 const ask = (id, skill_tag, question = `${skill_tag} ${id}?`, extra = {}) => ({ id, type: "short_answer", question, correct_answer: "4", explanation: "", skill_tag, ...extra });
@@ -32,15 +33,41 @@ test("the same question in several variants and tests appears once", () => {
   assert.match(sets[0][1].question.question, /^\d+ \+ 1\?$/, "a problem gets its example numbers");
 });
 
-test("written works, unfinished questions and those about a missing text or picture stay off", () => {
-  const kept = ["Что такое текст?", "Определите тип текста: научный или художественный?", "Мәтін дегеніміз не?", "Контекст — это что?", "Solve the equation", "График функции y = 2x — это прямая?", "Сурет салуды ұнататын суретші кім?", `По тексту: ${"длинный отрывок ".repeat(20)}`];
-  const dropped = ["Что по тексту сделал Абай?", "Прочитайте отрывок. Кто автор?", "Что изображено на рисунке?", "Найдите по данной таблице сумму", "Мәтін бойынша кім келді?", "Суретте не бейнеленген?", "Кестені қарап, жауап беріңіз", "According to the text, who came?", "Look at the picture. What is it?"];
+test("written works, unfinished questions and those about something that is not on the board stay off", () => {
   const questions = [
     ask("essay", "Т", "Моё лето", { type: "essay", criteria: [{ name: "С", points: 5 }] }), ask("dictation", "Т", "Пишите", { type: "dictation", dictation_mode: "dictation", correct_answer: "Кот спит." }),
     ask("empty", "Т", " "), ask("options", "Т", "?", { type: "multiple_choice", options: ["1"] }), null,
-    ...[...kept, ...dropped].map((text, i) => ask(`q${i}`, "Т", text)),
+    ask("picture", "Т", "Что изображено на рисунке?"), ask("leans", "Т", "В предыдущем задании найден x. Чему равен 2x?"), ask("good", "Т", "2 + 2?"),
   ];
-  assert.deepEqual(texts(warmUpSets([topic("Т")], [paper("t1", questions)])).flat(), kept);
+  assert.deepEqual(texts(warmUpSets([topic("Т")], [paper("t1", questions)])), [["2 + 2?"]]);
+});
+
+const long = "длинный отрывок ".repeat(20);
+const MISSING = [
+  "Мәтіннің негізгі ойы қандай?", "Какова основная мысль текста?", "Определите тему текста.", "Суретті сипаттаңыз", "Чему равен угол ABC на чертеже?", "Используя график, найдите f(2)",
+  "Прочитайте стихотворение и назовите автора.", "What does the diagram below show?", "Using the graph, find y", "What is the main idea of the passage?",
+  "Что по тексту сделал Абай?", "Прочитайте отрывок. Кто автор?", "Прочитайте текст: «Кот спит». Кто спит?", "Что изображено на рисунке?", "Рассмотрите рисунок 2.", "Найдите по данной таблице сумму", "Сколько учеников указано в таблице?",
+  "Рассмотрите схему. Что это?", "По графику функции y = f(x) найдите нули", "Какая страна отмечена на карте цифрой 1?", "Кто главный герой рассказа?", "Определите по приведённому чертежу длину AB",
+  "Мәтін бойынша кім келді?", "Суретте не бейнеленген?", "1-суреттегі бұрышты табыңыз", "Кестені қарап, жауап беріңіз", "Диаграмма бойынша ең үлкен мәнді табыңыз", "Төмендегі сызбадан бұрышты табыңыз", "Картадан Алматыны көрсетіңіз", "График бойынша жылдамдықты табыңыз", "Әңгіменің басты кейіпкері кім?", "Өлеңді оқып, ұйқасын табыңыз", "Үзіндіні оқыңыз",
+  "According to the text, who came?", "Look at the picture. What is it?", "What is shown in the figure?", "Who is the hero of the story?",
+  `${long} Что изображено на рисунке?`, `${long} Суретті сипаттаңыз`, `${long} Using the graph, find y`,
+  "В предыдущем задании найден x. Чему равен 2x?", "Подставьте ответ из вопроса 3", "Алдыңғы тапсырмадағы x нешеге тең?", "3-сұрақтың жауабын екіге көбейтіңіз", "Use the previous answer", "Take the result of question 3",
+];
+const COMPLETE = [
+  "В каком текстовом редакторе можно вставить формулу?", "Что можно сделать в текстовом процессоре?", "Какие ткани делают в текстильной промышленности?", "Что изучают в схемотехнике?", "Что выставляют в картинной галерее?", "Найдите 7 · 8 по таблице умножения", "What happens in the map function of Python?",
+  "Что такое текст?", "Контекст — это что?", "Какая программа служит для набора текста?", "Мәтін дегеніміз не?", "Қай бағдарлама мәтіндік редактор болып табылады?", "Сурет салуды ұнататын суретші кім?", "Көбейту кестесі бойынша 7 · 8 нешеге тең?",
+  "График функции y = 2x — это прямая?", "Какая точка лежит на графике функции y = 2x?", "Какой элемент стоит первым в периодической таблице?", "Кто написал картину «Девятый вал»?", "Кто автор стихотворения «Парус»?", "Что такое контурная карта?", "Столица Казахстана?", "Сколько будет 15% от 200?", "Қазақстанның астанасы қай қала?",
+  "Solve the equation 2x = 6", "Which element is first in the periodic table?", "Who wrote the poem 'If'?", "Which program is a text editor?", `По тексту: ${long}`,
+];
+test("questions that point at a text, a picture or another question are recognised, others are not", () => {
+  assert.deepEqual(MISSING.filter((question) => !missesMaterial(question)), [], "must be skipped");
+  assert.deepEqual(COMPLETE.filter(missesMaterial), [], "must stay");
+});
+
+test("a very long question is checked at once", () => {
+  const started = performance.now();
+  for (const part of ["на ", "в а ", "the a ", "а", " ", "использу", "мәтін "]) missesMaterial(part.repeat(20000 / part.length));
+  assert.ok(performance.now() - started < 1000);
 });
 
 test("deleted, emptied and relabelled tests give nothing and break nothing", () => {

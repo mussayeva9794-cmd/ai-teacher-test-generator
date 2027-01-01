@@ -17,7 +17,7 @@ const essay = { ...base, id: "b", type: "essay", skill_tag: long, question: "М�
 type Reply = { status?: number; questions?: object[] };
 const good: Record<string, Reply> = { t1: { questions: [...t1, sum] }, t2: { questions: [percent] } };
 
-async function openTopics(page: Page, tests: Record<string, Reply>, { width = 1280, height = 800, locale = "ru" } = {}) {
+async function openTopics(page: Page, tests: Record<string, Reply>, { width = 1280, height = 800, locale = "ru", second = false } = {}) {
   const seen = { tests: [] as string[], writes: [] as string[], errors: [] as string[] };
   page.on("pageerror", error => seen.errors.push(error.message));
   page.on("request", request => { if (request.method() !== "GET") seen.writes.push(request.url()); });
@@ -28,15 +28,16 @@ async function openTopics(page: Page, tests: Record<string, Reply>, { width = 12
     JSON.stringify({ access_token: "a", refresh_token: "r", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: teacher }),
   ]);
   await page.route(`${supabaseUrl}/**`, route => route.fulfill({ json: teacher }));
-  await page.route("**/api/classes", route => route.fulfill({ json: { classes: [{ id: "c1", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: [] }] } }));
+  await page.route("**/api/classes", route => route.fulfill({ json: { classes: [{ id: "c1", name: "7А", is_active: true, created_at: "2026-09-01T00:00:00Z", web_class_members: [] }].flatMap(row => [row, ...(second ? [{ ...row, id: "c2", name: "7Б" }] : [])]) } }));
   await page.route(/\/api\/classes\/c1\/progress/, route => route.fulfill({ json: topics }));
   await page.route("**/api/tests/*", route => {
     const id = new URL(route.request().url()).pathname.split("/").pop()!, { status = 200, questions } = tests[id] ?? { status: 404 };
     seen.tests.push(id);
     return route.fulfill({ status, json: questions ? { test: { id, variants: { "Variant A": { title: "", instructions: "", questions } } } } : { error: status === 404 ? "Test not found." : "Down" } });
   });
+  await page.route(/\/api\/classes\/c2\/progress/, route => route.fulfill({ json: { ...topics, topics: [topic("Пайыздар", 52, [["t2", "p"]])] } }));
   await page.goto("/classes");
-  await page.locator(".topic-groups button[aria-expanded]").click();
+  await page.locator(".topic-groups button[aria-expanded]").first().click();
   await expect(page.locator(".topic-groups .item-stat")).toHaveCount(2);
   return seen;
 }
@@ -92,6 +93,14 @@ test("without suitable questions the teacher is told so, and no board opens", as
   expect(seen.errors).toEqual([]);
 });
 
+test("when no test could be opened, the teacher is not told that the questions do not fit", async ({ page }) => {
+  await openTopics(page, {});
+  await page.getByRole("button", { name: "Разминка на доске" }).click();
+  await expect(page.getByText("Тесты по этим темам не удалось открыть.")).toBeVisible();
+  await expect(page.getByText("Подходящих вопросов не нашлось")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("a failed load is an error that can be tried again, and one failed test does not stop the rest", async ({ page }) => {
   const tests: Record<string, Reply> = { t1: { status: 503 }, t2: { status: 503 } };
   await openTopics(page, tests);
@@ -103,13 +112,68 @@ test("a failed load is an error that can be tried again, and one failed test doe
   await opener.click();
   await expect(page.getByRole("dialog").getByText("1 из 1")).toBeVisible();
   await expect(page.locator(".topic-groups .error")).toHaveCount(0);
+
+  // What was missing is asked for again the next time.
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+  tests.t1 = good.t1;
+  await opener.click();
+  await expect(page.getByRole("dialog").getByText("1 из 5")).toBeVisible();
+});
+
+/** Holds the answer for the first test until the returned function is called. */
+async function hold(page: Page) {
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/tests/t1", async route => { await held; await route.fallback(); });
+  return release;
+}
+
+test("with two classes only the warm-up started last opens", async ({ page }) => {
+  const seen = await openTopics(page, good, { second: true });
+  const release = await hold(page);
+  await page.locator(".topic-groups button[aria-expanded]").nth(1).click();
+  const openers = page.getByRole("button", { name: "Разминка на доске" });
+  await expect(openers).toHaveCount(2);
+  const [first, second] = [openers.first(), page.locator(".class-card").nth(1).getByRole("button", { name: "Разминка на доске" })];
+  await first.click();
+  await second.click();
+  const board = page.getByRole("dialog");
+  await expect(board.getByText("1 из 1")).toBeVisible();
+  const answered = page.waitForResponse("**/api/tests/t1");
+  release();
+  await answered;
+  await expect(page.locator(".class-card").first().getByRole("button", { name: "Разминка на доске", includeHidden: true })).toBeEnabled();
+  await expect(board).toHaveCount(1);
+  await expect(board.getByText("1 из 1")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(board).toHaveCount(0);
+  await expect(second).toBeFocused();
+  // The first class has its questions ready.
+  await page.locator(".class-card").first().getByRole("button", { name: "Разминка на доске" }).click();
+  await expect(board.getByText("1 из 5")).toBeVisible();
+  expect(seen.errors).toEqual([]);
+  expect(seen.tests.filter(id => id === "t1")).toHaveLength(1);
+});
+
+test("the board does not come up over what the teacher has started meanwhile", async ({ page }) => {
+  await openTopics(page, good);
+  const release = await hold(page);
+  await page.getByRole("button", { name: "Разминка на доске" }).click();
+  const field = page.locator(".class-card textarea");
+  await field.fill("new@school.kz");
+  release();
+  const opener = page.getByRole("button", { name: "Разминка на доске" });
+  await expect(opener).toBeEnabled();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await opener.click();
+  await expect(page.getByRole("dialog").getByText("1 из 5")).toBeVisible();
 });
 
 test("the button is busy while the questions load", async ({ page }) => {
   await openTopics(page, good);
-  let release = () => {};
-  const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route("**/api/tests/t1", async route => { await held; await route.fallback(); });
+  const release = await hold(page);
   await page.getByRole("button", { name: "Разминка на доске" }).click();
   await expect(page.getByRole("button", { name: "Подбираем вопросы" })).toBeDisabled();
   release();

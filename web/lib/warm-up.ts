@@ -2,6 +2,7 @@
 
 import { boardQuestions, type BoardQuestion } from "./board-review";
 import { topicKey, type ClassTopic } from "./class-topics";
+import { missesMaterial } from "./missing-material";
 import { taskKey } from "./mistakes-test";
 import type { TestRow } from "./types";
 
@@ -10,17 +11,6 @@ export const WARM_UP_SIZE = 5;
 export const WARM_UP_TESTS = 6;
 
 type Topic = Pick<ClassTopic, "name" | "hard">;
-
-// A question that sends the student to a text or a picture, which the board does not have. Wording alone tells, so a doubtful one is left out;
-// a long question probably holds its text itself.
-const MATERIAL = new RegExp([
-  String.raw`(?<!\p{L})(?:в|во|из|по|к|на|согласно|прочита\p{L}+|рассмотри\p{L}*)\s+(?:\p{L}+\s+)?(?:текст|отрыв|рисун|картин|схем|диаграмм|график|карт(?:а|е|у|ы|ой)(?!\p{L}))`,
-  String.raw`(?<!\p{L})по\s+(?:\p{L}+\s+)?таблиц`,
-  String.raw`(?<!\p{L})(?:мәтін|үзінді|сурет|сызба|диаграмма|кесте|карта|график)(?:(?:[дт]е|да|[дт]егі|дағы|[ндт]ен|дан)(?!\p{L})|\p{L}{0,3}\s+(?:бойынша|қара|оқы))`,
-  String.raw`(?<!\p{L})(?:according to|in|from|read|on|see|look at)\s+(?:the|this)\s+(?:\p{L}+\s+)?(?:text|passage|extract|picture|figure|diagram|chart|graph|map)(?!\p{L})`,
-].join("|"), "iu");
-const OWN_TEXT = 250;
-const needsMaterial = (text: string) => text.length < OWN_TEXT && MATERIAL.test(text);
 
 /** One from each list in turn: the first of every list, then the second of every list, and so on. */
 function inTurn<T>(lists: T[][]): T[] {
@@ -40,7 +30,7 @@ export function warmUpSets(topics: Topic[], tests: Pick<TestRow, "id" | "variant
   const seen = new Set<string>();
   const all = tests.flatMap(({ id, variants }) => Object.values(variants ?? {}).flatMap((variant) => {
     const questions = Array.isArray(variant?.questions) ? variant.questions.filter(Boolean) : [];
-    return boardQuestions(questions).items.filter(({ question }) => !needsMaterial(question.question)).map(({ number, question }) => (
+    return boardQuestions(questions).items.filter(({ question }) => !missesMaterial(question.question)).map(({ number, question }) => (
       // A problem is compared as it was written, not by its example numbers.
       { test: id, question, key: taskKey(questions[number - 1]), topic: topicKey(String(question.skill_tag ?? "")) }));
   }));
