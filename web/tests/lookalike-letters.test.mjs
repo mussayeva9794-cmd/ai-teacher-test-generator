@@ -111,6 +111,31 @@ test("one wrong first letter counts where the student types the answer", () => {
   for (const text of ["\u0041стана = 5", "\u0041стана 2", "\u0041стана + \u004Dосква", "x = \u0070ека", "XXғасыр", "\u0045КИН", "\u0054ПЛ", "\u0050тм", "\u0054зм", "MПа", "кBт"]) assert.deepEqual(typed(text).words, [], text);
 });
 
+test("a typed word whose other letters are all in both alphabets is corrected too", () => {
+  const typed = (type, correct_answer, extra = {}) => fixQuestion({ id: "t", type, question: "Сұрақ", explanation: "", skill_tag: "", correct_answer, ...extra });
+  const words = [["\u0043ахар", "Сахар"], ["\u0063ахар", "сахар"], ["\u0043оус", "Соус"], ["\u0070оса", "роса"], ["\u0058ор", "Хор"], ["\u004Fсе", "Осе"], ["\u0043АХАР", "САХАР"]];
+  for (const [from, to] of words) {
+    for (const type of ["short_answer", "dictation"]) assert.deepEqual(typed(type, from), { question: { ...typed(type, to).question }, words: [from], typed: true }, `${to} ${type}`);
+    keeps(from);
+    assert.deepEqual(typed("multiple_choice", from, { options: [from, "тұз"] }).words, []);
+    assert.deepEqual(typed("short_answer", "тұз", { explanation: from, question: `Сұрақ ${from}` }).words, []);
+  }
+  for (const text of ["\u0054ср", "\u0043су", "\u0050пара", "\u004BОН", "\u0048СООН", "\u0041ВС", "\u0041ВСЕ", "\u004Fху", "\u0063ос", "\u0043ахар 5", "\u0043ахар = \u0070оса", "Vср", "Rсе", "\u0058Хв"]) {
+    assert.deepEqual(typed("short_answer", text).words, [], text);
+  }
+  // In an English question this may as well be "Too".
+  assert.deepEqual(fixQuestion({ id: "t", type: "short_answer", question: "Fill the gap", explanation: "", skill_tag: "", correct_answer: "\u0054оо" }).words, []);
+});
+
+test("the language is read from every text of the question, the criteria of an essay too", () => {
+  const essay = { id: "e", type: "essay", question: "Write about school", explanation: "", skill_tag: "", correct_answer: "", criteria: [{ name: `Урок в Zoom${E}`, points: 5 }] };
+  assert.deepEqual(fixQuestion(essay), { question: essay, words: [], typed: false });
+  const two = { ...essay, criteria: [{ name: `Zoom${E}`, points: 5 }, { name: "Грамотность", points: 5 }] };
+  assert.deepEqual(fixQuestion(two).words, []);
+  assert.equal(fixQuestion({ ...essay, criteria: [{ name: `The languag${E}`, points: 5 }] }).question.criteria[0].name, "The language");
+  assert.deepEqual(fixQuestion({ ...essay, question: `Write about Zoom${E}`, criteria: [], source_reference: "Учебник" }).words, []);
+});
+
 test("a work of one question is offered the check only for its letters", () => {
   const { short_answer, dictation } = samples;
   const clean = [fixQuestion(short_answer).question, fixQuestion(dictation).question];

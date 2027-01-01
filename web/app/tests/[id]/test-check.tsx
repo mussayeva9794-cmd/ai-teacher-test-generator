@@ -46,7 +46,7 @@ export function TestCheck({ t, questions, variant, disabled, onFixLetters }: { t
           {finding.numbers.slice(0, SHOWN).map(number => <button type="button" className="btn" key={number} aria-label={`${c.goTo} ${number}`} onClick={() => goTo(number)}>{number}</button>)}
           {finding.numbers.length > SHOWN && <span className="muted">{c.more(finding.numbers.length - SHOWN)}</span>}</div>
         {/* The button goes away with the remark; the focus stays in the check. */}
-        {finding.letters && <div className="row review-actions"><p className="muted small">{c.fixLettersNote}</p><button type="button" className="btn" disabled={disabled} onClick={() => { onFixLetters(); toggle.current?.focus({ preventScroll: true }); }}>{c.fixLetters}</button></div>}
+        {finding.letters && <div className="row review-actions"><p className="muted small">{c.fixLettersNote}</p><button type="button" className="btn" disabled={disabled} onClick={() => { onFixLetters(); setKept(variant); toggle.current?.focus({ preventScroll: true }); }}>{c.fixLetters}</button></div>}
       </li>)}</ul>}
       {skipped.length > 0 && <p className="muted small">{c.skipped(skipped.join(", "), skipped.length > 1)}</p>}
       <p className="muted small">{c.note}</p>

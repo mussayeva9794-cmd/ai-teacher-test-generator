@@ -36,6 +36,8 @@ const INDEX = new RegExp(`^(?:${[
   "су|судың|ауа|мұз|мұздың|газ|бу|темір|мыс|қорғасын|алюминий|сынап|дене|дененің|жер|жердің|күн|күннің",
   "век[а-я]*|класс[а-я]*|четверт[а-я]*|ғасыр[а-яәғқңөұүһі]*|тоқсан[а-яәғқңөұүһі]*|сынып[а-яәғқңөұүһі]*|[ндт][ыі]ң",
 ].join("|")})$`, "i");
+// Every letter of "Cахар" is in both alphabets, but so it is in "KОН", "HСООН", "AВС", "Oху" and "cос".
+const UNCLEAR = /^(?:[A-Z][СНОКРВІ]+|\p{Lu}{1,4}|[oOxXyY][хоу]+|[cC]ос)$/u;
 // An answer with a digit or a sign between numbers is notation; a dictation may well hold a date.
 const NOTATION = { short_answer: /[\d=+*/^<>≤≥≈≠·×÷√−]/, dictation: /[=+*/^<>≤≥≈≠·×÷√−]/ };
 
@@ -62,6 +64,7 @@ function fixWord(word: string, { latin: amongLatin, strict }: Place): string {
     const table = RUSSIAN.test(word) ? { ...TO_CYRILLIC, Y: "У" } : TO_CYRILLIC;
     return latin.every(letter => table[letter]) && !isSign(word, strict) && (ALL_CAPITALS.test(word) || VOWEL.test(swap(table))) ? swap(table) : word;
   }
+  if (strict && !amongLatin && INDEXED.test(word) && TO_CYRILLIC[word[0]] && !isSign(word, strict) && !UNCLEAR.test(word)) return swap(TO_CYRILLIC);
   if (latin.every(letter => TO_CYRILLIC[letter]) || ALL_CAPITALS.test(word)) return word;
   const fixed = swap(TO_LATIN);
   return VOWEL.test(fixed) && !LATIN_SIGN.test(fixed) && !INDEXED.test(word) && (amongLatin || LATIN.test(letters.at(-1)!)) ? fixed : word;
@@ -84,7 +87,8 @@ export function fixQuestion(source: Question): Fixed {
   const question = structuredClone(source), words = new Set<string>();
   const { type, options } = question;
   // One field is too little to tell the language: the option "Zoomе" belongs to a Russian question.
-  const latin = isLatin(textOf([question.question, options, question.correct_answer, question.pairs, question.items, question.explanation, question.skill_tag]));
+  const latin = isLatin(textOf([question.question, options, question.correct_answer, question.correct_answers, question.pairs, question.items,
+    question.explanation, question.skill_tag, question.criteria, question.source_reference, question.unit]));
   const fix = <T,>(value: T, strict = false) => (typeof value === "string" ? fixText(value, word => words.add(word), { latin, strict }) : value) as T;
   const fixFields = <T extends object>(list: T[] | undefined, ...fields: (keyof T)[]) => {
     if (Array.isArray(list)) for (const item of list) if (item && typeof item === "object") for (const field of fields) item[field] = fix(item[field]);

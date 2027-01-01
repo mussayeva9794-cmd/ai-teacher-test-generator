@@ -177,6 +177,20 @@ for (const [name, list, corrected] of [
   });
 }
 
+test("the check opened on another variant does not vanish after the correction", async ({ page }) => {
+  const { panel, button } = await open(page, [fine, [{ ...dictation, correct_answer: "М\u0061ма мыла раму." }], [dictation]]);
+  await button.click();
+  await page.getByRole("button", { name: "Вариант B", exact: true }).click();
+  await panel.getByRole("button", { name: "Исправить буквы" }).click();
+  await expect(panel.locator("li")).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(panel.getByRole("status")).toHaveText("Вариант B: букв из другого алфавита не найдено.");
+  await expect(page.locator(".page-notice")).toContainText("Буквы исправлены в 1 слове.");
+  // A clean dictation still has nothing to check.
+  await page.getByRole("button", { name: "Вариант C", exact: true }).click();
+  await expect(button).toHaveCount(0);
+});
+
 // Set to a folder to look at the panel.
 const shots = process.env.CHECK_SHOTS;
 
