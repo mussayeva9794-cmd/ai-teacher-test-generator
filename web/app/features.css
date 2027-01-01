@@ -142,8 +142,8 @@ body:has(.ML__keyboard.is-visible) .student-preview { padding-bottom: 340px; }
 /* How many students chose the option: the bars of one question share a scale, so the text beside them has a fixed width. */
 .board-chosen { display: grid; grid-template-columns: minmax(0, 1fr) 12em; align-items: center; gap: .8em; font-size: .7em; white-space: normal; }
 .board-chosen .item-bar { height: .8em; }
-/* On a wide screen the bars stand beside the options: opening the answer does not push the question away. */
-@media (min-width: 900px) { .board-option { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 1em; } }
+/* On a wide screen the bars stand beside the options: opening the answer does not push the question away. A formula may not fit in half the width, so there they stay below. */
+@media (min-width: 900px) { .board-list:not(:has(.katex)) .board-option { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 1em; } }
 .board-right .item-bar span { background: var(--good); }
 .board-body .board-counted { margin-top: .8em; font-size: .75em; }
 .board-columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1em; }

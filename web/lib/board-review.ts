@@ -38,8 +38,10 @@ function classChoices({ id, type, options = [] }: Question, version: string, wor
   const same = works.filter((work) => work.versions?.[id] === version);
   // A student who took the test by two links counts once, with the newest work: they come first.
   const answers = [...new Map([...same].reverse().map((work) => [work.student_id ?? work.id, work.answers?.[id]])).values()];
-  const given = answers.filter((answer) => !isEmpty(answer)).map((answer) => new Set((Array.isArray(answer) ? answer : [answer]).map(normalized)));
-  const counts = options.map((option) => given.filter((chosen) => chosen.has(normalized(option))).length);
+  // Options may differ by spaces alone: the exact text goes first.
+  const place = (answer: unknown) => options.includes(String(answer)) ? options.indexOf(String(answer)) : options.findIndex((option) => normalized(option) === normalized(answer));
+  const given = answers.filter((answer) => !isEmpty(answer)).map((answer) => new Set((Array.isArray(answer) ? answer : [answer]).map(place)));
+  const counts = options.map((_, i) => given.filter((chosen) => chosen.has(i)).length);
   return given.length < MIN_CHOICES ? undefined : { counts, answered: given.length, unanswered: answers.length - given.length, partial: same.length < works.length };
 }
 

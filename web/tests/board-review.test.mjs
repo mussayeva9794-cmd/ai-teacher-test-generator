@@ -104,6 +104,12 @@ test("the board counts how many students chose each option, by its text and not 
   assert.deepEqual(choices([many], given("m", [["4", "2"], ["2", "4"], ["3"], []])), { counts: [2, 1, 2], answered: 3, unanswered: 1, partial: false });
 });
 
+test("options that differ by spaces alone are counted apart", () => {
+  const spaced = { ...choice, options: ["a b", "a  b", "c"], correct_answer: "c" };
+  assert.deepEqual(choices([spaced], given("c", ["a b", "a  b", "a  b", "c"])).counts, [1, 2, 1]);
+  assert.deepEqual(choices([{ ...many, options: spaced.options, correct_answers: ["c"] }], given("m", [["a  b"], ["a  b", "a b"], [" A  B "]])).counts, [2, 2, 0]);
+});
+
 test("fewer than three answers are not shown: the class could guess whose they are", () => {
   assert.equal(choices([choice], given("c", ["3", "4", "", ""])), undefined);
   assert.equal(choices([choice], given("c", ["3", "4", "4"])).answered, 3);
