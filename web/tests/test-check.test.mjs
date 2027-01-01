@@ -142,7 +142,7 @@ test("the demo tests, written by people, raise no alarm about answers", () => {
 
 test("the remarks read right in every language", () => {
   assert.deepEqual([1, 3, 5].map((n) => dictionaries.ru.check.found(n, "Вариант A")), ["Вариант A: 1 замечание", "Вариант A: 3 замечания", "Вариант A: 5 замечаний"]);
-  assert.match(dictionaries.ru.check.skipped("2", false), /^Не проверен вопрос № 2:/);
-  assert.match(dictionaries.kk.check.skipped("2, 4", true), /^2, 4-сұрақтар тексерілмеді/);
+  assert.match(dictionaries.ru.check.skipped("2", false), /^Вопрос № 2 проверен только на буквы из другого алфавита:/);
+  assert.match(dictionaries.kk.check.skipped("2, 4", true), /^2, 4-сұрақтардан тек басқа әліпбидің әріптері ізделді:/);
   assert.match(dictionaries.en.check.found(1, "Variant A"), /1 remark$/);
 });

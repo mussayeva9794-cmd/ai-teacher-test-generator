@@ -121,8 +121,8 @@ function wrongLetters(questions: Question[]): Finding[] {
   } }] : [];
 }
 
-/** Whether there is anything to check: not in a written work or a single question. */
-export const canCheck = (questions: Question[]) => questions.filter(({ type }) => !isWrittenType(type)).length > 1;
+/** Whether there is anything to check: in a written work or a single question, only wrong letters. */
+export const canCheck = (questions: Question[]) => questions.filter(({ type }) => !isWrittenType(type)).length > 1 || wrongLetters(questions).length > 0;
 
 export function checkTest(questions: Question[]): TestCheck {
   const all = questions.map((question, index) => ({ question, number: index + 1 }));

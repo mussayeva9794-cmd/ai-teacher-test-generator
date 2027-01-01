@@ -12,9 +12,11 @@ const SHOWN = 12;
 export function TestCheck({ t, questions, variant, disabled, onFixLetters }: { t: Dictionary; questions: Question[]; variant: string; disabled: boolean; onFixLetters: () => void }) {
   const c = t.check, id = useId();
   const [open, setOpen] = useState(false);
+  // The variant it was opened for: there the check stays after the last letter is corrected.
+  const [kept, setKept] = useState("");
   const toggle = useRef<HTMLButtonElement>(null);
   const { findings, skipped } = useMemo(() => open ? checkTest(questions) : { findings: [], skipped: [] }, [open, questions]);
-  if (!canCheck(questions)) return null;
+  if (kept !== variant && !canCheck(questions)) return null;
   const text = ({ kind, numbers: { length: n }, total, place = 0 }: Finding) =>
     kind === "same" || kind === "conflict" || kind === "letters" ? c[kind] : kind === "position" ? c.position(place + 1, n, total) : c[kind](n, total);
   function goTo(number: number) {
@@ -29,10 +31,10 @@ export function TestCheck({ t, questions, variant, disabled, onFixLetters }: { t
     card.scrollIntoView({ block: "start" });
   }
   return <div className="test-check">
-    <div className="row review-actions"><p className="muted small" id={`${id}-lead`}>{c.lead}</p><button type="button" className="btn" ref={toggle} aria-expanded={open} aria-controls={id} aria-describedby={`${id}-lead`} onClick={() => setOpen(!open)}>{c.open}</button></div>
+    <div className="row review-actions"><p className="muted small" id={`${id}-lead`}>{c.lead}</p><button type="button" className="btn" ref={toggle} aria-expanded={open} aria-controls={id} aria-describedby={`${id}-lead`} onClick={() => { setOpen(!open); setKept(variant); }}>{c.open}</button></div>
     <div id={id} hidden={!open}>{open && <div className="stack" style={{ marginTop: 16 }}>
-      {/* Nothing is called clear when every question was left out. */}
-      <p role="status"><b>{findings.length ? c.found(findings.length, variant) : skipped.length < questions.length && c.clear(variant)}</b></p>
+      {/* When every question was left out, only the letters are called clear. */}
+      <p role="status"><b>{findings.length ? c.found(findings.length, variant) : c[skipped.length < questions.length ? "clear" : "clearLetters"](variant)}</b></p>
       {findings.length > 0 && <ul className="test-check-list">{findings.map(finding => <li key={`${finding.kind}-${finding.numbers[0]}`}>
         <p>{text(finding)}</p>
         {finding.letters && <>

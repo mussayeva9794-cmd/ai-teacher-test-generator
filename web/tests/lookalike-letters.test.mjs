@@ -6,7 +6,7 @@ import { demoVariant } from "../lib/demo-test.ts";
 import { fixLetters, fixQuestion, fixText } from "../lib/lookalike-letters.ts";
 import { QUESTION_TYPES, WRITTEN_TYPES, questionProblem } from "../lib/question-validation.ts";
 import { needsTeacher, questionScore } from "../lib/scoring.ts";
-import { checkTest } from "../lib/test-check.ts";
+import { canCheck, checkTest } from "../lib/test-check.ts";
 
 // The foreign letters are written as codes below, because nobody can see them in this file either.
 const fixes = (...pairs) => { for (const [from, to] of pairs) { assert.notEqual(from, to); assert.equal(fixText(from), to, `${from} -> ${to}`); assert.equal(fixText(to), to, to); } };
@@ -29,7 +29,7 @@ test("Latin letters in Kazakh and Russian words become Cyrillic", () => {
 });
 
 test("Cyrillic letters in English words become Latin", () => {
-  fixes(["\u0441at", "cat"], ["\u0421lass", "Class"], ["\u0430ppl\u0435", "apple"], ["b\u043E\u043Ek", "book"], ["st\u0443le", "style"], ["\u04BBouse", "house"], ["f\u0456sh", "fish"], ["\u0423esterday", "Yesterday"], ["\u041Dello", "Hello"]);
+  fixes(["\u0441at", "cat"], ["\u0421lass", "Class"], ["\u0430pple", "apple"], ["b\u043E\u043Ek", "book"], ["st\u0443le", "style"], ["\u04BBouse", "house"], ["f\u0456sh", "fish"], ["\u0423esterday", "Yesterday"], ["\u041Dello", "Hello"]);
   assert.equal(fixText("The \u0441at sat on the mat."), "The cat sat on the mat.");
   assert.equal(fixText("Переведите слово «d\u043Eg»"), "Переведите слово «dog»");
 });
@@ -71,6 +71,51 @@ test("when it is not certain what is wrong, nothing is changed", () => {
   keeps("н\u0065", "т\u0061"); // too short
   // Every letter here is in both alphabets.
   keeps("\u0069рі", "\u0441oх", "\u0421OР");
+});
+
+const E = "\u0435", A = "\u0430", U = "\u0443"; // Cyrillic е, а, у
+
+test("a Latin word with a Russian or Kazakh ending stays as it is", () => {
+  keeps(`в Zoom${E}`, `в Telegram${E}`, `Мы в Zoom${E}`, `Excel${U}`, `Zoom${A}`, `Не Word${E} а`, `Zoom${E}`, `Zoom${E}?`, `Tel${E}gram${E}`);
+  const answers = { explanation: "", skill_tag: "", correct_answer: "Skype" };
+  for (const question of ["Где проходит урок?", "Сабақ қайда өтеді?", "Урок в", "Zoom а"]) {
+    const source = { id: "z", type: "multiple_choice", question, options: [`Zoom${E}`, "Skype", `Excel${U}`], ...answers };
+    assert.deepEqual(fixQuestion(source), { question: source, words: [], typed: false });
+  }
+  // No Cyrillic word but no English one either: the language is not known.
+  keeps(`1. Zoom${E}, Word${A}`);
+  const short = { id: "z", type: "short_answer", question: "Где проходит урок?", explanation: "", skill_tag: "", correct_answer: `в Zoom${E}` };
+  assert.deepEqual(fixQuestion(short).words, []);
+  assert.deepEqual(fixQuestion({ ...short, correct_answer: `Zoom${E}` }).words, []);
+  // In an English question it can only be a mistake.
+  assert.equal(fixText(`An appl${E} a day`), "An apple a day");
+  const english = { id: "e", type: "multiple_choice", question: "Which one is a fruit?", options: [`appl${E}`, "chair"], explanation: "", skill_tag: "food", correct_answer: `appl${E}` };
+  assert.deepEqual(fixQuestion(english).question, { ...english, options: ["apple", "chair"], correct_answer: "apple" });
+});
+
+test("one wrong first letter counts where the student types the answer", () => {
+  const typed = (correct_answer, type = "short_answer") => fixQuestion({ id: "t", type, question: "Сұрақ", explanation: "", skill_tag: "", correct_answer, ...(type === "dictation" ? { dictation_mode: "dictation" } : {}) });
+  const words = [["\u0041стана", "Астана"], ["\u0041лматы", "Алматы"], ["\u0063әлем", "сәлем"], ["\u004Dосква", "Москва"], ["\u0070ека", "река"], ["\u0041ЛМАТЫ", "АЛМАТЫ"], ["\u0041ҚШ", "АҚШ"], ["\u004BПД", "КПД"], ["\u0048икель", "Никель"], ["\u0042ода", "Вода"], ["\u004Dай", "Май"], ["\u0065кі", "екі"], ["\u0049ле", "\u0406ле"]];
+  for (const [from, to] of words) {
+    for (const type of ["short_answer", "dictation"]) assert.deepEqual([typed(from, type).question.correct_answer, typed(from, type).typed], [to, true], `${to} ${type}`);
+    keeps(from); // elsewhere the caution stays
+  }
+  assert.equal(typed("В 1998 году \u0041стана – столица.", "dictation").question.correct_answer, "В 1998 году Астана – столица.");
+  const options = { id: "o", type: "multiple_choice", question: "Сұрақ", options: ["\u0041стана", "Тараз"], explanation: "", skill_tag: "", correct_answer: "\u0041стана" };
+  assert.deepEqual(fixQuestion(options).words, []);
+
+  const indexes = ["кин", "пот", "кип", "пл", "атм", "абс", "общ", "воды", "нач", "кон", "ср", "мех", "полез", "полезн", "полезная", "внешн", "потенц", "нагр", "пружины", "кинетическая", "плавления", "макс", "мин", "тр", "земли", "меди", "льда", "толық", "пайдалы", "жалпы", "орт", "орташа", "бастапқы", "қайнау", "балқу", "судың", "дене", "ғасыр", "век", "тоқсан"];
+  for (const index of indexes) for (const sign of ["\u0045", "\u0054", "\u0050", "\u0041", "\u0063", "\u0070", "\u0058"]) {
+    for (const type of ["short_answer", "dictation"]) assert.deepEqual(typed(sign + index, type).words, [], sign + index);
+  }
+  for (const text of ["\u0041стана = 5", "\u0041стана 2", "\u0041стана + \u004Dосква", "x = \u0070ека", "XXғасыр", "\u0045КИН", "\u0054ПЛ", "\u0050тм", "\u0054зм", "MПа", "кBт"]) assert.deepEqual(typed(text).words, [], text);
+});
+
+test("a work of one question is offered the check only for its letters", () => {
+  const { short_answer, dictation } = samples;
+  const clean = [fixQuestion(short_answer).question, fixQuestion(dictation).question];
+  for (const list of [[dictation], [short_answer], [dictation, short_answer], [clean[1], short_answer]]) assert.equal(canCheck(list), true);
+  for (const list of [[], [clean[0]], [clean[1]], clean]) assert.equal(canCheck(list), false);
 });
 
 test("a word is never fixed twice and the length never changes", () => {

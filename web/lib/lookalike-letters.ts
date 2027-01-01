@@ -25,29 +25,52 @@ const VOWEL = /[aeiouyаеёиоуыэюяәөұүі]/i;
 const SIGN = /^(?![oO]|i(?:[бзлңрш]|с(?!р)))(?:[a-zA-Z]|[A-Z]+)\p{Script=Cyrillic}+$/u;
 // "Еmax" with a Cyrillic letter of energy.
 const LATIN_SIGN = /^.(?:max|min|kin|pot)$/;
-// "в Telegramе", "Vср": a Latin word or sign with a Cyrillic ending.
-const WITH_ENDING = /^([a-zA-Z]+)\p{Script=Cyrillic}+$/u;
+const INDEXED = /^[a-zA-Z]\p{Script=Cyrillic}+$/u;
+// What usually stands after a letter in physics and chemistry, in Russian and Kazakh: its index, a substance, "Xғасыр", "xтің".
+const INDEX = new RegExp(`^(?:${[
+  "пл|кр|ср|тр|вн|вх|эл|св|кз|хх|кин|пот|кип|плав|атм|абс|общ|нач|кон|мех|пол|полез|затр|затрач|макс|мин|ном|крит|равн|рез|эфф?|ид|тяж|упр|сопр|внеш|внут|внутр|наруж|насыщ|нас|возд|жид|тв|изл|иониз|инд|дисс|гидр|мол|раств|центр|цел|пост|перем|конеч|исп|отн|мгн|вых|пад|пар|усил|инерц|реакц|давл|двиг|нагр|охл|испар|конд|смеси|торм|разг|встр|маятника|пружины",
+  "(?:кинетич|потенциальн|механич|полезн|полн|затраченн|атмосферн|абсолютн|общ|начальн|конечн|средн|внешн|внутренн|критич|молярн|удельн|максимальн|минимальн)[а-я]*",
+  "кипения|плавления|испарения|конденсации|трения|тяжести|упругости|сопротивления|связи|покоя|ионизации|выхода|равновесия|центра|вершины|тела|груза|газа|тока|цепи|лампы|резистора|ядра|атома|молекулы|электрона|протона|нейтрона|фотона|вещества|раствора|земли|луны|солнца|планеты|звезды",
+  "вод[аы]|льда|пара|воздуха|жидкости|спирта|масла|нефти|керосина|бензина|ртути|меди|стали|свинца|алюминия|железа|олова|цинка|золота|серебра|чугуна|латуни|стекла|кирпича|молока",
+  "кинет|кинетикалық|потенц|потенциалдық|толық|пайд|пайдалы|жалп|жалпы|орт|орташа|баст?|бастапқы|соң|соңғы|механикалық|атмосфералық|абсолют|абсолюттік|сырт|сыртқы|іш|ішкі|қайнау|балқу|булану|үйк|үйкеліс|серп|серпімділік|ауырлық|тең|байланыс|шығу",
+  "су|судың|ауа|мұз|мұздың|газ|бу|темір|мыс|қорғасын|алюминий|сынап|дене|дененің|жер|жердің|күн|күннің",
+  "век[а-я]*|класс[а-я]*|четверт[а-я]*|ғасыр[а-яәғқңөұүһі]*|тоқсан[а-яәғқңөұүһі]*|сынып[а-яәғқңөұүһі]*|[ндт][ыі]ң",
+].join("|")})$`, "i");
+// An answer with a digit or a sign between numbers is notation; a dictation may well hold a date.
+const NOTATION = { short_answer: /[\d=+*/^<>≤≥≈≠·×÷√−]/, dictation: /[=+*/^<>≤≥≈≠·×÷√−]/ };
+
+const textOf = (value: unknown): string => typeof value === "string" ? value : value && typeof value === "object" ? Object.values(value).map(textOf).join(" \n") : "";
+/** An English text: only there "applе" is surely an English word, and not "в Zoomе" with a Russian ending. */
+function isLatin(text: string): boolean {
+  const words = mathParts(text).flatMap((part, i) => i % 2 ? [] : part.match(/[\p{L}\p{M}]+/gu) ?? []);
+  return words.every(word => LATIN.test(word)) && words.some(word => word.length > 1 && !CYRILLIC.test(word));
+}
+
+/** `latin`: the word stands in an English text. `strict`: the student types it, so one wrong first letter ("Aстана") counts too. */
+type Place = { latin: boolean; strict: boolean };
+
+/** Whether "Aстана" or "Eкин" is to be left as a sign with its index. */
+const isSign = (word: string, strict: boolean) => SIGN.test(word) && !(strict && INDEXED.test(word) && (VOWEL.test(word.slice(1)) || ALL_CAPITALS.test(word)) && !INDEX.test(word.slice(1)));
 
 /** The word in one alphabet, or the word itself when it is not certain which letters are wrong. */
-function fixWord(word: string, amongCyrillic: boolean): string {
+function fixWord(word: string, { latin: amongLatin, strict }: Place): string {
   const letters = [...word.replace(/\p{M}/gu, "")];
   const latin = letters.filter(letter => LATIN.test(letter)), cyrillic = letters.filter(letter => CYRILLIC.test(letter));
   if (!latin.length || !cyrillic.length || latin.length + cyrillic.length < letters.length || !ONE_CASE.test(word)) return word;
   const swap = (table: Record<string, string>) => word.replace(/./gu, letter => table[letter] ?? letter);
   if (cyrillic.some(letter => !TO_LATIN[letter])) {
     const table = RUSSIAN.test(word) ? { ...TO_CYRILLIC, Y: "У" } : TO_CYRILLIC;
-    return latin.every(letter => table[letter]) && !SIGN.test(word) && (ALL_CAPITALS.test(word) || VOWEL.test(swap(table))) ? swap(table) : word;
+    return latin.every(letter => table[letter]) && !isSign(word, strict) && (ALL_CAPITALS.test(word) || VOWEL.test(swap(table))) ? swap(table) : word;
   }
   if (latin.every(letter => TO_CYRILLIC[letter]) || ALL_CAPITALS.test(word)) return word;
-  const fixed = swap(TO_LATIN), head = WITH_ENDING.exec(word)?.[1];
-  return VOWEL.test(fixed) && !LATIN_SIGN.test(fixed) && !(head && (amongCyrillic || head.length === 1)) ? fixed : word;
+  const fixed = swap(TO_LATIN);
+  return VOWEL.test(fixed) && !LATIN_SIGN.test(fixed) && !INDEXED.test(word) && (amongLatin || LATIN.test(letters.at(-1)!)) ? fixed : word;
 }
 
 /** The text with every word in one alphabet; `found` hears each word that had to change. */
-export function fixText(text: string, found?: (word: string) => void): string {
-  const amongCyrillic = (text.match(WORD) ?? []).some(word => !LATIN.test(word) && CYRILLIC.test(word));
+export function fixText(text: string, found?: (word: string) => void, place: Place = { latin: isLatin(text), strict: false }): string {
   return mathParts(text).map((part, i) => i % 2 ? `$${part}$` : part.replace(CHUNK, chunk => NOT_PROSE.test(chunk) ? chunk : chunk.replace(WORD, word => {
-    const fixed = fixWord(word, amongCyrillic);
+    const fixed = fixWord(word, place);
     if (fixed !== word) found?.(word);
     return fixed;
   }))).join("");
@@ -60,17 +83,19 @@ type Fixed = { question: Question; words: string[]; typed: boolean };
 export function fixQuestion(source: Question): Fixed {
   const question = structuredClone(source), words = new Set<string>();
   const { type, options } = question;
-  const fix = <T,>(value: T) => (typeof value === "string" ? fixText(value, word => words.add(word)) : value) as T;
+  // One field is too little to tell the language: the option "Zoomе" belongs to a Russian question.
+  const latin = isLatin(textOf([question.question, options, question.correct_answer, question.pairs, question.items, question.explanation, question.skill_tag]));
+  const fix = <T,>(value: T, strict = false) => (typeof value === "string" ? fixText(value, word => words.add(word), { latin, strict }) : value) as T;
   const fixFields = <T extends object>(list: T[] | undefined, ...fields: (keyof T)[]) => {
     if (Array.isArray(list)) for (const item of list) if (item && typeof item === "object") for (const field of fields) item[field] = fix(item[field]);
   };
   let typed = false;
   fixFields([question], "question", "explanation", "skill_tag");
   if (type === "matching") fixFields(question.pairs, "left", "right");
-  if (type === "ordering" && Array.isArray(question.items)) question.items = question.items.map(fix);
+  if (type === "ordering" && Array.isArray(question.items)) question.items = question.items.map(item => fix(item));
   if (type === "essay") fixFields(question.criteria, "name");
   if (Array.isArray(options)) {
-    question.options = options.map(fix);
+    question.options = options.map(option => fix(option));
     // The key is the text of an option, perhaps in another case, so it becomes whatever its option has become.
     const fixKey = (key: string) => {
       const at = options.findIndex(option => normalized(option) === normalized(key));
@@ -79,8 +104,9 @@ export function fixQuestion(source: Question): Fixed {
     question.correct_answer = fixKey(question.correct_answer);
     if (Array.isArray(question.correct_answers)) question.correct_answers = question.correct_answers.map(fixKey);
   } else if (type !== "problem") {
-    question.correct_answer = fix(question.correct_answer);
-    typed = (type === "short_answer" || type === "dictation") && question.correct_answer !== source.correct_answer;
+    const byStudent = type === "short_answer" || type === "dictation";
+    question.correct_answer = fix(question.correct_answer, byStudent && !NOTATION[type].test(question.correct_answer));
+    typed = byStudent && question.correct_answer !== source.correct_answer;
   }
   return { question, words: [...words], typed };
 }

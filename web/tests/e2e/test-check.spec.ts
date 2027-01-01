@@ -61,7 +61,7 @@ for (const width of [360, 1280]) {
     await expect(remarks.nth(2)).toContainText("под номером 1: 6 из 6 вопросов");
     await expect(remarks.nth(3)).toContainText("Нет объяснения: 1 из 6 вопросов.");
     await expect(remarks.nth(4)).toContainText("Не указана тема: 1 из 6 вопросов.");
-    await expect(panel).toContainText("Не проверен вопрос № 3:");
+    await expect(panel).toContainText("Вопрос № 3 проверен только на буквы из другого алфавита:");
     await expect(panel).toContainText("Факты программа не проверяет");
     await noSideScroll(page);
     for (const jump of await remarks.getByRole("button").all()) {
@@ -96,7 +96,7 @@ test("the remarks follow the edits and the open variant, and nothing stops the s
   await expect(panel.locator("li").first().getByRole("button")).toHaveText(["2", "5"]);
   await card(page, 1).getByRole("button", { name: "Удалить", exact: true }).click();
   await expect(panel.locator("li").first().getByRole("button")).toHaveText(["1", "4"]);
-  await expect(panel).toContainText("Не проверен вопрос № 2:");
+  await expect(panel).toContainText("Вопрос № 2 проверен только на буквы из другого алфавита:");
   await panel.getByRole("button", { name: "Перейти к вопросу 4" }).first().click();
   await expect(card(page, 4)).toBeFocused();
   await expect(card(page, 4).getByLabel("Формулировка")).toHaveValue("Какой город является столицей Казахстана?");
@@ -105,7 +105,7 @@ test("the remarks follow the edits and the open variant, and nothing stops the s
   expect(saves[0].variants["Variant A"].questions.find(({ id }) => id === "q6")?.skill_tag).toBe("физика");
 
   await page.getByRole("button", { name: "Вариант B", exact: true }).click();
-  await expect(panel.getByRole("status")).toHaveText("Вариант B: повторов, подсказок в вариантах ответа и пропущенных объяснений и тем не найдено.");
+  await expect(panel.getByRole("status")).toHaveText("Вариант B: повторов, подсказок в вариантах ответа, пропущенных объяснений и тем, букв из другого алфавита не найдено.");
   await expect(panel).toContainText("верны ли вопросы и ответы, решаете вы");
   await expect(panel.locator("li")).toHaveCount(0);
 });
@@ -150,6 +150,32 @@ test("written works and a single question have nothing to check", async ({ page 
   await page.getByRole("button", { name: "Вариант C", exact: true }).click();
   await expect(button).toBeVisible();
 });
+
+// The check is offered here only because of the letters, and it must not vanish from under the teacher.
+const typedAnswer: Question = { id: "s1", type: "short_answer", question: "Столица Казахстана?", correct_answer: "\u0041стана", explanation: "Пояснение", skill_tag: "география" };
+for (const [name, list, corrected] of [
+  ["a lone dictation", [{ ...dictation, correct_answer: "М\u0061ма мыла раму." }], "Мама мыла раму."],
+  ["a dictation with a typed answer", [{ ...typedAnswer, correct_answer: "к\u0069тап" }, dictation], "к\u0456тап"],
+  ["a single typed answer", [typedAnswer], "\u0410стана"],
+] as [string, Question[], string][]) {
+  test(`wrong letters are found and corrected in ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    const { saves, panel, button } = await open(page, [list]);
+    await button.click();
+    await expect(panel.locator("li")).toHaveCount(1);
+    await panel.getByRole("button", { name: "Исправить буквы" }).click();
+    await expect(panel.locator("li")).toHaveCount(0);
+    await expect(button).toBeFocused();
+    await expect(page.locator(".page-notice")).toContainText("Буквы исправлены в 1 слове. Сохраните тест");
+    await expect(panel.getByRole("status")).toContainText("букв из другого алфавита не найдено.");
+    await noSideScroll(page);
+    if (shots) await page.screenshot({ path: `${shots}/letters-alone-fixed-${list[0].id}-${list.length}.png` });
+    await page.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await expect.poll(() => saves.length).toBe(1);
+    expect(saves[0].variants["Variant A"].questions[0].correct_answer).toBe(corrected);
+    await expect(button).toBeVisible();
+  });
+}
 
 // Set to a folder to look at the panel.
 const shots = process.env.CHECK_SHOTS;
