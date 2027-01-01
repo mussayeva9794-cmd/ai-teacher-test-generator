@@ -77,7 +77,7 @@ function crc32(bytes: Uint8Array): number {
 }
 
 /** An uncompressed ZIP archive of text files with ASCII names. */
-function zip(files: Record<string, string>): Blob {
+export function zip(files: Record<string, string>): Blob {
   const encoder = new TextEncoder();
   // Every ZIP record is a run of little-endian 2- and 4-byte numbers.
   const record = (...fields: [size: 2 | 4, value: number][]) => fields.flatMap(([size, value]) =>

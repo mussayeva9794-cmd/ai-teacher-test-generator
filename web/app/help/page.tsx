@@ -40,6 +40,7 @@ function guide(t: Dictionary): [keyof Dictionary["help"]["sections"], Entry[]][]
     ]],
     ["lesson", [
       { text: items.board, ...test, tab: p.tabReview, press: [p.boardRun], when: when.notWritten },
+      { text: items.slides, ...test, press: [p.printTest, t.print.slides] },
       { text: items.teams, ...test, tab: p.tabReview, press: [p.boardRun, p.teamsPlay], when: when.notWritten },
       { text: items.picker, ...card, press: [c.picker.open], when: when.twoStudents },
       { text: items.warmUp, ...card, press: [c.topics.title, c.topics.warmUp.open], when: when.weakTopics },
