@@ -469,6 +469,15 @@ export const en: Dictionary = {
     removeFailed: "Could not remove the student.",
     changeFailed: "Could not update the class.",
   },
+  editDraft: {
+    found: (time: string) => `You have unsaved changes from ${time}.`,
+    choose: "Restore or discard them to continue working on the questions.",
+    changed: "The test was changed after that, for example on another device. If you restore them, the editor will show your earlier changes instead of the newer version. The saved test stays as it is until you press Save.",
+    restore: "Restore changes",
+    discard: "Discard changes",
+    confirmDiscard: "Discard the unsaved changes? You will not be able to get them back.",
+    restored: "Your changes are restored but not saved yet. Check them and press Save.",
+  },
   testPage: {
     loading: "Loading test...",
     eyebrow: (status: string) => `Test / ${status}`,
