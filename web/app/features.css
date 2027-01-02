@@ -752,6 +752,8 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .open-links .share-message > div:empty { display: none; }
 .open-links .share-message .stack { margin-top: 0; }
 @media (max-width: 760px) {
-  .open-links li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .open-link-about, .open-link-count { grid-column: 1 / -1; }
+  .open-links li { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px 0; }
+  .open-link-about, .open-link-count:has(~ .share-message) { grid-column: 1 / -1; }
+  .open-links .first-links li:nth-child(n + 3) { display: none; }
 }
+@media (min-width: 761px) { .open-links .phone-only { display: none; } }

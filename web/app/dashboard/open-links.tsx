@@ -5,13 +5,16 @@ import Link from "next/link";
 import { api } from "@/lib/client";
 import { variantLabel } from "@/lib/labels";
 import { linkState, localInputValue } from "@/lib/link-state";
-import { daysUntil, isStale, SHOWN_LINKS, type OpenLink } from "@/lib/open-links";
-import { reminderText } from "@/lib/reminder";
+import { daysUntil, isStale, SHOWN_LINKS, SHOWN_ON_PHONE, type OpenLink } from "@/lib/open-links";
+import { classReminder } from "@/lib/reminder";
 import { useI18n } from "../i18n-provider";
 import { MessagePanel, type MessageState } from "../tests/[id]/share-message";
 
+// The library waits this long for the panel, so that it does not jump down when the panel arrives.
+const SETTLE_MS = 600;
+
 /** What students can take now and how many have submitted. Nothing is shown before it loads, after a failure or without open links. */
-export function OpenLinks() {
+export function OpenLinks({ onSettled }: { onSettled: (settled: true) => void }) {
   const o = useI18n().t.openLinks;
   const [links, setLinks] = useState<OpenLink[]>([]);
   const [all, setAll] = useState(false);
@@ -24,15 +27,17 @@ export function OpenLinks() {
       request?.abort();
       request = new AbortController();
       // After a failed refresh the last known numbers stay.
-      api<{ links: OpenLink[] }>("/api/links/open", { signal: request.signal }).then(result => setLinks(result.links), () => {});
+      api<{ links: OpenLink[] }>("/api/links/open", { signal: request.signal }).then(result => setLinks(result.links), () => {})
+        .finally(() => onSettled(true));
     };
     load();
+    const settle = setTimeout(() => onSettled(true), SETTLE_MS);
     // A teacher comes back to this page between lessons: the numbers are asked for again.
     document.addEventListener("visibilitychange", load);
     // Deadlines pass while the page is open.
     const timer = setInterval(() => tick(count => count + 1), 30_000);
-    return () => { document.removeEventListener("visibilitychange", load); clearInterval(timer); request?.abort(); };
-  }, []);
+    return () => { document.removeEventListener("visibilitychange", load); clearInterval(timer); clearTimeout(settle); request?.abort(); };
+  }, [onSettled]);
 
   const open = links.filter(link => linkState({ is_active: true, settings: link }) === "open");
   if (!open.length) return null;
@@ -41,18 +46,20 @@ export function OpenLinks() {
   return <section className="panel open-links" aria-labelledby="open-links-title">
     <h2 id="open-links-title">{o.title}</h2>
     {!first.length && <p className="muted small">{o.onlyOld}</p>}
-    <ul id="open-links-list">{shown.map(link => <OpenLinkRow key={link.id} link={link}
-      twin={open.some(other => other !== link && other.test_id === link.test_id && other.class_id === link.class_id)} />)}</ul>
-    {first.length < open.length && <button type="button" className="btn" aria-expanded={all} aria-controls="open-links-list" onClick={() => setAll(!all)}>{all ? o.showLess : o.showAll(open.length)}</button>}
+    <ul id="open-links-list" className={all ? undefined : "first-links"}>{shown.map(link => <OpenLinkRow key={link.id} link={link}
+      twins={open.filter(other => other !== link && other.test_id === link.test_id && other.class_id === link.class_id && other.listed === link.listed)} />)}</ul>
+    {/* CSS hides the rows after SHOWN_ON_PHONE on a narrow screen, so there the button may be needed when elsewhere it is not. */}
+    {Math.min(first.length, SHOWN_ON_PHONE) < open.length && <button type="button" className={first.length < open.length ? "btn" : "btn phone-only"} aria-expanded={all} aria-controls="open-links-list" onClick={() => setAll(!all)}>{all ? o.showLess : o.showAll(open.length)}</button>}
   </section>;
 }
 
-/** `twin`: the same students have another open link to this test, so the variant is named too. */
-function OpenLinkRow({ link, twin }: { link: OpenLink; twin: boolean }) {
+/** `twins`: other open links of the same students to this test. The variant tells them apart, or else the time of creation. */
+function OpenLinkRow({ link, twins }: { link: OpenLink; twins: OpenLink[] }) {
   const { t, date } = useI18n(), o = t.openLinks;
   const [message, setMessage] = useState<MessageState>({ open: false, draft: null });
   const { title, deadline_at: deadline, submitted, total } = link;
-  const group = [link.class_name ?? (link.listed ? o.listed : o.anyone), twin && variantLabel(link.variant_name, t)].filter(Boolean).join(" · ");
+  const group = [link.class_name ?? (link.listed ? o.listed : o.anyone), twins.length > 0 && variantLabel(link.variant_name, t),
+    twins.some(other => other.variant_name === link.variant_name) && o.created(date(link.created_at, "dayTime"))].filter(Boolean).join(" · ");
   const about = `${title}, ${group}`;
   const count = t.testPage.qrSubmitted(submitted, total);
   const days = deadline ? daysUntil(deadline) : null;
@@ -66,6 +73,6 @@ function OpenLinkRow({ link, twin }: { link: OpenLink; twin: boolean }) {
     <Link className="btn" href={`/tests/${link.test_id}?tab=results`} aria-label={`${t.testPage.tabResults}: ${about}`}>{t.testPage.tabResults}</Link>
     {/* Without names: who exactly has not submitted is on the results page. The text about signing in fits only a class. */}
     {link.class_name && total !== null && submitted < total && <MessagePanel label={t.reminder.open} about={about} state={message} onState={setMessage}
-      ready={reminderText(link, { url: link.url, settings: link }, [])} />}
+      ready={classReminder(link, { url: link.url, settings: link })} />}
   </li>;
 }

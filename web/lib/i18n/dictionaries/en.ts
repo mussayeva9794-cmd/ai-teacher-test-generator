@@ -193,6 +193,7 @@ export const en: Dictionary = {
     tomorrow: (time) => `until ${time} tomorrow`,
     daysLeft: (n, when) => `${n} ${s(n, "day", "days")} left, until ${when}`,
     noDeadline: "no deadline",
+    created: (when) => `link created on ${when}`,
     onlyOld: "Only old links without a deadline are open.",
     showAll: (n) => `Show all (${n})`,
     showLess: "Show fewer",
@@ -1086,6 +1087,7 @@ export const en: Dictionary = {
     untitled: "A reminder: please take the test using this link.",
     waiting: (_n: number) => "We are still waiting for work from:",
     help: "If something isn't working, write to your teacher.",
+    done: "If you have already submitted the test, you don't need to do anything.",
   },
   print: {
     title: "Print",

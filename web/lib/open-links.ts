@@ -16,6 +16,8 @@ export type OpenLink = LiveCount & {
 
 /** Rows shown before "show all". */
 export const SHOWN_LINKS = 4;
+/** On a phone; the same number is in features.css. */
+export const SHOWN_ON_PHONE = 2;
 /** The most links counted in one request. The order below leaves out the oldest forgotten ones first. */
 export const MAX_OPEN_LINKS = 50;
 const DAY = 86_400_000;
@@ -26,17 +28,28 @@ const STALE_AFTER = 14 * DAY;
 export const isStale = (link: { deadline_at: string | null; created_at: string }, now = Date.now()) =>
   !link.deadline_at && now - Date.parse(link.created_at) > STALE_AFTER;
 
-/** Links students can really use: the soonest deadline first, then those without one, the newest first. */
+/**
+ * Links students can really use: the soonest deadline first, then those without one, the newest first.
+ * A class that got the same variant again, for example after an edit, is listed once, with the newer link: the count
+ * is the same and the reminder must not lead to the old one. An old link that closes later still matters, so it stays.
+ */
 export function openNow(links: StoredLink[], classes: ClassRow[], now = Date.now()): StoredLink[] {
   const closesAt = ({ settings }: StoredLink) => settings.deadline_at ? Date.parse(settings.deadline_at) : Number.MAX_SAFE_INTEGER;
-  return links
+  const open = links
     // A link of an archived class lets nobody in.
-    .filter(link => linkState(link, now) === "open" && (!link.class_id || classes.some(row => row.id === link.class_id && row.is_active)))
+    .filter(link => linkState(link, now) === "open" && (!link.class_id || classes.some(row => row.id === link.class_id && row.is_active)));
+  return open
+    .filter(link => !open.some(other => link.class_id && other.class_id === link.class_id && other.test_id === link.test_id && other.variant_name === link.variant_name
+      && Date.parse(other.created_at) > Date.parse(link.created_at) && closesAt(other) >= closesAt(link)))
     .sort((a, b) => closesAt(a) - closesAt(b) || Date.parse(b.created_at) - Date.parse(a.created_at))
     .slice(0, MAX_OPEN_LINKS);
 }
 
-/** Counted as on the results page: a class by the whole test, since a student has one attempt whatever the link; other links by themselves. */
+/**
+ * A class is counted by the whole test, since a student has one attempt whatever the link; other links by themselves.
+ * The results page also finds the emails of accounts on no class list. Here they are not read, so a student who came by
+ * a link for anyone and never opened one for a class is not counted for the class yet.
+ */
 export function countLink(link: StoredLink, classes: ClassRow[], marks: SubmittedMark[]): LiveCount {
   const students = marks.filter(mark => mark.test_id === link.test_id && (link.class_id || mark.link_id === link.id)).map(mark => mark.student_id);
   const members = classes.find(row => row.id === link.class_id)?.web_class_members;

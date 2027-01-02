@@ -51,3 +51,7 @@ export function reminderText(test: Pick<TestRow, "title" | "language">, link: Pi
     [m.classAccess, r.help],
   ].map((part) => part.filter(Boolean).join("\n")).filter(Boolean).join("\n\n");
 }
+
+/** For the whole class, without names: some may have submitted already, so it says that they need not worry. */
+export const classReminder = (test: Pick<TestRow, "title" | "language">, link: Parameters<typeof reminderText>[1]) =>
+  `${reminderText(test, link, [])}\n${dictionaries[testLocale(test.language)].reminder.done}`;

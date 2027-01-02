@@ -25,7 +25,11 @@ export async function GET(request: NextRequest) {
     db.from("web_classes").select("id,name,is_active,created_at,web_class_members(id,email,student_id,created_at)")
       .eq("owner_id", actor.id).order("created_at", { ascending: false }).limit(PAGE_SIZE).abortSignal(signal),
   ]);
-  if (links.error || classes.error) return jsonError("Could not load links.", 503);
+  const failure = links.error || classes.error;
+  if (failure) {
+    console.error("Open links failed", { code: failure.code || "unknown" });
+    return jsonError("Could not load links.", 503);
+  }
   const rows = (classes.data || []) as ClassRow[];
   const stored = (links.data || []) as unknown as StoredLink[];
   const open = openNow(stored.map(link => ({ ...link, settings: parseSettings(link.settings) })), rows);
@@ -37,7 +41,10 @@ export async function GET(request: NextRequest) {
     if (after) query = query.gt("id", after);
     const { data, error } = await query.order("id", { ascending: true }).limit(PAGE_SIZE).abortSignal(signal);
     // A partial count is never shown as the real one.
-    if (error) return jsonError("Could not load links.", 503);
+    if (error) {
+      console.error("Open link counts failed", { code: error.code || "unknown" });
+      return jsonError("Could not load links.", 503);
+    }
     marks.push(...data);
     if (data.length < PAGE_SIZE) break;
     after = data[data.length - 1].id;

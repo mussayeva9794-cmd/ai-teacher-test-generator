@@ -15,7 +15,7 @@ registerHooks({
 });
 const { GET } = await import("../app/api/links/open/route.ts");
 const { countLink, daysUntil, isStale, MAX_OPEN_LINKS, openNow } = await import("../lib/open-links.ts");
-const { reminderText } = await import("../lib/reminder.ts");
+const { classReminder } = await import("../lib/reminder.ts");
 const { dictionaries } = await import("../lib/i18n/dictionaries/index.ts");
 
 const NOW = Date.now(), DAY = 86_400_000;
@@ -36,6 +36,22 @@ test("only links that let students in are listed: the soonest deadline first, th
     link("archived-class", { class_id: "7b" }), link("class", { class_id: "7a", deadline: at(1) }), link("unknown-class", { class_id: "x" }),
   ];
   assert.deepEqual(ids(openNow(links, [group("7a", []), group("7b", [], false)], NOW)), ["soon", "class", "next-week", "undated-new", "undated-old"]);
+});
+
+test("a class that got the same variant again is listed once, by the newer link, unless the old one closes later", () => {
+  const classes = [group("7a", []), group("7b", [])];
+  const shown = (older, newer) => ids(openNow([link("old", { class_id: "7a", created_at: at(-3), ...older }), link("new", { class_id: "7a", ...newer })], classes, NOW));
+  assert.deepEqual(shown({}, {}), ["new"]);
+  assert.deepEqual(shown({ deadline: at(1) }, { deadline: at(1) }), ["new"]);
+  assert.deepEqual(shown({ deadline: at(1) }, {}), ["new"]);
+  assert.deepEqual(shown({}, { deadline: at(1) }), ["new", "old"]);
+  assert.deepEqual(shown({ deadline: at(2) }, { deadline: at(1) }), ["new", "old"]);
+  // A newer link that no longer works hides nothing.
+  assert.deepEqual(shown({}, { deadline: at(-0.1) }), ["old"]);
+  assert.deepEqual(shown({}, { is_active: false }), ["old"]);
+  for (const other of [{ variant_name: "Variant B" }, { test_id: "t2" }, { class_id: "7b" }]) assert.deepEqual(shown({}, other), ["new", "old"]);
+  // Without a class every link has a count of its own.
+  assert.deepEqual(shown({ class_id: null }, { class_id: null }), ["new", "old"]);
 });
 
 test("when there are too many links, the oldest undated ones are left out", () => {
@@ -68,12 +84,14 @@ test("days to the deadline are calendar days, not spans of 24 hours", () => {
 test("the closing time reads right with every number", () => {
   const left = (locale, n) => dictionaries[locale].openLinks.daysLeft(n, "24");
   assert.deepEqual([2, 5, 11, 21, 22].map(n => left("ru", n)), ["осталось 2 дня, до 24", "осталось 5 дней, до 24", "осталось 11 дней, до 24", "остался 21 день, до 24", "осталось 22 дня, до 24"]);
-  assert.deepEqual([left("kk", 2), left("en", 2)], ["2 күн қалды, мерзімі 24", "2 days left, until 24"]);
+  assert.deepEqual([left("kk", 2), left("en", 2)], ["2 күн қалды, 24-ке дейін", "2 days left, until 24"]);
+  const ending = time => dictionaries.kk.openLinks.today(time).match(/-(.+) дейін$/)[1];
+  assert.deepEqual(["20:00", "08:05", "13:10", "14:15", "09:20", "18:30", "17:40", "16:45", "12:50", "21:55", "23:59"].map(ending), ["ге", "ке", "ға", "ке", "ға", "ға", "қа", "ке", "ге", "ке", "ға"]);
 });
 
-test("the reminder without names still has the test, the link and how to sign in", () => {
-  const text = reminderText({ title: "Дроби", language: "russian" }, { url: "https://x.test/s/1", settings: { deadline_at: null } }, []);
-  assert.equal(text, "Напоминание о тесте: Дроби\nhttps://x.test/s/1\n\nВойдите через Google с той почтой, которая есть у учителя в списке класса.\nЕсли что-то не получается, напишите учителю.");
+test("the reminder for the whole class blames nobody: those who have submitted are told to do nothing", () => {
+  const text = classReminder({ title: "Дроби", language: "russian" }, { url: "https://x.test/s/1", settings: { deadline_at: null } });
+  assert.equal(text, "Напоминание о тесте: Дроби\nhttps://x.test/s/1\n\nВойдите через Google с той почтой, которая есть у учителя в списке класса.\nЕсли что-то не получается, напишите учителю.\nЕсли вы уже сдали тест, ничего делать не нужно.");
 });
 
 /** A fake database that pages works as PostgREST does and remembers what was asked. */
@@ -123,7 +141,7 @@ test("the route counts beyond one page under the teacher's own token and returns
   for (const read of reads) assert.deepEqual([read.table, read.columns, read.in], ["web_attempts", "id,test_id,link_id,student_id", ["t1"]]);
 });
 
-test("the route is for teachers only, asks for no works without open links and never gives a partial answer", async () => {
+test("the route is for teachers only, asks for no works without open links and never gives a partial answer", async t => {
   for (const actor of [null, { id: "x", role: "student", accessToken: "x" }]) {
     const { db, queries } = fakeDb();
     assert.equal((await ask(db, actor)).status, 401);
@@ -132,5 +150,8 @@ test("the route is for teachers only, asks for no works without open links and n
   const { db, queries } = fakeDb({ links: [link("past", { deadline: at(-1) })] });
   assert.deepEqual(await (await ask(db)).json(), { links: [] });
   assert.equal(queries.length, 2);
+  const logged = t.mock.method(console, "error", () => {});
   for (const fail of ["web_share_links", "web_classes", "web_attempts"]) assert.equal((await ask(fakeDb({ links: [link("a")], fail }).db)).status, 503, fail);
+  // The log has the code of the error and nothing about the teacher or students.
+  assert.deepEqual(logged.mock.calls.map(call => call.arguments[1]), Array(3).fill({ code: "57014" }));
 });

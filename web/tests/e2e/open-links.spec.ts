@@ -41,7 +41,7 @@ test("a teacher sees at a glance what is open, until when and how many have subm
   await openLibrary(page, { links: running });
   const rows = panel(page).getByRole("listitem");
   await expect(rows).toHaveCount(4);
-  for (const [index, parts] of [["7А", "до 20:00 сегодня", "Сдали: 18 из 25"], ["7Б", "до 09:00 завтра", "Сдали: 24 из 24"],
+  for (const [index, parts] of [["7А", "сегодня до 20:00", "Сдали: 18 из 25"], ["7Б", "завтра до 09:00", "Сдали: 24 из 24"],
     ["По списку почт", "осталось 2 дня, до 26 окт., 18:00", "Сдали: 3 из 10"], ["Для всех, у кого есть ссылка", "без срока сдачи", "Сдали: 5"]].entries()) {
     for (const part of parts) await expect(rows.nth(index)).toContainText(part);
   }
@@ -71,7 +71,7 @@ test("results open on their tab, and a ready reminder is copied from the panel",
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await openLibrary(page, { links: running });
   await panel(page).getByRole("button", { name: "Напомнить: Обыкновенные дроби, 7А" }).click();
-  const text = "Напоминание о тесте: Обыкновенные дроби\nСрок сдачи: 24 октября в 20:00\nhttps://example.com/s/one\n\nВойдите через Google с той почтой, которая есть у учителя в списке класса.\nЕсли что-то не получается, напишите учителю.";
+  const text = "Напоминание о тесте: Обыкновенные дроби\nСрок сдачи: 24 октября в 20:00\nhttps://example.com/s/one\n\nВойдите через Google с той почтой, которая есть у учителя в списке класса.\nЕсли что-то не получается, напишите учителю.\nЕсли вы уже сдали тест, ничего делать не нужно.";
   await expect(panel(page).getByLabel("Текст сообщения")).toHaveValue(text);
   await panel(page).getByRole("button", { name: "Скопировать", exact: true }).click();
   await expect(panel(page).getByText("Сообщение скопировано.")).toBeVisible();
@@ -101,7 +101,7 @@ test("the numbers are new after a return to the page, and a link leaves the list
   await expect(panel(page)).toContainText("Сдали: 21 из 25");
   await page.clock.fastForward("10:01:00");
   await expect(panel(page).getByRole("listitem")).toHaveCount(1);
-  await expect(panel(page)).toContainText("до 09:00 завтра");
+  await expect(panel(page)).toContainText("завтра до 09:00");
 });
 
 test("without open links, or when they cannot be loaded, the library is as before", async ({ page }) => {
@@ -113,9 +113,10 @@ test("without open links, or when they cannot be loaded, the library is as befor
   }
 });
 
-test("two open links of one class to the same test are told apart by the variant", async ({ page }) => {
-  await openLibrary(page, { links: [running[0], { ...running[0], id: "other", variant_name: "Variant B" }, running[1]] });
-  await expect(panel(page).getByRole("listitem").locator("b")).toHaveText(["7А · Вариант A", "7А · Вариант B", "7Б"]);
+test("open links of one class to the same test are told apart by the variant, or by the time of creation", async ({ page }) => {
+  await openLibrary(page, { links: [running[0], { ...running[0], id: "other", variant_name: "Variant B" }, running[1], { ...running[1], id: "again", created_at: "2026-10-21T05:00:00Z" }] });
+  await expect(panel(page).getByRole("listitem").locator("b")).toHaveText(["7А · Вариант A", "7А · Вариант B",
+    "7Б · Вариант A · ссылка создана 23 окт., 10:00", "7Б · Вариант A · ссылка создана 21 окт., 10:00"]);
 });
 
 test("only forgotten links: one short line instead of a list", async ({ page }) => {
@@ -126,11 +127,60 @@ test("only forgotten links: one short line instead of a list", async ({ page }) 
   await expect(panel(page).getByRole("listitem")).toHaveCount(1);
 });
 
+test("a phone shows two rows first, and the rest on request", async ({ page }) => {
+  await openLibrary(page, { links: running.slice(0, 3) }, 375);
+  const rows = panel(page).getByRole("listitem");
+  await expect(rows).toHaveCount(2);
+  await panel(page).getByRole("button", { name: "Показать все (3)" }).click();
+  await expect(rows).toHaveCount(3);
+  await panel(page).getByRole("button", { name: "Свернуть" }).click();
+  await expect(rows).toHaveCount(2);
+  // On a wide screen all three are in sight already, and with two a phone needs no button either.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(rows).toHaveCount(3);
+  await expect(panel(page).getByRole("button", { name: /^Показать все/ })).toHaveCount(0);
+  await page.unrouteAll();
+  await openLibrary(page, { links: running.slice(0, 2) }, 375);
+  await expect(rows).toHaveCount(2);
+  await expect(panel(page).getByRole("button", { name: /^Показать все/ })).toHaveCount(0);
+});
+
+test("the library appears together with the panel, but does not wait for a slow one", async ({ page }) => {
+  await openLibrary(page, { links: [] });
+  let release = () => {};
+  await page.route("**/api/links/open", async route => {
+    await new Promise<void>(resolve => { release = resolve; });
+    await route.fulfill({ json: { links: running } });
+  });
+  const card = page.locator("a.panel h3");
+  const asked = page.waitForRequest("**/api/links/open");
+  await page.reload();
+  await asked;
+  // Nothing has answered for the panel, and the library is here.
+  await expect(card).toBeVisible({ timeout: 3_000 });
+  await expect(panel(page)).toHaveCount(0);
+  release();
+  await expect(panel(page)).toBeVisible();
+
+  // With the clock standing still the cap never comes: the list is drawn only once the panel has answered.
+  await page.clock.pauseAt(new Date(NOW.getTime() + 3_600_000));
+  const askedAgain = page.waitForRequest("**/api/links/open"), listed = page.waitForResponse("**/api/tests");
+  await page.reload();
+  await Promise.all([askedAgain, listed]);
+  await expect(page.getByText("Загружаем тесты...")).toBeVisible();
+  await expect(card).toHaveCount(0);
+  release();
+  await expect(card).toBeVisible();
+  await expect(panel(page)).toBeVisible();
+});
+
 for (const locale of ["ru", "kk", "en"]) {
   test(`the panel fits a 360px phone (${locale})`, async ({ page }) => {
     await page.context().addCookies([{ name: "mugalim_lang", value: locale, domain: "127.0.0.1", path: "/" }]);
     await openLibrary(page, { links: [link("long", "Оченьдлинноеназваниебезпробелов".repeat(3), { ...running[0], title: "Оченьдлинноеназваниебезпробелов".repeat(3) }), ...running] }, 360);
     const list = page.locator(".open-links");
+    await list.locator(":scope > .btn").click();
+    await expect(list.getByRole("listitem")).toHaveCount(6);
     await list.locator(".share-message > button").first().click();
     await expect(list.locator("textarea")).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
