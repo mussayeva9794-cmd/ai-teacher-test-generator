@@ -4,7 +4,7 @@ import { dictionaries } from "./i18n/dictionaries/index";
 import { formatDate } from "./i18n/format";
 import { linkState } from "./link-state";
 import type { MessageLink } from "./share-message";
-import type { ClassRow, TestRow } from "./types";
+import type { ClassRow, ShareSettings, TestRow } from "./types";
 
 type Link = MessageLink & { id: string; variant_name: string; is_active: boolean; created_at: string; outdated?: number | null };
 type Member = ClassRow["web_class_members"][number];
@@ -41,7 +41,7 @@ export function reminderNames(missing: Member[], roster: Member[]) {
  * Students read it, so it is in the language of the test, like the message with the link.
  * `missing`: how many students it is for; there are fewer names when some are shared or not known.
  */
-export function reminderText(test: Pick<TestRow, "title" | "language">, link: MessageLink, names: string[], missing = names.length): string {
+export function reminderText(test: Pick<TestRow, "title" | "language">, link: Pick<MessageLink, "url"> & { settings: Pick<ShareSettings, "deadline_at"> }, names: string[], missing = names.length): string {
   const locale = testLocale(test.language);
   const { reminder: r, shareMessage: m } = dictionaries[locale];
   const title = test.title.replace(/\s+/g, " ").trim(), deadline = link.settings?.deadline_at;
@@ -51,3 +51,7 @@ export function reminderText(test: Pick<TestRow, "title" | "language">, link: Me
     [m.classAccess, r.help],
   ].map((part) => part.filter(Boolean).join("\n")).filter(Boolean).join("\n\n");
 }
+
+/** For the whole class, without names: some may have submitted already, so it says that they need not worry. */
+export const classReminder = (test: Pick<TestRow, "title" | "language">, link: Parameters<typeof reminderText>[1]) =>
+  `${reminderText(test, link, [])}\n${dictionaries[testLocale(test.language)].reminder.done}`;
