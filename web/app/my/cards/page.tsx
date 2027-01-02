@@ -37,6 +37,7 @@ export default function RevisionPage() {
       const loaded = await loadRevision(async () => (await api<{ attempts: MyAttempt[] }>("/api/my/attempts")).attempts, path => api(path));
       if (!active) return;
       setUserId(data.session.user.id); setKnown(readKnown(data.session.user.id));
+      setTestId(id => loaded.cards.some(card => card.test.id === id) ? id : "");
       setCards(loaded.cards); setFailed(loaded.failed); setAll(!loaded.cards.some(card => card.mistake));
     })().catch(cause => {
       if (!active) return;
@@ -58,8 +59,9 @@ export default function RevisionPage() {
   const reload = <button type="button" className="btn" onClick={() => { setCards(null); setError(""); setFailed(0); setTries(tries + 1); }}>{r.retry}</button>;
 
   return <div className="wrap"><header className="topbar"><Brand /><LanguageSwitcher /><TextSize /><nav className="navlinks" aria-label={t.nav.main}><Link className="btn ghost" href="/my">{t.my.title}</Link></nav></header>
-    <main className="revision">
-      <section className="page-head"><div className="eyebrow">{t.my.eyebrow}</div><h1>{r.title}</h1><p className="muted">{r.lead(REVISION_TESTS)}</p></section>
+    {/* The second tap of a double one lands on whatever the first has put there: the next card, another round. */}
+    <main className="revision" onClickCapture={event => { if (event.detail > 1) event.stopPropagation(); }}>
+      <section className="page-head"><div className="eyebrow">{t.my.eyebrow}</div><h1>{r.open}</h1><p className="muted">{r.lead(REVISION_TESTS)}</p></section>
       {error ? <div className="error stack" role="alert"><span>{error}</span>{reload}</div> : !cards ? <div className="panel" role="status">{t.common.loading}</div> : <>
         {failed > 0 && <div className="notice stack" role="alert"><span>{r.failed(failed)}</span>{reload}</div>}
         {cards.length > 0 ? <>

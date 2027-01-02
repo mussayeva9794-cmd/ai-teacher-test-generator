@@ -14,9 +14,27 @@ const AT_ONCE = 4;
 const COMES_BACK_AFTER = 4;
 const MAX_KNOWN = 2000;
 
+/** Alphabetical, unless that is the very order of the key. */
+function mixed(list: string[], key: string[]) {
+  const [first, ...rest] = [...list].sort((a, b) => a.localeCompare(b));
+  return [first, ...rest].join("\n") === key.join("\n") ? [...rest, first] : [first, ...rest];
+}
+
+/** The options a review still lets us show without giving the answer away. */
+export function cardOptions(item: ReviewItem): string[][] {
+  const question = retryQuestion(item);
+  if (question?.type === "true_false") return [question.options!];
+  if (question?.type === "ordering") return [mixed(question.items!, item.correct.split(" → "))];
+  return question?.type === "matching"
+    ? [question.pairs!.map(pair => pair.left), mixed(question.match_options!, item.correct.split("; ").map(pair => pair.split(" → ")[1]))] : [];
+}
+
+/** An order or pairs whose items cannot be told from the review, as when left unanswered: there would be nothing to put in order. */
+const lacksItems = (item: ReviewItem) => !item.typed && item.correct.includes(" → ") && !cardOptions(item).length;
+
 /** What can be revised in one review. A dictation is a text to write, and without an answer there is nothing to open. */
 export const reviewCards = ({ id, title, submitted_at }: MyAttempt, review: ReviewItem[]): RevisionCard[] =>
-  review.filter(item => !item.dictation && hasSolution(item))
+  review.filter(item => !item.dictation && hasSolution(item) && !lacksItems(item))
     .map(item => ({ id: `${id}:${item.id}`, test: { id, title, submitted_at }, mistake: isMistake(item), item }));
 
 /**
@@ -26,14 +44,14 @@ export const reviewCards = ({ id, title, submitted_at }: MyAttempt, review: Revi
  */
 export async function loadRevision(list: () => Promise<MyAttempt[]>, open: (path: string) => Promise<{ submitted?: boolean; review?: ReviewItem[] }>) {
   let current: MyAttempt[] | null = await list();
-  const wanted = current.filter(attempt => attempt.href).slice(0, REVISION_TESTS);
+  const wanted = current.filter(attempt => attempt.review).slice(0, REVISION_TESTS);
   const cards: RevisionCard[] = [];
   let failed = 0;
   for (let i = 0; i < wanted.length; i += AT_ONCE) {
     if (i) current = await list().catch(() => null);
     if (!current) { failed += wanted.length - i; break; }
     const ids = new Set(wanted.slice(i, i + AT_ONCE).map(attempt => attempt.id));
-    const batch = current.filter(attempt => ids.has(attempt.id) && attempt.href);
+    const batch = current.filter(attempt => ids.has(attempt.id) && attempt.review);
     const replies = await Promise.allSettled(batch.map(attempt => open(`${attempt.href!.replace(/^\/s\//, "/api/share/")}?start=after_fullscreen`)));
     replies.forEach((reply, n) => {
       if (reply.status === "rejected") failed += 1;
@@ -41,14 +59,6 @@ export async function loadRevision(list: () => Promise<MyAttempt[]>, open: (path
     });
   }
   return { cards: [...cards.filter(card => card.mistake), ...cards.filter(card => !card.mistake)], failed };
-}
-
-/** The options a review still lets us show without giving the answer away: an order to restore is listed alphabetically. */
-export function cardOptions(item: ReviewItem): string[][] {
-  const question = retryQuestion(item);
-  if (question?.type === "true_false") return [question.options!];
-  if (question?.type === "ordering") return [[...question.items!].sort((a, b) => a.localeCompare(b))];
-  return question?.type === "matching" ? [question.pairs!.map(pair => pair.left), question.match_options!] : [];
 }
 
 export const startRound = (cards: RevisionCard[], known: ReadonlySet<string>): RevisionRound =>

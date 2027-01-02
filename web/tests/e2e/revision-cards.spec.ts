@@ -6,7 +6,7 @@ test.skip(!supabaseUrl.includes("e2e-test"), "requires a build with the placehol
 
 const shots = process.env.CARDS_SHOTS;
 const shot = async (page: Page, name: string) => { if (shots) await page.screenshot({ path: `${shots}/${name}.png`, fullPage: true, animations: "disabled" }); };
-const work = (id: string, title: string, href: string | null = `/s/${id}`) => ({ id, title, topic: "Математика", submitted_at: "2026-10-01T10:00:00Z", score: { state: "shown", percentage: 60 }, href });
+const work = (id: string, title: string, href: string | null = `/s/${id}`) => ({ id, title, topic: "Математика", submitted_at: "2026-10-01T10:00:00Z", score: { state: "shown", percentage: 60 }, href, review: Boolean(href) });
 const item = (id: string, question: string, given: string, correct: string, score: number, more = {}) => ({ id, question, given, correct, score, explanation: "", checked: false, ...more });
 const attempts = [work("w1", "Дроби и проценты"), work("w2", "Движение"), work("w3", "Закрытый", null)];
 const reviews: Record<string, unknown> = {
@@ -138,6 +138,34 @@ test("the cards can be narrowed to one test or widened to every question", async
   await expect(heading(page)).toContainText("Какая дробь равна");
 });
 
+test("a double tap on a verdict does not open the next answer", async ({ page }) => {
+  await openMy(page, "student-1", reviews, "/my/cards");
+  await show(page).click();
+  await know(page).dblclick();
+  await expect(heading(page)).toHaveText("Число 7 простое.");
+  await expect(page.getByText("Осталось 2 из 3")).toBeVisible();
+  // Wherever the second tap lands, the next answer stays closed.
+  await show(page).dispatchEvent("click", { detail: 2 });
+  await expect(page.getByText("Правильный ответ")).toHaveCount(0);
+  await show(page).click();
+  await expect(page.getByText("Правильный ответ")).toBeVisible();
+});
+
+test("after loading again a chosen test that is gone gives way to all tests", async ({ page }) => {
+  const replies: Record<string, unknown> = { ...reviews };
+  let list = [...attempts, work("w4", "Сломанный")];
+  await openMy(page, "student-1", replies);
+  await page.route("**/api/my/attempts", route => route.fulfill({ json: { attempts: list } }));
+  await page.goto("/my/cards");
+  await page.locator(".revision select").selectOption("w2");
+  await expect(page.getByText("Осталась 1 из 1")).toBeVisible();
+  list = [attempts[0], work("w5", "Степени")];
+  replies.w5 = reviews.w2;
+  await page.getByRole("button", { name: "Загрузить ещё раз" }).click();
+  await expect(page.getByText("Осталось 3 из 3")).toBeVisible();
+  await expect(page.locator(".revision select")).toHaveValue("");
+});
+
 test("a test that fails to load is named as such and can be loaded again", async ({ page }) => {
   const replies: Record<string, unknown> = { w1: reviews.w1 };
   await openMy(page, "student-1", replies, "/my/cards");
@@ -149,12 +177,14 @@ test("a test that fails to load is named as such and can be loaded again", async
   await expect(page.getByText("Не удалось загрузить")).toHaveCount(0);
 });
 
-test("without opened answers the page says so, and without working links there is no entry", async ({ page }) => {
-  const closed = { submitted: true, percentage: 60 };
-  await openMy(page, "student-1", { w1: closed, w2: closed }, "/my/cards");
+test("without an open review there is no entry, and the page itself says what is needed", async ({ page }) => {
+  const requests = await openMy(page, "student-1", reviews, "/my");
+  await page.route("**/api/my/attempts", route => route.fulfill({ json: { attempts: attempts.map(attempt => ({ ...attempt, review: false })) } }));
+  await page.goto("/my/cards");
   await expect(page.getByRole("heading", { name: "Пока нечего повторять" })).toBeVisible();
+  await expect(page.getByText("если учитель включил разбор ответов, когда создавал ссылку")).toBeVisible();
   await expect(page.locator(".revision button")).toHaveCount(0);
-  await page.route("**/api/my/attempts", route => route.fulfill({ json: { attempts: [attempts[2]] } }));
+  expect(requests).toEqual([]);
   await page.goto("/my");
   await expect(page.getByRole("heading", { name: "Закрытый" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Повторить по карточкам/ })).toHaveCount(0);

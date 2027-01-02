@@ -241,7 +241,7 @@ export const en: Dictionary = {
       roster: "Enter the students of a class with their Google addresses once, and you can open a test to these students only.",
       message: "A ready message with the link and the rules of the test: copy it or send it in WhatsApp.",
       qr: "Students open the test from a QR code on the board, and you see how many have submitted.",
-      revision: "Share the answer review with students, and before a summative test they can revise their mistakes with cards on the “My tests” page.",
+      revision: "Switch on the answer review when you create the link, before students take the test. Then they can revise their mistakes with cards on the “My tests” page before a summative test.",
       board: "Show the questions on the board one by one and reveal the answer once the class has had time to think.",
       teams: "Run the test as a game for 2–4 teams: you give the points, the board shows the score.",
       picker: "Students are called on in random order until everyone has answered.",
@@ -1222,8 +1222,7 @@ export const en: Dictionary = {
   },
   revision: {
     open: "Revise with cards",
-    openText: "Your mistakes and other questions from submitted tests, where your teacher has shared the answers.",
-    title: "Revision cards",
+    openText: "Your mistakes and other questions from submitted tests with an answer review.",
     lead: (n: number) => `Questions from your latest submitted tests (up to ${n}) where your teacher has shared the answers. What you mark as known is kept only on this device.`,
     allTests: "All tests",
     left: (n: number, total: number) => `${n} of ${total} left`,
@@ -1239,7 +1238,7 @@ export const en: Dictionary = {
     failed: (n: number) => `Could not load ${n} ${s(n, "test", "tests")}.`,
     retry: "Load again",
     emptyTitle: "Nothing to revise yet",
-    emptyText: "Cards appear once your teacher shares the answers to a test you have submitted. None of your latest tests with a working link has shared answers.",
+    emptyText: "Cards are made from tests you have submitted if your teacher switched on the answer review when creating the link and the link still works. There are no such tests yet.",
   },
   math: {
     problemKind: "Answer kind",

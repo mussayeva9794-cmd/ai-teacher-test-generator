@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { cardOptions, gradeCard, hardRound, loadRevision, readKnown, REVISION_TESTS, reviewCards, saveKnown, startRound } from "../lib/revision-cards.ts";
 
 const item = (id, score, more = {}) => ({ id, question: `Question ${id}`, given: "1", correct: "2", explanation: "", score, checked: false, typed: true, ...more });
-const attempt = (id, more = {}) => ({ id, title: `Test ${id}`, topic: null, submitted_at: "2026-10-01T10:00:00Z", score: { state: "hidden" }, href: `/s/token-${id}`, ...more });
+const attempt = (id, more = {}) => ({ id, title: `Test ${id}`, topic: null, submitted_at: "2026-10-01T10:00:00Z", score: { state: "hidden" }, href: `/s/token-${id}`, review: true, ...more });
 const cards = (...ids) => ids.map(id => ({ id }));
 
 test("only questions with an answer to open become cards, dictations never do", () => {
@@ -20,8 +20,8 @@ test("mistakes of all tests come before everything else", async () => {
   assert.equal(failed, 0);
 });
 
-test("only the latest submitted tests with a working link are opened, a few at a time", async () => {
-  const all = [attempt("closed", { href: null }), ...Array.from({ length: 20 }, (_, i) => attempt(`n${i}`))];
+test("only the latest tests with an open review are opened, a few at a time", async () => {
+  const all = [...Array.from({ length: 15 }, (_, i) => attempt(`closed${i}`, { review: false })), ...Array.from({ length: 20 }, (_, i) => attempt(`n${i}`))];
   const opened = [];
   let running = 0, most = 0;
   await loadRevision(async () => all, async path => {
@@ -38,7 +38,7 @@ test("a test given for a retake or closed meanwhile is never opened", async () =
   const all = Array.from({ length: 8 }, (_, i) => attempt(`n${i}`));
   const opened = [];
   let lists = 0;
-  const { failed } = await loadRevision(async () => lists++ ? all.filter(({ id }) => id !== "n5").map(a => a.id === "n6" ? { ...a, href: null } : a) : all,
+  const { failed } = await loadRevision(async () => lists++ ? all.filter(({ id }) => id !== "n5").map(a => a.id === "n6" ? { ...a, href: null, review: false } : a) : all,
     async path => { opened.push(path.match(/n\d/)[0]); return { submitted: true, review: [] }; });
   assert.deepEqual(opened, ["n0", "n1", "n2", "n3", "n4", "n7"]);
   assert.equal(failed, 0);
@@ -58,11 +58,27 @@ test("one broken test does not spoil the rest, and an unsubmitted or closed revi
   assert.equal(failed, 1);
 });
 
+test("an order or pairs without their items is left out, a typed chain stays", () => {
+  const choice = { typed: undefined };
+  const made = reviewCards(attempt("a"), [
+    item("order", 0, { ...choice, given: "", correct: "а → б → в" }), item("pairs", 0, { ...choice, given: "", correct: "x → 1; y → 2" }),
+    item("answered", 0, { ...choice, given: "б → а → в", correct: "а → б → в" }), item("half", 0, { ...choice, given: "x → 2; y → —", correct: "x → 1; y → 2" }),
+    item("typed", 0, { given: "", correct: "A → B" }), item("options", 0, { ...choice, given: "", correct: "Астана" }),
+  ]);
+  assert.deepEqual(made.map(card => card.item.id), ["answered", "half", "typed", "options"]);
+});
+
 test("options never show the right order or pairs", () => {
   const base = { explanation: "", score: 1, checked: false, id: "q", question: "?" };
   assert.deepEqual(cardOptions({ ...base, given: "Верно", correct: "Неверно" }), [["Верно", "Неверно"]]);
   assert.deepEqual(cardOptions({ ...base, given: "в → а → б", correct: "в → а → б" }), [["а", "б", "в"]]);
   assert.deepEqual(cardOptions({ ...base, given: "x → 2; y → 1", correct: "x → 2; y → 1" }), [["x", "y"], ["1", "2"]]);
+  // Alphabetical order that happens to be the key is never shown.
+  assert.deepEqual(cardOptions({ ...base, given: "1718 → 1465 → 1991", correct: "1465 → 1718 → 1991" }), [["1718", "1991", "1465"]]);
+  assert.deepEqual(cardOptions({ ...base, given: "x → 2; y → 1", correct: "x → 1; y → 2" }), [["x", "y"], ["2", "1"]]);
+  assert.deepEqual(cardOptions({ ...base, given: "б → а", correct: "а → б" }), [["б", "а"]]);
+  assert.deepEqual(cardOptions({ ...base, given: "а → б → а", correct: "а → а → б" }), [["а", "б", "а"]]);
+  assert.deepEqual(cardOptions({ ...base, given: "а → а", correct: "а → а" }), [["а", "а"]]);
   assert.deepEqual(cardOptions({ ...base, given: "Алматы", correct: "Астана" }), []);
 });
 

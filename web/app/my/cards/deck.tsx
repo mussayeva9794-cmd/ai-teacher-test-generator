@@ -16,7 +16,7 @@ export function Deck({ cards, known, onMark }: { cards: RevisionCard[]; known: R
   const go = (next: typeof round) => { moved.current = true; setRound(next); setOpen(false); };
   const card = cards.find(({ id }) => id === round.queue[0]);
   const grade = (knows: boolean) => { if (card) { onMark([card.id], knows); go(gradeCard(round, knows)); } };
-  const progress = <p className="revision-left" role="status">{r.left(round.queue.length, round.total)}</p>;
+  const progress = <p role="status"><b>{r.left(round.queue.length, round.total)}</b></p>;
   const startOver = cards.some(({ id }) => known.has(id)) && <button type="button" className="btn ghost" onClick={() => {
     if (!window.confirm(r.confirmStartOver)) return;
     onMark(cards.map(({ id }) => id), false); go(startRound(cards, new Set()));

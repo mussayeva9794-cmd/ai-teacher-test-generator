@@ -29,6 +29,15 @@ test("the result opens through the test link only while the link is open and the
   assert.equal(rows[2].score.state, "hidden");
 });
 
+test("the review is offered only where the link of the attempt opens it and still lets the student in", () => {
+  const open = { reveal_answers: true };
+  const all = [...links, { id: "l4", token: "tok4", settings: open, is_active: true }, { id: "l5", token: "tok5", settings: open, is_active: false }, { id: "l6", token: "tok6", settings: open, is_active: true }];
+  const rows = myAttempts(["l1", "l4", "l5", "l6", "gone"].map(link => attempt(link, "t1", link, 50)).concat(attempt("archived", "t2", "l4", 50)), tests, all, link => link.id !== "l6");
+  assert.deepEqual(rows.map(row => [row.id, row.review]), [["l1", false], ["l4", true], ["l5", false], ["l6", false], ["gone", false], ["archived", false]]);
+  // Only the boolean leaves the server, not the settings or the link.
+  assert.deepEqual(Object.keys(rows[1]).sort(), ["href", "id", "review", "score", "submitted_at", "title", "topic"]);
+});
+
 test("an attempt whose test is gone is left out", () => {
   assert.deepEqual(myAttempts([attempt("a1", "missing", "l1", 85)], tests, links), []);
 });
