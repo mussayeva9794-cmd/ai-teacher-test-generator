@@ -61,7 +61,11 @@ export function useEditDraft(test: TestRow | null, saved: Saved, dirty: boolean)
   /** Closes the offer: its edits are now on the page, or not needed. */
   function settle(restore: boolean) {
     if (test && !restore) clearEditDraft(test.owner_id, test.id);
-    if (restore && offer) restored.current = { base: offer.base, saved };
+    if (restore && offer) {
+      // What the teacher was saving then may be the saved test by now, or still be on its way.
+      restored.current = { base: isOutdatedDraft(offer, saved) ? offer.base : contentMark(saved), saved };
+      sending.current = offer.sent;
+    }
     stored.current = restore;
     setOffer(null);
   }
@@ -71,10 +75,11 @@ export function useEditDraft(test: TestRow | null, saved: Saved, dirty: boolean)
 export function DraftOffer({ draft, saved, announce, onRestore, onDiscard }: { draft: EditDraft; saved: Saved; announce: (text: string) => void; onRestore: () => void; onDiscard: () => void }) {
   const { t: { editDraft: d }, date } = useI18n();
   const found = d.found(date(draft.at, date(draft.at) === date(Date.now()) ? "time" : "dayTimeLong"));
+  const text = `${isOutdatedDraft(draft, saved) ? `${d.changed} ` : ""}${d.choose}`;
   // A screen reader speaks only of text that appears in a region already on the page.
-  useEffect(() => announce(`${found} ${d.choose}`), [found]);
+  useEffect(() => announce(`${found} ${text}`), [found, text]);
   return <div className="notice small" style={{ marginBottom: 18 }}>
-    <div id="draft-offer"><b>{found}</b> {isOutdatedDraft(draft, saved) && d.changed} {d.choose}</div>
+    <div id="draft-offer"><b>{found}</b> {text}</div>
     <div className="row" style={{ marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}><button type="button" className="btn" onClick={onRestore}>{d.restore}</button><button type="button" className="btn ghost" onClick={() => { if (window.confirm(d.confirmDiscard)) onDiscard(); }}>{d.discard}</button></div>
   </div>;
 }

@@ -100,7 +100,8 @@ test("a test changed meanwhile is told apart, and nothing is overwritten without
   await page.goBack();
   server.row = { ...structuredClone(first), title: "Контрольная, новая" };
   await page.goForward();
-  await expect(page.getByText(/После этого тест изменили/)).toBeVisible();
+  await expect(page.locator("#draft-offer")).toContainText("После этого тест изменили");
+  await expect(page.getByRole("status").filter({ hasText: /изменения от.*После этого тест изменили.*Восстановите или удалите/ })).toHaveCount(1);
   await expect(page.getByLabel("Название теста")).toHaveValue("Контрольная, новая");
   await restore(page).click();
   await expect(page.getByLabel("Название теста")).toHaveValue("Контрольная");
@@ -110,7 +111,7 @@ test("a test changed meanwhile is told apart, and nothing is overwritten without
   // Restored but not saved: the newer version is still named on the next visit.
   await wording(page).fill("Старая правка 2");
   await page.goBack(); await page.goForward();
-  await expect(page.getByText(/После этого тест изменили/)).toBeVisible();
+  await expect(page.locator("#draft-offer")).toContainText("После этого тест изменили");
   await restore(page).click();
   await page.getByRole("button", { name: "Сохранить" }).click();
   await expect(page.getByText("Все изменения сохранены")).toBeVisible();
@@ -240,4 +241,10 @@ test("leaving while a save is under way does not blame another device", async ({
   await expect(offer(page)).toBeVisible();
   await expect(page.getByText(/После этого тест изменили/)).toHaveCount(0);
   answer();
+  // Nor after the edits are restored and left once more.
+  await restore(page).click();
+  await expect(wording(page)).toHaveValue("Вторая");
+  await page.goBack(); await page.goForward();
+  await expect(offer(page)).toBeVisible();
+  await expect(page.locator("#draft-offer")).not.toContainText("После этого тест изменили");
 });
