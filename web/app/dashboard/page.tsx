@@ -5,6 +5,7 @@ import Link from "next/link";
 import { EmptyIllustration } from "../illustrations";
 import { InstallHint } from "../install-hint";
 import { TeacherHeader } from "../teacher-nav";
+import { OpenLinks } from "./open-links";
 import { distinctTopic, languageLabel } from "@/lib/labels";
 import { useRouter } from "next/navigation";
 import { browserClient } from "@/lib/supabase";
@@ -111,6 +112,7 @@ export default function Dashboard() {
   const tabs: [TestFilter, string][] = [["all", d.filterAll], ...(count("to_check") ? [["to_check", d.filterToCheck] as [TestFilter, string]] : []), ["draft", d.filterDraft], ["published", d.filterPublished], ["archived", d.filterArchived]];
   return <div className="wrap"><TeacherHeader current="tests" limited={teacherOnly} /><InstallHint />
     <section className="page-head"><div className="eyebrow">{d.eyebrow}</div><h1>{d.title}</h1><p className="muted">{d.lead}</p>{!teacherOnly && <p className="guide-link small"><Link href="/help">{t.help.title}</Link></p>}</section>
+    {!teacherOnly && <OpenLinks />}
     {!teacherOnly && <div className="toolbar"><div className="tabs" ref={tabsRef}>{tabs.map(([value,label]) => <button key={value} className={view === value ? "active" : ""} aria-pressed={view === value} onClick={() => setFilter(value)}>{label}{!loading && <span className="tab-count">{count(value)}</span>}</button>)}</div><Link className="btn primary" href="/create">{d.create}</Link></div>}
     {tests.length >= SEARCH_FROM && <div className="library-tools" role="search">
       <label className="field">{d.search}<input ref={searchRef} type="search" autoComplete="off" enterKeyHint="search" maxLength={120} placeholder={d.searchPlaceholder} value={query} onChange={event => setQuery(event.target.value)} /></label>

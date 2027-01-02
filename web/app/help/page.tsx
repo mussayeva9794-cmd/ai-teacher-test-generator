@@ -45,6 +45,7 @@ function guide(t: Dictionary): [keyof Dictionary["help"]["sections"], Entry[]][]
       { text: items.warmUp, ...card, press: [c.topics.title, c.topics.warmUp.open], when: when.weakTopics },
     ]],
     ["after", [
+      { text: items.running, page: "tests", press: [p.tabResults], when: when.running },
       { text: items.analytics, ...test, tab: p.tabResults, press: [p.analyticsShow], when: when.works },
       { text: items.mistakesTest, ...test, tab: p.tabResults, press: [p.analyticsShow, p.mistakesCreate], when: when.mistakes },
       { text: items.marks, ...test, tab: p.tabResults, press: [t.markList.title], when: when.works },

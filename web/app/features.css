@@ -733,3 +733,25 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
 .guide b { font-weight: 600; }
 .guide li a, .guide-link a { text-decoration: underline; text-underline-offset: 3px; }
 .guide-link a { color: var(--wine); font-weight: 700; }
+
+/* Now running: open links above the teacher's library. The opened reminder takes the whole width under its row. */
+.open-links { margin-bottom: 24px; }
+.open-links h2 { margin: 0; font-size: 1.35rem; }
+.open-links > p { margin: 8px 0 0; }
+.open-links ul { margin: 0; padding: 0; list-style: none; }
+.open-links li { display: grid; grid-template-columns: minmax(0, 1fr) 10.5rem 8.5rem 8.5rem; align-items: center; gap: 10px 14px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.open-links li:last-child { border-bottom: 0; padding-bottom: 0; }
+.open-links h3 { margin: 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+.open-link-about p { display: flex; flex-wrap: wrap; gap: 2px 12px; margin: 4px 0 0; overflow-wrap: anywhere; }
+.closes-today { color: var(--wine); font-weight: 700; }
+.open-link-count { display: grid; gap: 6px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.open-links .btn { min-height: 44px; text-align: center; }
+.open-links > .btn { margin-top: 16px; }
+.open-links .share-message { display: contents; }
+.open-links .share-message > div { grid-column: 1 / -1; }
+.open-links .share-message > div:empty { display: none; }
+.open-links .share-message .stack { margin-top: 0; }
+@media (max-width: 760px) {
+  .open-links li { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .open-link-about, .open-link-count { grid-column: 1 / -1; }
+}
