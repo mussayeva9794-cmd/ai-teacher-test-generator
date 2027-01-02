@@ -757,3 +757,13 @@ button.dict-err:focus-visible { outline: 2px solid var(--wine); outline-offset: 
   .open-links .first-links li:nth-child(n + 3) { display: none; }
 }
 @media (min-width: 761px) { .open-links .phone-only { display: none; } }
+
+/* Revision cards */
+.revision-entry { display: block; margin-bottom: 24px; overflow-wrap: anywhere; }
+.revision-entry h2 { margin: 0 0 6px; font-size: 1.35rem; color: var(--wine); } .revision-entry p { margin: 0; }
+.revision { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; max-width: 720px; margin: 0 auto; padding-bottom: 32px; overflow-wrap: anywhere; }
+.revision h2 { margin: 0; font-size: 1.35rem; line-height: 1.4; letter-spacing: -.01em; }
+.revision p { margin: 0; } .revision ul { display: grid; gap: 6px; margin: 0; padding-left: 1.3em; }
+.revision .btn { min-height: 48px; } .revision [tabindex]:focus-visible { outline: 2px solid var(--wine); outline-offset: 3px; border-radius: 6px; }
+.revision-left { font-weight: 700; }
+.revision-verdict { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
