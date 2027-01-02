@@ -38,12 +38,14 @@ test("only links that let students in are listed: the soonest deadline first, th
   assert.deepEqual(ids(openNow(links, [group("7a", []), group("7b", [], false)], NOW)), ["soon", "class", "next-week", "undated-new", "undated-old"]);
 });
 
-test("a class that got the same variant again is listed once, by the newer link, unless the old one closes later", () => {
+test("a class that got the same variant again with the same deadline is listed once, by the newer link; with another deadline both stay", () => {
   const classes = [group("7a", []), group("7b", [])];
   const shown = (older, newer) => ids(openNow([link("old", { class_id: "7a", created_at: at(-3), ...older }), link("new", { class_id: "7a", ...newer })], classes, NOW));
   assert.deepEqual(shown({}, {}), ["new"]);
   assert.deepEqual(shown({ deadline: at(1) }, { deadline: at(1) }), ["new"]);
-  assert.deepEqual(shown({ deadline: at(1) }, {}), ["new"]);
+  // The class must finish today, and an absent student got a link without a deadline, or with a later one.
+  assert.deepEqual(shown({ deadline: at(0.1) }, {}), ["old", "new"]);
+  assert.deepEqual(shown({ deadline: at(0.1) }, { deadline: at(3) }), ["old", "new"]);
   assert.deepEqual(shown({}, { deadline: at(1) }), ["new", "old"]);
   assert.deepEqual(shown({ deadline: at(2) }, { deadline: at(1) }), ["new", "old"]);
   // A newer link that no longer works hides nothing.

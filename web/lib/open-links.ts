@@ -30,8 +30,8 @@ export const isStale = (link: { deadline_at: string | null; created_at: string }
 
 /**
  * Links students can really use: the soonest deadline first, then those without one, the newest first.
- * A class that got the same variant again, for example after an edit, is listed once, with the newer link: the count
- * is the same and the reminder must not lead to the old one. An old link that closes later still matters, so it stays.
+ * A class that got the same variant again with the same deadline, for example after an edit, is listed once, with the
+ * newer link: the reminder must not lead to the old one. With another deadline both stay: one may be for an absent student.
  */
 export function openNow(links: StoredLink[], classes: ClassRow[], now = Date.now()): StoredLink[] {
   const closesAt = ({ settings }: StoredLink) => settings.deadline_at ? Date.parse(settings.deadline_at) : Number.MAX_SAFE_INTEGER;
@@ -40,7 +40,7 @@ export function openNow(links: StoredLink[], classes: ClassRow[], now = Date.now
     .filter(link => linkState(link, now) === "open" && (!link.class_id || classes.some(row => row.id === link.class_id && row.is_active)));
   return open
     .filter(link => !open.some(other => link.class_id && other.class_id === link.class_id && other.test_id === link.test_id && other.variant_name === link.variant_name
-      && Date.parse(other.created_at) > Date.parse(link.created_at) && closesAt(other) >= closesAt(link)))
+      && Date.parse(other.created_at) > Date.parse(link.created_at) && closesAt(other) === closesAt(link)))
     .sort((a, b) => closesAt(a) - closesAt(b) || Date.parse(b.created_at) - Date.parse(a.created_at))
     .slice(0, MAX_OPEN_LINKS);
 }
