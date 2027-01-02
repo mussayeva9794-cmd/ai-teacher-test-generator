@@ -37,6 +37,7 @@ function guide(t: Dictionary): [keyof Dictionary["help"]["sections"], Entry[]][]
       { text: items.roster, page: "classes", press: [c.create], when: when.roster(p.tabShare) },
       { text: items.message, ...test, tab: p.tabShare, press: [t.shareMessage.open], when: when.link },
       { text: items.qr, ...test, tab: p.tabShare, press: [p.showQr], when: when.link },
+      { text: items.revision, ...test, tab: p.tabShare, press: [p.revealAnswers] },
     ]],
     ["lesson", [
       { text: items.board, ...test, tab: p.tabReview, press: [p.boardRun], when: when.notWritten },

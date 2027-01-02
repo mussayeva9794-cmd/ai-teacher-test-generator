@@ -14,6 +14,8 @@ export type MyAttempt = {
   score: { state: "shown"; percentage: number } | { state: "pending" | "hidden" };
   // The test link again, where the teacher allowed it, shows the answers; null once the link is closed.
   href: string | null;
+  // Opening it shows the answers: the link the attempt came through was created with the review.
+  review: boolean;
 };
 
 /**
@@ -31,13 +33,14 @@ export function myAttempts(
     const test = testById.get(attempt.test_id);
     if (!test) return [];
     const link = linkById.get(attempt.link_id);
-    const reveal = link ? parseSettings(link.settings).reveal_score : false;
-    const score: MyAttempt["score"] = !reveal ? { state: "hidden" }
+    const settings = link && parseSettings(link.settings);
+    const score: MyAttempt["score"] = !settings?.reveal_score ? { state: "hidden" }
       : attempt.percentage === null ? { state: "pending" } : { state: "shown", percentage: Number(attempt.percentage) };
     const open = Boolean(link?.is_active && test.status === "published" && canOpen(link));
     return [{
       id: attempt.id, title: test.title, topic: test.topic, submitted_at: attempt.submitted_at, score,
       href: open && link ? `/s/${encodeURIComponent(link.token)}` : null,
+      review: open && Boolean(settings?.reveal_answers),
     }];
   });
 }
