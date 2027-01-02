@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { clearEditDraft, contentMark, pruneEditDrafts, readEditDraft, saveEditDraft, type EditDraft } from "@/lib/edit-draft";
+import { clearEditDraft, contentMark, hasStoredSession, isOutdatedDraft, pruneEditDrafts, readEditDraft, saveEditDraft, type EditDraft } from "@/lib/edit-draft";
 import { browserClient } from "@/lib/supabase";
 import type { TestRow } from "@/lib/types";
 import { useI18n } from "../../i18n-provider";
@@ -18,10 +18,13 @@ export function useEditDraft(test: TestRow | null, saved: Saved, dirty: boolean)
   const editedAt = useRef(0);
   const stored = useRef(false); // the draft in the browser belongs to this page, not to another tab
   const signedOut = useRef(false);
+  const sending = useRef<string>(undefined); // the mark of the last content sent to be saved
+  const restored = useRef<{ base: string; saved: Saved } | null>(null); // until the next save these edits belong to the version they were made for
   const keep = useRef(() => {});
   keep.current = () => {
-    if (!test || offer || signedOut.current) return;
-    if (dirty) saveEditDraft(test.owner_id, test.id, { at: editedAt.current, base: contentMark(saved), title: test.title, variants: test.variants });
+    if (!test || offer || signedOut.current || !hasStoredSession()) return;
+    if (!dirty || restored.current?.saved !== saved) restored.current = null;
+    if (dirty) saveEditDraft(test.owner_id, test.id, { at: editedAt.current, base: restored.current?.base ?? contentMark(saved), sent: sending.current, title: test.title, variants: test.variants });
     else if (stored.current) clearEditDraft(test.owner_id, test.id);
     stored.current = dirty;
   };
@@ -56,19 +59,22 @@ export function useEditDraft(test: TestRow | null, saved: Saved, dirty: boolean)
     return () => data.subscription.unsubscribe();
   }, [owner]);
   /** Closes the offer: its edits are now on the page, or not needed. */
-  function settle(restored: boolean) {
-    if (test && !restored) clearEditDraft(test.owner_id, test.id);
-    stored.current = restored;
+  function settle(restore: boolean) {
+    if (test && !restore) clearEditDraft(test.owner_id, test.id);
+    if (restore && offer) restored.current = { base: offer.base, saved };
+    stored.current = restore;
     setOffer(null);
   }
-  return { offer, settle };
+  return { offer, settle, sending };
 }
 
-export function DraftOffer({ draft, saved, disabled, onRestore, onDiscard }: { draft: EditDraft; saved: Saved; disabled: boolean; onRestore: () => void; onDiscard: () => void }) {
+export function DraftOffer({ draft, saved, announce, onRestore, onDiscard }: { draft: EditDraft; saved: Saved; announce: (text: string) => void; onRestore: () => void; onDiscard: () => void }) {
   const { t: { editDraft: d }, date } = useI18n();
-  const today = date(draft.at) === date(Date.now());
-  return <div className="page-notice"><div className="notice small">
-    <div role="status"><b>{d.found(date(draft.at, today ? "time" : "dayTimeLong"))}</b> {draft.base === contentMark(saved) ? d.choose : d.changed}</div>
-    <div className="row" style={{ marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}><button type="button" className="btn" disabled={disabled} onClick={onRestore}>{d.restore}</button><button type="button" className="btn ghost" disabled={disabled} onClick={() => { if (window.confirm(d.confirmDiscard)) onDiscard(); }}>{d.discard}</button></div>
-  </div></div>;
+  const found = d.found(date(draft.at, date(draft.at) === date(Date.now()) ? "time" : "dayTimeLong"));
+  // A screen reader speaks only of text that appears in a region already on the page.
+  useEffect(() => announce(`${found} ${d.choose}`), [found]);
+  return <div className="notice small" style={{ marginBottom: 18 }}>
+    <div id="draft-offer"><b>{found}</b> {isOutdatedDraft(draft, saved) && d.changed} {d.choose}</div>
+    <div className="row" style={{ marginTop: 10, flexWrap: "wrap", justifyContent: "flex-start" }}><button type="button" className="btn" onClick={onRestore}>{d.restore}</button><button type="button" className="btn ghost" onClick={() => { if (window.confirm(d.confirmDiscard)) onDiscard(); }}>{d.discard}</button></div>
+  </div>;
 }

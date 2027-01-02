@@ -36,7 +36,7 @@ async function open(page: Page) {
   return server;
 }
 const wording = (page: Page) => page.getByLabel("Формулировка");
-const offer = (page: Page) => page.getByText(/У вас есть несохранённые изменения от/);
+const offer = (page: Page) => page.locator("#draft-offer", { hasText: "У вас есть несохранённые изменения от" });
 const restore = (page: Page) => page.getByRole("button", { name: "Восстановить изменения" });
 const drafts = (page: Page) => page.evaluate(prefix => Object.keys(localStorage).filter(key => key.startsWith(prefix)).length, PREFIX);
 
@@ -49,7 +49,8 @@ test("an edit survives an immediate Back, is restored as unsaved and goes after 
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.goForward();
 
-  await expect(page.getByText(/изменения от \d\d:\d\d\./)).toBeVisible();
+  await expect(offer(page)).toContainText(/изменения от \d\d:\d\d\./);
+  await expect(page.getByRole("status").filter({ hasText: "изменения от" })).toHaveCount(1);
   // The saved version stays readable, but is not edited before the choice.
   await expect(wording(page)).toHaveValue("Вопрос 1");
   await expect(wording(page)).toBeDisabled();
@@ -103,7 +104,20 @@ test("a test changed meanwhile is told apart, and nothing is overwritten without
   await expect(page.getByLabel("Название теста")).toHaveValue("Контрольная, новая");
   await restore(page).click();
   await expect(page.getByLabel("Название теста")).toHaveValue("Контрольная");
+  await expect(page.locator(".toolbar").getByRole("button", { name: "Вопросы" })).toBeFocused();
   expect(server.row.title).toBe("Контрольная, новая");
+
+  // Restored but not saved: the newer version is still named on the next visit.
+  await wording(page).fill("Старая правка 2");
+  await page.goBack(); await page.goForward();
+  await expect(page.getByText(/После этого тест изменили/)).toBeVisible();
+  await restore(page).click();
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect(page.getByText("Все изменения сохранены")).toBeVisible();
+  await wording(page).fill("После сохранения");
+  await page.goBack(); await page.goForward();
+  await expect(offer(page)).toBeVisible();
+  await expect(page.getByText(/После этого тест изменили/)).toHaveCount(0);
 });
 
 test("no draft is left once the edit is undone, or when the save got through without an answer", async ({ page }) => {
@@ -157,4 +171,73 @@ test("another teacher's drafts are removed and broken ones do not stop the page"
   await expect(wording(page)).toBeEnabled();
   await expect(offer(page)).toHaveCount(0);
   await expect.poll(() => page.evaluate(prefix => Object.keys(localStorage).some(key => key.startsWith(`${prefix}someone`)), PREFIX)).toBe(false);
+});
+
+test("a draft made in another tab goes when the teacher signs out in this one", async ({ page, context }) => {
+  await open(page);
+  await page.goto("/dashboard");
+  await expect(page.locator(`a[href="/tests/${TEST_ID}"]`).first()).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`/tests/${TEST_ID}`);
+  await wording(other).fill("Ответы");
+  await expect.poll(() => drafts(other)).toBe(1);
+  await other.close();
+  await page.getByRole("button", { name: "Выйти" }).click();
+  await expect.poll(() => drafts(page)).toBe(0);
+});
+
+test("a draft found without a session is removed on any page", async ({ page }) => {
+  await open(page);
+  await page.evaluate(prefix => {
+    Object.keys(localStorage).filter(key => key.startsWith("sb-")).forEach(key => localStorage.removeItem(key));
+    localStorage.setItem(`${prefix}teacher-1:x`, JSON.stringify({ at: Date.now() }));
+  }, PREFIX);
+  await page.goto("/help");
+  await expect.poll(() => drafts(page)).toBe(0);
+});
+
+test("until the choice the old version is neither published nor given to students", async ({ page }) => {
+  await open(page);
+  await wording(page).fill("Правка");
+  await page.goBack(); await page.goForward();
+  await expect(offer(page)).toBeVisible();
+  await expect(page.getByText("Все изменения сохранены")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "В архив" })).toBeDisabled();
+  await page.getByRole("button", { name: "Поделиться" }).click();
+  await expect(offer(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Создать и скопировать ссылку" })).toBeDisabled();
+  await restore(page).click();
+  await expect(page.getByRole("button", { name: /Сохранить и создать ссылку/ })).toBeEnabled();
+});
+
+for (const [status, action] of [["draft", "Опубликовать"], ["archived", "Восстановить"]]) test(`a test with the status ${status} is not published before the choice`, async ({ page }) => {
+  const server = await open(page);
+  server.row.status = status;
+  await wording(page).fill("Правка");
+  await page.goBack(); await page.goForward();
+  await expect(offer(page)).toBeVisible();
+  const button = page.getByRole("button", { name: action, exact: true });
+  await expect(button).toBeDisabled();
+  page.once("dialog", dialog => void dialog.accept());
+  await page.getByRole("button", { name: "Удалить изменения" }).click();
+  await expect(button).toBeEnabled();
+});
+
+test("leaving while a save is under way does not blame another device", async ({ page }) => {
+  const server = await open(page);
+  let answer = () => {};
+  await page.route(`**/api/tests/${TEST_ID}`, async route => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    server.row = { ...server.row, ...route.request().postDataJSON() };
+    await new Promise<void>(resolve => { answer = resolve; });
+    await route.fulfill({ json: { test: { id: TEST_ID } } }).catch(() => undefined);
+  });
+  await wording(page).fill("Первая");
+  await page.getByRole("button", { name: "Сохранить" }).click();
+  await expect.poll(() => server.row.variants["Variant A"].questions[0].question).toBe("Первая");
+  await wording(page).fill("Вторая");
+  await page.goBack(); await page.goForward();
+  await expect(offer(page)).toBeVisible();
+  await expect(page.getByText(/После этого тест изменили/)).toHaveCount(0);
+  answer();
 });

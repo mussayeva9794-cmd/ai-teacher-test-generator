@@ -471,7 +471,7 @@ export const en: Dictionary = {
   },
   editDraft: {
     found: (time: string) => `You have unsaved changes from ${time}.`,
-    choose: "Restore or discard them to continue working on the questions.",
+    choose: "Restore or discard your changes to continue working on the test.",
     changed: "The test was changed after that, for example on another device. If you restore them, the editor will show your earlier changes instead of the newer version. The saved test stays as it is until you press Save.",
     restore: "Restore changes",
     discard: "Discard changes",

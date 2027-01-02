@@ -1,6 +1,6 @@
 import test, { beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { clearEditDraft, contentMark, hasEditDrafts, pruneEditDrafts, readEditDraft, saveEditDraft } from "../lib/edit-draft.ts";
+import { clearEditDraft, contentMark, hasEditDrafts, hasStoredSession, isOutdatedDraft, pruneEditDrafts, readEditDraft, saveEditDraft } from "../lib/edit-draft.ts";
 import { formatDate } from "../lib/i18n/format.ts";
 
 const store = new Map();
@@ -85,4 +85,36 @@ test("the mark of the saved test does not depend on what the database rearranges
 
 test("the time of the draft is short in every language", () => {
   for (const locale of ["ru", "kk", "en"]) assert.equal(formatDate(locale, new Date(2026, 11, 10, 14, 20), "time"), "14:20");
+});
+
+test("a matching question without a correct answer field is offered too", () => {
+  const matching = { id: "q1", type: "matching", question: "Соедините", pairs: [{ left: "a", right: "b" }] };
+  const edited = { ...draft(), variants: { "Variant A": { ...content.variants["Variant A"], questions: [matching] } } };
+  saveEditDraft("me", "t1", edited);
+  assert.deepEqual(readEditDraft("me", "t1", now), edited);
+});
+
+test("edits that could not be kept take the older draft with them", () => {
+  saveEditDraft("me", "t1", draft());
+  saveEditDraft("me", "t1", { ...draft(), title: "x".repeat(500_001) });
+  assert.equal(store.size, 0);
+  saveEditDraft("me", "t1", draft());
+  globalThis.window = { localStorage: { ...localStorage, get length() { return store.size; }, setItem() { throw new Error("QuotaExceededError"); } } };
+  saveEditDraft("me", "t1", draft(now + 1));
+  assert.equal(store.size, 0);
+});
+
+test("the teacher's own save on its way is not a change by someone else", () => {
+  const sent = { ...content, title: "Дроби 2" }, other = { ...content, title: "Дроби 3" };
+  const edited = { ...draft(), base: contentMark(content), sent: contentMark(sent) };
+  assert.deepEqual([content, sent, other].map(saved => isOutdatedDraft(edited, saved)), [false, false, true]);
+  assert.equal(isOutdatedDraft({ ...draft(), base: contentMark(content) }, sent), true);
+});
+
+test("a stored session is told from a missing one", () => {
+  assert.equal(hasStoredSession(), false);
+  store.set("sb-abc-auth-token-code-verifier", "x");
+  assert.equal(hasStoredSession(), false);
+  store.set("sb-abc-auth-token", "{}");
+  assert.equal(hasStoredSession(), true);
 });
